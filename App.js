@@ -3443,6 +3443,7 @@ export default function App() {
             <ScrollView style={styles.shareSheetScroll} contentContainerStyle={styles.shareSheetScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
               <View style={styles.shareSheetHeader}><Text style={styles.shareSheetTitle}>Share video</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.shareClose}>×</Text></TouchableOpacity></View>
               <Button title="↗ Share to WhatsApp / other apps" onPress={shareReelExternally}/>
+              {!!shareTargetPost?.videoUrl&&<Button title={videoDownloadBusy?"Downloading video...":"⬇ Download video with watermark"} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}/>}
               <Text style={styles.fieldLabel}>Optional message</Text>
               <TextInput style={styles.input} value={messageText} onChangeText={setMessageText} placeholder="Write a message..." placeholderTextColor={C.gray}/>
               <Text style={styles.fieldLabel}>Send to a Gen Video Live user</Text>
