@@ -16,6 +16,7 @@ import { Video, ResizeMode, Audio } from "expo-av";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Speech from "expo-speech";
 import MediaEngine from "@projectyoked/expo-media-engine";
+import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -500,6 +501,10 @@ export default function App() {
   const [renameSoundOpen,setRenameSoundOpen] = useState(false);
   const [renameSoundText,setRenameSoundText] = useState("");
   const [renamingSound,setRenamingSound] = useState(false);
+  const [safetyCategory,setSafetyCategory] = useState("Unsafe content");
+  const [safetyDescription,setSafetyDescription] = useState("");
+  const [safetyTargetUrl,setSafetyTargetUrl] = useState("");
+  const [safetySubmitting,setSafetySubmitting] = useState(false);
   const [soundCreator,setSoundCreator] = useState("Gen Video Live");
   const [soundAvatarUrl,setSoundAvatarUrl] = useState("");
   const [soundSourceVideoUrl,setSoundSourceVideoUrl] = useState("");
@@ -2027,6 +2032,67 @@ export default function App() {
     ]);
   }
 
+  async function submitSafetyReport() {
+    if(safetySubmitting)return;
+    let record;
+    try {
+      record=buildSafetyQueueItem({userId:user?.id,username,category:safetyCategory,description:safetyDescription,targetUrl:safetyTargetUrl});
+    } catch(error) {
+      return Alert.alert("Report",error.message||"Report details check karein.");
+    }
+    setSafetySubmitting(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/contentSafetyQueue.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)
+      });
+      const result=await response.json();
+      if(!response.ok||!result?.name)throw new Error(result?.error||"Report submit nahi ho saki. Firebase database rules check karein.");
+      setSafetyDescription("");setSafetyTargetUrl("");
+      Alert.alert("Report submitted","Aapki report review queue mein bhej di gayi hai. Reference: "+result.name);
+    } catch(error) {
+      Alert.alert("Report submit nahi hui",error.message||"Internet ya database permission check karein.");
+    } finally { setSafetySubmitting(false); }
+  }
+
+  function renderHelpSupport() {
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Help & Support</Text>
+        <Text style={styles.pageSubtitle}>Gen Video Live safety aur complaints center</Text>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>🛡 AI Content Safety Engine</Text>
+          <Text style={styles.helpText}>Yahan se video aur audio safety ke review requests manage honge.</Text>
+          {SAFETY_CHECKS.map(item=>(
+            <View key={item.id} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:"#333044"}}>
+              <Text style={{color:C.white,fontWeight:"800",fontSize:14}}>{item.title}</Text>
+              <Text style={styles.helpText}>{item.detail}</Text>
+              <Text style={{color:C.gold,fontSize:11,fontWeight:"800",marginTop:6}}>Review service: provider connection required</Text>
+            </View>
+          ))}
+          <View style={{backgroundColor:"#342a1d",borderRadius:12,padding:12,marginTop:14}}>
+            <Text style={{color:"#ffd27a",fontWeight:"900"}}>Important</Text>
+            <Text style={{color:"#e7d8bd",fontSize:12,lineHeight:18,marginTop:5}}>Report queue ab app mein tayyar hai. Automatic AI video/audio scanning, copyright fingerprint matching aur unsafe-content detection abhi active nahi hain; in ke liye secure server-side moderation provider connect karna zaroori hai. Filhal submitted reports review ke liye pending rahengi.</Text>
+          </View>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>📩 Submit a complaint / report</Text>
+          <Text style={styles.fieldLabel}>Report type</Text>
+          {["Low-quality video","Reported video review","Copyright music/audio","Unsafe content","Other support complaint"].map(item=>(
+            <TouchableOpacity key={item} onPress={()=>setSafetyCategory(item)} style={{padding:12,borderRadius:10,marginBottom:7,backgroundColor:safetyCategory===item?"#17382f":C.card2,borderWidth:1,borderColor:safetyCategory===item?C.green:"#39334d"}}>
+              <Text style={{color:safetyCategory===item?C.green:C.white,fontWeight:"800"}}>{safetyCategory===item?"✓ ":"○ "}{item}</Text>
+            </TouchableOpacity>
+          ))}
+          <Text style={styles.fieldLabel}>Video / post link (optional)</Text>
+          <TextInput style={styles.input} value={safetyTargetUrl} onChangeText={setSafetyTargetUrl} placeholder="Paste video or post link" placeholderTextColor={C.gray} autoCapitalize="none"/>
+          <Text style={styles.fieldLabel}>Complaint details</Text>
+          <TextInput style={[styles.input,{minHeight:110,textAlignVertical:"top"}]} value={safetyDescription} onChangeText={setSafetyDescription} placeholder="Masla tafseel se likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
+          <Button title={safetySubmitting?"Submitting...":"Submit Report"} onPress={submitSafetyReport} disabled={safetySubmitting}/>
+        </View>
+      </ScrollView>
+    );
+  }
+
   function showPlaceholder(title) {
     Alert.alert(title,"Yeh feature aglay development step mein add hoga.");
   }
@@ -3090,7 +3156,7 @@ export default function App() {
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Help & Support"?setPage("HelpSupport"):showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{item[1]}</Text>
@@ -3223,6 +3289,7 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="HelpSupport"&&renderHelpSupport()}
 
       <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={()=>setShareModalVisible(false)}>
         <View style={styles.shareModalRoot}>
@@ -3293,7 +3360,7 @@ export default function App() {
         </View>
       </Modal>
 
-      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
+      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="HelpSupport"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
