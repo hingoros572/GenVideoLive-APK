@@ -154,7 +154,7 @@ function SpinningDisc({ avatarUrl, isPlaying=true }) {
 
 // REEL CARD
 function ReelCard({
-  reel,height,liked,saved,following,isActive,showViews=true,likeCount,commentCount=0,saveCount=0,shareCount=0,repostCount=0,reposted=false,
+  reel,height,liked,saved,following,isActive,autoplayEnabled=true,showViews=true,likeCount,commentCount=0,saveCount=0,shareCount=0,repostCount=0,reposted=false,
   onLike,onDoubleLike,onSave,onFollow,onComment,onCommentLongPress,onQuickReaction,onShare,onRepost,onSound,onOpenProfile,isOwner,onDelete
 }) {
   const lastTapRef = useRef(0);
@@ -200,9 +200,9 @@ function ReelCard({
           source={{uri:reel.videoUrl}}
           style={styles.reelVideo}
           resizeMode={ResizeMode.COVER}
-          shouldPlay={!!isActive}
-          isMuted={!isActive}
-          volume={isActive?1:0}
+          shouldPlay={!!isActive&&autoplayEnabled}
+          isMuted={!isActive||!autoplayEnabled}
+          volume={isActive&&autoplayEnabled?1:0}
           isLooping
           useNativeControls={false}
         />
@@ -344,6 +344,17 @@ export default function App() {
   const [sessionLoading,setSessionLoading] = useState(true);
 
   useEffect(()=>{
+    let active=true;
+    (async()=>{
+      try{
+        const saved=await AsyncStorage.getItem("genVideoLive.dataStorage.v1");
+        if(saved&&active){const prefs=JSON.parse(saved);setDataSaver(!!prefs.dataSaver);setAutoPlayVideos(prefs.autoPlayVideos!==false);}
+      }catch(e){}
+      try{if(active)setCacheBytes(await measureCacheBytes(FileSystem.cacheDirectory));}catch(e){}
+    })();
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
     const sequence=Animated.stagger(620,[introGen,introVideo,introLive].map(value =>
       Animated.spring(value,{toValue:1,useNativeDriver:true,speed:3,bounciness:9})
     ));
@@ -359,6 +370,10 @@ export default function App() {
   },[]);
   const [username,setUsername] = useState("");
   const [appLanguage,setAppLanguage] = useState("auto");
+  const [dataSaver,setDataSaver] = useState(false);
+  const [autoPlayVideos,setAutoPlayVideos] = useState(true);
+  const [cacheBytes,setCacheBytes] = useState(0);
+  const [cacheClearing,setCacheClearing] = useState(false);
   const [bio,setBio] = useState("Welcome to my Gen Video Live profile! 👑");
   const [location,setLocation] = useState("");
   const [profileImage,setProfileImage] = useState("");
@@ -2513,6 +2528,7 @@ export default function App() {
                 height={reelHeight}
                 showViews={false}
                 isActive={page==="Home"&&index===activeReelIndex}
+                autoplayEnabled={!dataSaver&&autoPlayVideos}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
                 likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
@@ -2585,6 +2601,7 @@ export default function App() {
                 reel={reel}
                 height={560}
                 isActive={page==="Explore"}
+                autoplayEnabled={!dataSaver&&autoPlayVideos}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
                 likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
@@ -3400,6 +3417,87 @@ export default function App() {
     );
   }
 
+  async function saveDataStoragePrefs(next) {
+    try { await AsyncStorage.setItem("genVideoLive.dataStorage.v1",JSON.stringify(next)); }
+    catch(e) { Alert.alert("Settings","Preference save nahi ho saki."); }
+  }
+
+  async function measureCacheBytes(uri) {
+    if(!uri)return 0;
+    let total=0;
+    try{
+      const names=await FileSystem.readDirectoryAsync(uri);
+      for(const name of names){
+        const child=uri+name;
+        const info=await FileSystem.getInfoAsync(child);
+        if(info.isDirectory) total+=await measureCacheBytes(child);
+        else total+=Number(info.size||0);
+      }
+    }catch(e){}
+    return total;
+  }
+
+  async function clearAppCache() {
+    if(!FileSystem.cacheDirectory)return;
+    Alert.alert("Clear cache","Temporary cached files clear ho jayengi. Aapke uploaded posts aur account delete nahi honge.",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Clear",style:"destructive",onPress:async()=>{
+        setCacheClearing(true);
+        try{
+          const root=FileSystem.cacheDirectory;
+          const names=await FileSystem.readDirectoryAsync(root);
+          for(const name of names){try{await FileSystem.deleteAsync(root+name,{idempotent:true});}catch(e){}}
+          setCacheBytes(0);
+          Alert.alert("Cache cleared","Temporary cache clear ho gayi.");
+        }catch(e){Alert.alert("Cache","Cache clear nahi ho saki.");}
+        finally{setCacheClearing(false);}
+      }}
+    ]);
+  }
+
+  function renderDataStorage() {
+    const bytes=cacheBytes<1024*1024?(cacheBytes/1024).toFixed(0)+" KB":(cacheBytes/(1024*1024)).toFixed(1)+" MB";
+    const toggle=(value,onPress)=> <TouchableOpacity onPress={onPress} style={[styles.storageSwitch,{backgroundColor:value?C.green:"#555"}]}><View style={[styles.storageSwitchKnob,{alignSelf:value?"flex-end":"flex-start"}]}/></TouchableOpacity>;
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Data & Storage</Text>
+        <Text style={styles.pageSubtitle}>Video playback aur temporary storage control karein</Text>
+        <View style={styles.storageCard}>
+          <Text style={styles.storageSectionTitle}>📶 Data usage</Text>
+          <View style={styles.storageOption}>
+            <View style={{flex:1,paddingRight:12}}>
+              <Text style={styles.storageOptionTitle}>Data Saver</Text>
+              <Text style={styles.storageOptionHint}>On karne par videos automatic play nahi hongi</Text>
+            </View>
+            {toggle(dataSaver,()=>{const next=!dataSaver;setDataSaver(next);saveDataStoragePrefs({dataSaver:next,autoPlayVideos});})}
+          </View>
+          <View style={styles.storageOption}>
+            <View style={{flex:1,paddingRight:12}}>
+              <Text style={styles.storageOptionTitle}>Auto-play videos</Text>
+              <Text style={styles.storageOptionHint}>Feed mein video khud chalne dein</Text>
+            </View>
+            {toggle(autoPlayVideos,()=>{const next=!autoPlayVideos;setAutoPlayVideos(next);saveDataStoragePrefs({dataSaver,autoPlayVideos:next});})}
+          </View>
+        </View>
+        <View style={styles.storageCard}>
+          <Text style={styles.storageSectionTitle}>🗂 Storage</Text>
+          <View style={styles.storageOption}>
+            <View style={{flex:1}}>
+              <Text style={styles.storageOptionTitle}>Temporary cache</Text>
+              <Text style={styles.storageOptionHint}>App ke temporary files ka istemal</Text>
+            </View>
+            <Text style={styles.storageBytes}>{bytes}</Text>
+          </View>
+          <TouchableOpacity style={styles.clearCacheButton} onPress={clearAppCache} disabled={cacheClearing}>
+            {cacheClearing?<ActivityIndicator color="#fff"/>:<Text style={styles.clearCacheText}>Clear cache</Text>}
+          </TouchableOpacity>
+          <Text style={styles.storageFootnote}>Clear cache se account, uploaded videos, likes ya messages delete nahi honge.</Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
   function renderSettings() {
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
@@ -3423,7 +3521,7 @@ export default function App() {
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Help & Support"?setPage("HelpSupport"):showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{item[1]}</Text>
@@ -3539,6 +3637,7 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
@@ -3598,7 +3697,7 @@ export default function App() {
         </View>
       </Modal>
 
-      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
+      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
@@ -3860,6 +3959,17 @@ const styles=StyleSheet.create({
   friendsEmpty:{alignItems:"center",justifyContent:"center",padding:28,minHeight:210},
   exploreThumb:{width:65,height:75,borderRadius:10,alignItems:"center",justifyContent:"center"},
   exploreMusic:{color:C.magenta,fontSize:11,marginTop:5},
+  storageCard:{backgroundColor:C.card,borderRadius:16,padding:16,marginTop:16,borderWidth:1,borderColor:"#343044"},
+  storageSectionTitle:{color:C.white,fontSize:16,fontWeight:"900",marginBottom:8},
+  storageOption:{flexDirection:"row",alignItems:"center",paddingVertical:15,borderBottomWidth:1,borderBottomColor:"#373346"},
+  storageOptionTitle:{color:C.white,fontSize:14,fontWeight:"800"},
+  storageOptionHint:{color:C.gray,fontSize:11,lineHeight:16,marginTop:5},
+  storageSwitch:{width:48,height:28,borderRadius:16,padding:3,justifyContent:"center"},
+  storageSwitchKnob:{width:22,height:22,borderRadius:11,backgroundColor:"#fff"},
+  storageBytes:{color:C.green,fontSize:14,fontWeight:"900"},
+  clearCacheButton:{backgroundColor:"#3a1c2b",borderRadius:10,padding:13,alignItems:"center",marginTop:15},
+  clearCacheText:{color:"#ff7892",fontSize:14,fontWeight:"900"},
+  storageFootnote:{color:C.gray,fontSize:11,lineHeight:16,marginTop:10},
   settingRow:{flexDirection:"row",alignItems:"center",paddingVertical:15,borderBottomWidth:1,borderBottomColor:"#333044"},
   settingIcon:{fontSize:19,width:38},
   settingTitle:{color:C.white,flex:1,fontWeight:"700"},
