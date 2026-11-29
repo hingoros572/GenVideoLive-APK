@@ -423,6 +423,9 @@ export default function App() {
   const [selectedVideo,setSelectedVideo] = useState(null);
   const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
+  const [postTitle,setPostTitle] = useState("");
+  const [videoQualityCheckEnabled,setVideoQualityCheckEnabled] = useState(true);
+  const [audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled] = useState(true);
   const [privacy,setPrivacy] = useState("Public");
   const [uploading,setUploading] = useState(false);
   const [uploadProgress,setUploadProgress] = useState(0);
@@ -1734,6 +1737,7 @@ export default function App() {
         creator:username,
         avatarUrl:profileImage||"",
         location:location||"",
+        title:postTitle.trim(),
         caption:caption.trim(),
         privacy,
         videoUrl:cloudData?.secure_url||"",
@@ -1782,6 +1786,7 @@ export default function App() {
       setSelectedCreateMedia([]);
       setGallerySelectedIds([]);
       setCaption("");
+      setPostTitle("");
       setPrivacy("Public");
       setCreateStep("gallery");
       setCreatePhotos([]);
@@ -2647,84 +2652,81 @@ export default function App() {
     }
     if(createStep==="selected"||createStep==="location"||createStep==="post") {
       const directVideo=selectedVideo||selectedCreateMedia.find(item=>item.type==="video"||item.mimeType?.startsWith("video/"))||null;
-      const section=(key,title,summary,content)=>(
-        <View style={{borderWidth:1,borderColor:C.border,borderRadius:14,overflow:"hidden",marginTop:10,backgroundColor:C.card}}>
-          <TouchableOpacity onPress={()=>setOpenPostSection(v=>v===key?"":key)} style={{minHeight:58,paddingHorizontal:14,paddingVertical:11,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-            <View style={{flex:1,paddingRight:12}}>
-              <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>{title}</Text>
-              {!!summary&&<Text numberOfLines={1} style={{color:C.gray,fontSize:11,marginTop:3}}>{summary}</Text>}
-            </View>
-            <Text style={{color:C.magenta,fontSize:22,fontWeight:"900"}}>{openPostSection===key?"−":"＋"}</Text>
+      const addHashtag=()=>setPostHashtags(value=>value.endsWith("#")?value:value+(value.trim()?" #":"#"));
+      const toggleRow=(label,value,onChange)=>(
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.border}}>
+          <View style={{flex:1,paddingRight:12}}><Text style={{color:C.white,fontWeight:"800",fontSize:14}}>{label}</Text></View>
+          <TouchableOpacity onPress={()=>onChange(!value)} style={{width:58,height:32,borderRadius:18,backgroundColor:value?C.green:"#555568",padding:3,justifyContent:"center"}}>
+            <View style={{width:26,height:26,borderRadius:13,backgroundColor:"#fff",alignSelf:value?"flex-end":"flex-start"}}/>
           </TouchableOpacity>
-          {openPostSection===key?<View style={{paddingHorizontal:14,paddingBottom:14,borderTopWidth:1,borderTopColor:C.border,paddingTop:12}}>{content}</View>:null}
+          <Text style={{color:value?C.green:C.gray,fontWeight:"900",width:38,textAlign:"right"}}>{value?"ON":"OFF"}</Text>
         </View>
       );
+      const runEnabledChecks=()=>{
+        if(!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled) return Alert.alert("Checks off","Audio aur video dono checks OFF hain.");
+        runUploadPrechecks();
+      };
+      const checkStatus=(result,label)=>{
+        if(!result) return "Abhi check nahi hua";
+        if(result.status==="error"||result.status==="warning") return "Warning: "+(result.message||label+" mein masla");
+        if(result.status==="unavailable") return "Unavailable: "+(result.message||"Checker available nahi");
+        return "Technical check complete";
+      };
       return (
-        <View style={{flex:1,backgroundColor:C.bg}}>
-          <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:24}} keyboardShouldPersistTaps="handled">
-            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.magenta,fontSize:16,fontWeight:"900"}}>‹ Back</Text></TouchableOpacity>
-              <Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>Post Video</Text>
-              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.magenta,fontSize:13,fontWeight:"800"}}>Change</Text></TouchableOpacity>
+        <KeyboardAvoidingView style={{flex:1,backgroundColor:"#fff"}} behavior={Platform.OS==="ios"?"padding":undefined}>
+          <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:35}} keyboardShouldPersistTaps="handled">
+            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:"#111",fontSize:30}}>‹</Text></TouchableOpacity>
+              <Text style={{color:"#111",fontSize:21,fontWeight:"900"}}>Post</Text>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.pink,fontSize:14,fontWeight:"800"}}>Change</Text></TouchableOpacity>
             </View>
-
-            <View style={{backgroundColor:C.card,borderWidth:1,borderColor:C.border,borderRadius:18,padding:12}}>
-              {directVideo?.uri ? <Video source={{uri:directVideo.uri}} style={{width:"100%",height:270,backgroundColor:"#000",borderRadius:12}} useNativeControls volume={selectedSound?Math.max(0,Math.min(100,originalVideoVolume))/100:1} isMuted={!!selectedSound&&originalVideoVolume<=0} resizeMode={ResizeMode.CONTAIN}/> : createPhotos[0]?.uri ? <Image source={{uri:createPhotos[0].uri}} style={{width:"100%",height:270,backgroundColor:"#000",borderRadius:12}} resizeMode="contain"/> : <View style={{height:190,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.gray}}>Pehle Gallery se photo ya video select karein.</Text></View>}
-              {createPhotos.length>0&&<Text style={{color:C.green,fontSize:12,fontWeight:"800",marginTop:8}}>{createPhotos.length} photo(s) selected</Text>}
-              {selectedSound?<View style={{marginTop:12,padding:12,backgroundColor:C.card2,borderRadius:12,gap:12}}>
-                <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>🎵 Sound Mix · {selectedSound}</Text>
-                <View style={{gap:6}}>
-                  <Text style={{color:C.white,fontWeight:"800"}}>Selected Sound · {selectedSoundVolume}%</Text>
-                  <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                    <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.max(0,v-5))} style={{width:36,height:36,borderRadius:10,backgroundColor:C.card,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>−</Text></TouchableOpacity>
-                    <View style={{flex:1,height:8,borderRadius:8,backgroundColor:C.border,overflow:"hidden"}}><View style={{width:`${selectedSoundVolume}%`,height:8,backgroundColor:C.pink}}/></View>
-                    <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.min(100,v+5))} style={{width:36,height:36,borderRadius:10,backgroundColor:C.card,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>＋</Text></TouchableOpacity>
-                  </View>
-                </View>
-                <View style={{gap:9}}>
-                  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-                    <Text style={{color:C.white,fontWeight:"800"}}>Original Video Sound · {originalVideoVolume}%</Text>
-                    <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>v>0?0:70)} style={{paddingHorizontal:13,paddingVertical:8,borderRadius:10,backgroundColor:originalVideoVolume===0?C.pink:C.card,borderWidth:1,borderColor:C.border}}>
-                      <Text style={{color:C.white,fontWeight:"900"}}>{originalVideoVolume===0?"Unmute":"Mute"}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                    <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.max(0,v-5))} style={{width:36,height:36,borderRadius:10,backgroundColor:C.card,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>−</Text></TouchableOpacity>
-                    <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.border,overflow:"hidden"}}><View style={{width:`${originalVideoVolume}%`,height:9,backgroundColor:C.green}}/></View>
-                    <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.min(100,v+5))} style={{width:36,height:36,borderRadius:10,backgroundColor:C.card,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>＋</Text></TouchableOpacity>
-                  </View>
-                  <View style={{flexDirection:"row",gap:6}}>
-                    {[0,25,50,75,100].map(level=><TouchableOpacity key={level} onPress={()=>setOriginalVideoVolume(level)} style={{flex:1,paddingVertical:8,borderRadius:9,alignItems:"center",backgroundColor:originalVideoVolume===level?C.green:C.card,borderWidth:1,borderColor:C.border}}>
-                      <Text style={{color:C.white,fontSize:11,fontWeight:"900"}}>{level===0?"Mute":level+"%"}</Text>
-                    </TouchableOpacity>)}
-                  </View>
-                  <Text style={{color:C.gray,fontSize:11}}>0% = mute · 100% = original video ki full awaaz</Text>
-                </View>
-              </View>:null}
-              <Text style={{color:C.gray,fontSize:11,marginTop:8}}>Video ka original frame size barqarar rahega.</Text>
+            <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
+              <View style={{flex:1,minHeight:205,borderWidth:2,borderColor:"#111",borderRadius:10,padding:10}}>
+                <TextInput value={postTitle} onChangeText={setPostTitle} placeholder="Video title name" placeholderTextColor="#888" style={{color:"#111",fontSize:16,fontWeight:"800",paddingVertical:7}}/>
+                <TextInput value={caption} onChangeText={setCaption} placeholder="Description..." placeholderTextColor="#888" multiline style={{color:"#111",fontSize:15,minHeight:90,textAlignVertical:"top",paddingVertical:7}}/>
+                <Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>{postHashtags.trim()||"# hashtag"}</Text>
+              </View>
+              <TouchableOpacity onPress={choosePostCoverImage} style={{width:112,height:170,borderRadius:14,backgroundColor:"#ddd",overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
+                {postCoverImage?<Image source={{uri:postCoverImage}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:directVideo?.uri?<Video source={{uri:directVideo.uri}} style={{width:"100%",height:"100%"}} resizeMode={ResizeMode.COVER} shouldPlay={false}/>:createPhotos[0]?.uri?<Image source={{uri:createPhotos[0].uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Text style={{color:"#333",fontWeight:"800"}}>Preview</Text>}
+                <View style={{position:"absolute",bottom:8,left:7,right:7,backgroundColor:"#0009",padding:7,borderRadius:8}}><Text style={{color:"#fff",textAlign:"center",fontWeight:"800"}}>Edit cover</Text></View>
+              </TouchableOpacity>
             </View>
-
-            <Text style={{color:C.gray,fontSize:13,fontWeight:"800",marginTop:16,marginBottom:7}}>Description / Caption</Text>
-            <TextInput style={[styles.input,styles.captionInput,{minHeight:100,textAlignVertical:"top"}]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
-
-            {section("hashtags","# Hashtags",postHashtags||"Hashtags add karein",<TextInput style={styles.input} placeholder="#video #fun" placeholderTextColor={C.gray} value={postHashtags} onChangeText={setPostHashtags}/>)}
-            {section("mention","@ Mention",postMention||"Username mention karein",<TextInput style={styles.input} placeholder="@username" placeholderTextColor={C.gray} value={postMention} onChangeText={setPostMention}/>)}
-            {section("location","📍 Location",postLocation||"Location add karein",<TextInput style={styles.input} placeholder="Enter location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>)}
-            {section("privacy","Who can watch?",privacy,<View style={{gap:8}}>{["Public","Friends","Private"].map(v=><TouchableOpacity key={v} onPress={()=>setPrivacy(v)} style={[styles.selectedBox,{marginBottom:0}]}><Text style={styles.selectedTitle}>{privacy===v?"◉":"○"}  {v}</Text></TouchableOpacity>)}</View>)}
-            {section("comments","Allow comments",allowComments?"Comments On":"Comments Off",<TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowComments(v=>!v)}><Text style={styles.selectedTitle}>{allowComments?"✓ Comments On":"○ Comments Off"}</Text></TouchableOpacity>)}
-            {section("reuse","Allow reuse / remix",allowReuse?"Reuse On":"Reuse Off",<TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowReuse(v=>!v)}><Text style={styles.selectedTitle}>{allowReuse?"✓ Reuse On":"○ Reuse Off"}</Text></TouchableOpacity>)}
-            {section("language","Video language",videoLanguage,<View style={{flexDirection:"row",gap:7}}>{["English","Urdu","Other"].map(v=><TouchableOpacity key={v} onPress={()=>setVideoLanguage(v)} style={{flex:1,minHeight:48,borderRadius:12,backgroundColor:videoLanguage===v?C.pink:C.card2,borderWidth:1,borderColor:C.border,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontWeight:"800"}}>{v}</Text></TouchableOpacity>)}</View>)}
-            {section("link","Add link",postLink||"Optional link",<TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>)}
-
-            <TouchableOpacity onPress={uploadVideoPost} disabled={uploading||(!directVideo?.uri&&!createPhotos.length)} style={{height:58,borderRadius:16,backgroundColor:uploading?"#777":C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:(directVideo?.uri||createPhotos.length)?1:0.55}}>
-              <Text style={{color:"#fff",fontSize:18,fontWeight:"900"}}>{uploading?"Uploading...":"🚀 Publish Post"}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:52,borderRadius:15,borderWidth:1,borderColor:C.border,alignItems:"center",justifyContent:"center",marginTop:9}}>
-              <Text style={{color:C.white,fontSize:16,fontWeight:"800"}}>Save as Draft</Text>
-            </TouchableOpacity>
-            {uploading&&<View style={styles.uploadProgressBox}><View style={styles.uploadProgressHeader}><Text style={styles.uploadProgressTitle}>{uploadStage}</Text><Text style={styles.uploadPercent}>{uploadProgress}%</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${uploadProgress}%`}]}/></View><ActivityIndicator color={C.magenta} style={{marginTop:12}}/><Text style={styles.uploadHint}>Upload ke dauran app band na karein.</Text></View>}
+            <View style={{flexDirection:"row",gap:8,marginTop:12,marginBottom:16}}>
+              <TouchableOpacity onPress={addHashtag} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}}># Hashtags</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setPostMention(v=>v+(v.trim()?" ":"")+"@")} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}}>@ Mention</Text></TouchableOpacity>
+            </View>
+            <TextInput value={postHashtags} onChangeText={setPostHashtags} placeholder="Apne hashtags likhein: #fun #video" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:9}}/>
+            <TextInput value={postMention} onChangeText={setPostMention} placeholder="@username mention karein" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:14}}/>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="disclosure"?"":"disclosure")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>▣  Content disclosure and ads</Text><Text style={{color:"#777"}}>›</Text></TouchableOpacity>
+            {openPostSection==="disclosure"&&<View style={{padding:12,backgroundColor:"#f5f5f5",borderRadius:10}}><TouchableOpacity onPress={()=>setAiGenerated(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiGenerated?"✓":"○"} AI-generated content</Text></TouchableOpacity></View>}
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="location"?"":"location")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>⌖  Location</Text><Text style={{color:"#777"}}>›</Text></TouchableOpacity>
+            {openPostSection==="location"&&<TextInput value={postLocation} onChangeText={setPostLocation} placeholder="Enter location" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginTop:8}}/>}
+            <Text style={{color:"#111",fontWeight:"900",fontSize:16,marginTop:18,marginBottom:8}}>Who can view this post?</Text>
+            <View style={{flexDirection:"row",gap:7}}>{["Public","Friends","Private"].map(v=><TouchableOpacity key={v} onPress={()=>setPrivacy(v)} style={{flex:1,paddingVertical:13,borderRadius:11,alignItems:"center",backgroundColor:privacy===v?C.pink:"#eee"}}><Text style={{color:privacy===v?"#fff":"#111",fontWeight:"900"}}>{v}</Text></TouchableOpacity>)}</View>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}}>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
+            {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
+              <Text style={{color:"#111",fontWeight:"900",marginTop:10}}>AI checks before publishing</Text>
+              {toggleRow("Video quality check",videoQualityCheckEnabled,setVideoQualityCheckEnabled)}
+              {toggleRow("Audio / copyright check",audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled)}
+              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}}>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
+              {toggleRow("Allow comments",allowComments,setAllowComments)}
+              {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
+              <Text style={{color:"#111",fontWeight:"800",marginTop:12}}>Video language</Text>
+              <View style={{flexDirection:"row",gap:6,marginTop:8,marginBottom:12}}>{["English","Urdu","Other"].map(v=><TouchableOpacity key={v} onPress={()=>setVideoLanguage(v)} style={{flex:1,padding:10,borderRadius:9,backgroundColor:videoLanguage===v?C.pink:"#ddd",alignItems:"center"}}><Text style={{color:videoLanguage===v?"#fff":"#111",fontWeight:"800"}}>{v}</Text></TouchableOpacity>)}</View>
+              <TextInput value={postLink} onChangeText={setPostLink} placeholder="Add link (optional)" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:10,padding:11,color:"#111",marginBottom:12}}/>
+            </View>}
+            {(audioPrecheck||videoPrecheck)&&<View style={{backgroundColor:"#f3f3f3",borderRadius:13,padding:13,marginTop:13}}>
+              <Text style={{color:"#111",fontSize:15,fontWeight:"900"}}>Check report</Text>
+              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}}>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}}>Copyright fingerprint result: service not connected; copyright clearance confirm nahi hui.</Text></View>}
+              {videoQualityCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}}>Video quality check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{videoPrecheck?.score!=null?`Video quality score: ${videoPrecheck.score}/100`:checkStatus(videoPrecheck,"Video")}</Text>{!!videoPrecheck?.message&&<Text style={{color:"#a34b00",fontSize:11,marginTop:3}}>{videoPrecheck.message}</Text>}</View>}
+            </View>}
+            <TouchableOpacity onPress={runEnabledChecks} disabled={precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:48,borderRadius:13,backgroundColor:"#222",alignItems:"center",justifyContent:"center",marginTop:13,opacity:precheckRunning?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{precheckRunning?"Checking...":"Run enabled checks"}</Text></TouchableOpacity>
+            {precheckRunning&&<ActivityIndicator color={C.pink} style={{marginTop:8}}/>}
+            {uploading&&<View style={{backgroundColor:"#f3f3f3",padding:12,borderRadius:12,marginTop:12}}><Text style={{color:"#111",fontWeight:"800"}}>{uploadStage} · {uploadProgress}%</Text><View style={{height:8,backgroundColor:"#ddd",borderRadius:8,marginTop:8,overflow:"hidden"}}><View style={{height:8,width:`${uploadProgress}%`,backgroundColor:C.pink}}/></View></View>}
+            <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"↑  Post"}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:50,borderRadius:25,backgroundColor:"#eee",alignItems:"center",justifyContent:"center",marginTop:10}}><Text style={{color:"#111",fontWeight:"900"}}>Save as Draft</Text></TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       );
     }
     const pageTitle={camera:"Create Video",gallery:"Select Video",selected:"Video Preview",location:"Add Location",post:"Post Video"}[createStep]||"Create Video";
