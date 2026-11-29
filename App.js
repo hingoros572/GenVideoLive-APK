@@ -2111,6 +2111,32 @@ export default function App() {
     }catch(error){Alert.alert("Share",error.message||"Share nahi ho saka.");}
   }
 
+  function renderShareSheetContent() {
+    return (
+      <View style={{flex:1}}>
+        <View style={styles.tiktokShareHeader}><Text style={styles.shareSearchIcon}>⌕</Text><Text style={styles.tiktokShareTitle}>Send to</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.tiktokShareClose}>×</Text></TouchableOpacity></View>
+        <TextInput style={styles.tiktokSearchInput} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search friends" placeholderTextColor="#888"/>
+        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}}>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
+        <View style={styles.shareDivider}/>
+        <View style={styles.shareActionRow}>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph}>⇄</Text></View><Text style={styles.shareActionLabel}>Repost</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{await Clipboard.setStringAsync(String(shareTargetPost?.videoUrl||""));Alert.alert("Copied","Video link copy ho gaya.");}catch(e){Alert.alert("Copy link","Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph}>↗</Text></View><Text style={styles.shareActionLabel}>Copy link</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph}>☎</Text></View><Text style={styles.shareActionLabel}>WhatsApp</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph}>◉</Text></View><Text style={styles.shareActionLabel}>Status</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#1877f2"}]}><Text style={styles.shareActionGlyph}>f</Text></View><Text style={styles.shareActionLabel}>Facebook</Text></TouchableOpacity>
+        </View>
+        <View style={styles.shareActionRow}>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Not interested","Feed preference option abhi connect nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>♥</Text></View><Text style={styles.shareActionLabel}>Not interested</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Create group","Group creation abhi available nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>♟</Text></View><Text style={styles.shareActionLabel}>Create group</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>GIF</Text></View><Text style={styles.shareActionLabel}>Share as GIF</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>↓</Text></View><Text style={styles.shareActionLabel}>{videoDownloadBusy?"Downloading":"Download"}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>{const p=shareTargetPost;setShareModalVisible(false);setSafetyCategory("Reported video review");setSafetyTargetUrl(p?.videoUrl||"");setSafetyDescription("Please review this video.");setPage("HelpSupport");}}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>⚑</Text></View><Text style={styles.shareActionLabel}>Report</Text></TouchableOpacity>
+        </View>
+        <TextInput style={styles.shareMessageInput} value={messageText} onChangeText={setMessageText} placeholder="Optional message..." placeholderTextColor="#777"/>
+      </View>
+    );
+  }
+
   async function openComments(reel) {
     if(reel?.allowComments===false) return Alert.alert("Comments disabled","Is video par comments band hain.");
     setCommentPost(reel); setComments([]); setCommentText(""); setCommentImage(null);
@@ -3446,110 +3472,8 @@ export default function App() {
         <KeyboardAvoidingView style={styles.shareModalRoot} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
           <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
           <View style={styles.shareSheet}>
-            <ScrollView style={styles.shareSheetScroll} contentContainerStyle={styles.shareSheetScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
-              <View style={styles.shareSheetHeader}><Text style={styles.shareSheetTitle}>Share video</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.shareClose}>×</Text></TouchableOpacity></View>
-              <Button title="↗ Share to WhatsApp / other apps" onPress={shareReelExternally}/>
-              {!!shareTargetPost?.videoUrl&&<Button title={videoDownloadBusy?"Downloading video...":"⬇ Download video with watermark"} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}/>}
-              <Text style={styles.fieldLabel}>Optional message</Text>
-              <TextInput style={styles.input} value={messageText} onChangeText={setMessageText} placeholder="Write a message..." placeholderTextColor={C.gray}/>
-              <Text style={styles.fieldLabel}>Send to a Gen Video Live user</Text>
-              <TextInput style={styles.input} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search username..." placeholderTextColor={C.gray}/>
-              {recipientLoading?<ActivityIndicator color={C.magenta}/>:(
-                <View>
-                  {recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.recipientRow} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>
-                    <View style={styles.inboxAvatar}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.inboxAvatarImage}/>:<Text>👤</Text>}</View><Text style={styles.recipientName}>@{recipient.username}</Text>{messageSending?<ActivityIndicator color={C.magenta}/>:<Text style={styles.recipientSend}>Send ›</Text>}
-                  </TouchableOpacity>)}
-                  {!!recipientQuery.trim()&&!recipientResults.length&&<Text style={styles.smallMuted}>Koi user nahi mila. Username check karein.</Text>}
-                </View>
-              )}
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+            {renderShareSheetContent()}
 
-      <Modal visible={commentsVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setCommentsVisible(false)}>
-        <View style={styles.commentsModalRoot}>
-          <TouchableOpacity style={styles.commentsBackdrop} activeOpacity={1} onPress={()=>setCommentsVisible(false)}/>
-          <KeyboardAvoidingView style={styles.commentsKeyboard} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="ios"?24:0}>
-            <View style={styles.commentsSheet}>
-              <View style={styles.commentsHeader}>
-                <Text style={styles.commentsTitle}>{comments.length} comments</Text>
-                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
-              </View>
-              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
-                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
-                  {comments.map(comment=>(
-                    <View key={comment.id} style={styles.commentRow}>
-                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
-                      <View style={styles.commentBody}>
-                        <View style={styles.commentNameRow}>
-                          <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
-                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge}>Creator</Text>}
-                        </View>
-                        {!!comment.text&&<Text style={styles.commentMessage}>{comment.text}</Text>}
-                        {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
-                        <View style={styles.commentActions}>
-                          <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
-                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText}>Reply</Text></TouchableOpacity>
-                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText}>Delete</Text></TouchableOpacity>}
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}}>💬</Text><Text style={styles.commentsMuted}>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
-                </ScrollView>
-              )}
-              <View style={styles.commentComposer}>
-                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage}>×</Text></TouchableOpacity></View>}
-                <View style={styles.commentInputRow}>
-                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text>👤</Text></View>}
-                  <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon}>▧</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon}>@</Text></TouchableOpacity>
-                  <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
-                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText}>↑</Text>}
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
-    </View>
-  );
-
-  return (
-    <GestureHandlerRootView style={{flex:1}}>
-    <View style={styles.app}>
-      <StatusBar backgroundColor="#000" barStyle="light-content" hidden={page==="Create"&&createStep==="camera"}/>
-
-      {page==="Home"&&renderHome()}
-      {page==="Explore"&&renderExplore()}
-      {page==="Inbox"&&renderInbox()}
-      {page==="Create"&&renderCreate()}
-      {page==="Profile"&&renderProfile()}
-      {page==="EditProfile"&&renderEditProfile()}
-      {page==="Sound"&&renderSound()}
-      {page==="Settings"&&renderSettings()}
-      {page==="HelpSupport"&&renderHelpSupport()}
-      {page==="VideoDetails"&&renderVideoDetails()}
-
-      <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={()=>setShareModalVisible(false)}>
-        <View style={styles.shareModalRoot}>
-          <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
-          <View style={styles.shareSheet}>
-            <View style={styles.shareSheetHeader}><Text style={styles.shareSheetTitle}>Share video</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.shareClose}>×</Text></TouchableOpacity></View>
-            <Button title="↗ Share to WhatsApp / other apps" onPress={shareReelExternally}/>
-            <Text style={styles.fieldLabel}>Optional message</Text>
-            <TextInput style={styles.input} value={messageText} onChangeText={setMessageText} placeholder="Write a message..." placeholderTextColor={C.gray}/>
-            <Text style={styles.fieldLabel}>Send to a Gen Video Live user</Text>
-            <TextInput style={styles.input} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search username..." placeholderTextColor={C.gray}/>
-            {recipientLoading?<ActivityIndicator color={C.magenta}/>:<ScrollView style={{maxHeight:190}} keyboardShouldPersistTaps="handled">
-              {recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.recipientRow} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>
-                <View style={styles.inboxAvatar}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.inboxAvatarImage}/>:<Text>👤</Text>}</View><Text style={styles.recipientName}>@{recipient.username}</Text>{messageSending?<ActivityIndicator color={C.magenta}/>:<Text style={styles.recipientSend}>Send ›</Text>}
-              </TouchableOpacity>)}
-              {!!recipientQuery.trim()&&!recipientResults.length&&<Text style={styles.smallMuted}>Koi user nahi mila. Username check karein.</Text>}
-            </ScrollView>}
           </View>
         </View>
       </Modal>
@@ -3959,7 +3883,26 @@ const styles=StyleSheet.create({
   messageSendText:{color:C.white,fontSize:12,fontWeight:"900"},
   shareModalRoot:{flex:1,justifyContent:"flex-end"},
   shareBackdrop:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(0,0,0,0.65)"},
-  shareSheet:{backgroundColor:C.bg,borderTopLeftRadius:22,borderTopRightRadius:22,padding:18,paddingBottom:28,height:"88%",maxHeight:"88%"},
+  shareSheet:{backgroundColor:"#fff",borderTopLeftRadius:28,borderTopRightRadius:28,paddingHorizontal:16,paddingTop:14,paddingBottom:28,height:"88%",maxHeight:"88%"},
+  tiktokShareHeader:{height:42,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  shareSearchIcon:{fontSize:32,color:"#111",width:38},
+  tiktokShareTitle:{fontSize:20,fontWeight:"900",color:"#111"},
+  tiktokShareClose:{fontSize:34,color:"#111",width:38,textAlign:"right"},
+  tiktokSearchInput:{height:40,backgroundColor:"#f3f3f3",borderRadius:10,paddingHorizontal:14,color:"#111",marginTop:6,marginBottom:10},
+  shareFriendsRow:{gap:14,paddingVertical:8,minHeight:112},
+  shareFriend:{width:76,alignItems:"center",gap:7},
+  shareFriendAvatar:{width:68,height:68,borderRadius:34},
+  shareFriendAvatarFallback:{width:68,height:68,borderRadius:34,backgroundColor:"#e6e6e6",alignItems:"center",justifyContent:"center"},
+  shareFriendName:{color:"#111",fontSize:12,maxWidth:76,textAlign:"center"},
+  shareDivider:{height:1,backgroundColor:"#e7e7e7",marginVertical:10},
+  shareActionRow:{flexDirection:"row",justifyContent:"space-between",gap:5,marginVertical:12},
+  shareActionItem:{flex:1,alignItems:"center",minWidth:0,gap:7},
+  shareActionCircle:{width:54,height:54,borderRadius:27,alignItems:"center",justifyContent:"center"},
+  shareActionGlyph:{fontSize:29,color:"#fff",fontWeight:"700"},
+  shareActionLabel:{fontSize:10,color:"#111",textAlign:"center"},
+  shareUtilityCircle:{width:54,height:54,borderRadius:27,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center"},
+  shareUtilityGlyph:{fontSize:23,color:"#555",fontWeight:"800"},
+  shareMessageInput:{height:42,borderRadius:10,backgroundColor:"#f4f4f4",paddingHorizontal:12,color:"#111",marginTop:8},
   shareSheetScroll:{flex:1},
   shareSheetScrollContent:{flexGrow:1,paddingBottom:32},
   shareSheetHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:10},
