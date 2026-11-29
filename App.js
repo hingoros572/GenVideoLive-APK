@@ -1141,27 +1141,48 @@ export default function App() {
   }
 
   async function downloadWatermarkedVideo(post) {
-    if(!post?.videoUrl || !(post.videoUrl.startsWith("http://") || post.videoUrl.startsWith("https://"))) {
+    const sourceUrl=String(post?.videoUrl||"");
+    if(!/^https?:\\/\\//i.test(sourceUrl)) {
       return Alert.alert("Download unavailable","Is post mein downloadable video nahi hai.");
     }
     if(videoDownloadBusy) return;
-    if(!post.videoUrl.includes("res.cloudinary.com") || !post.videoUrl.includes("/video/upload/")) {
-      return Alert.alert("Watermark unavailable","Is video ke liye branded watermark render nahi ho saka. Original video download nahi ki gayi.");
+
+    // Watermark sirf isi post ke Cloudinary video asset par lagayen.
+    // Non-Cloudinary URLs ko original ke taur par save na karein, warna watermark miss ho sakta hai.
+    const marker="/video/upload/";
+    const markerIndex=sourceUrl.indexOf(marker);
+    if(!sourceUrl.includes("res.cloudinary.com")||markerIndex<0) {
+      return Alert.alert("Watermark unavailable","Is video par watermark render nahi ho saka, is liye bina watermark wali copy save nahi ki.");
     }
+
     setVideoDownloadBusy(true);
     try {
       const permission=await MediaLibrary.requestPermissionsAsync();
       if(!permission.granted) throw new Error("Gallery mein save karne ki permission allow karein.");
-      const safeName=String(post.creator||username||"User").replace(/[^a-zA-Z0-9_]/g,"").slice(0,24)||"User";
-      const watermarkText=encodeURIComponent("👑 GEN VIDEO LIVE  •  @"+safeName);
-      const watermarkedUrl=post.videoUrl.replace("/video/upload/","/video/upload/l_text:Arial_30_bold:"+watermarkText+",co_white,g_south_east,x_28,y_30/");
-      const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${post.id}-${Date.now()}.mp4`;
+
+      // Download karne wale ka naam nahi; video ke asal creator ka naam use hoga.
+      const creatorName=String(post.creator||post.username||post.ownerName||"Creator")
+        .replace(/^@/,"").replace(/[^a-zA-Z0-9_.-]/g,"").slice(0,28)||"Creator";
+      const watermarkText=encodeURIComponent("GEN VIDEO LIVE  •  @"+creatorName);
+      const before=sourceUrl.slice(0,markerIndex+marker.length);
+      const after=sourceUrl.slice(markerIndex+marker.length);
+      const cleanAfter=after.replace(/^\/+/, "");
+      const watermarkedUrl=before+
+        "l_text:Arial_26_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_south_east,x_24,y_28/f_mp4/"+
+        cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
+
+      const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
       const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
-      if(!downloaded?.uri) throw new Error("Watermarked video download nahi ho saka.");
+      const contentType=String(downloaded?.headers?.["Content-Type"]||downloaded?.headers?.["content-type"]||"").toLowerCase();
+      const fileInfo=await FileSystem.getInfoAsync(downloaded?.uri||localPath);
+      if(downloaded?.status!==200 || !downloaded?.uri || (contentType&&!contentType.includes("video")&&!contentType.includes("octet-stream")) || !fileInfo.exists || Number(fileInfo.size||0)<2048) {
+        throw new Error("Cloudinary se watermark wali video sahi format mein nahi mili. Original ya doosri video save nahi ki gayi.");
+      }
+
       await MediaLibrary.saveToLibraryAsync(downloaded.uri);
-      Alert.alert("Saved","Watermark ke saath video aapki Gallery mein save ho gayi.");
+      Alert.alert("Saved","Isi post ki video watermark ke saath Gallery mein save ho gayi.");
     } catch(error) {
-      Alert.alert("Download failed",error.message||"Video download nahi ho saki.");
+      Alert.alert("Download failed",error?.message||"Watermark wali video download nahi ho saki.");
     } finally {
       setVideoDownloadBusy(false);
     }
