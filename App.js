@@ -1168,7 +1168,8 @@ export default function App() {
       const after=sourceUrl.slice(markerIndex+marker.length);
       const cleanAfter=after.replace(/^\/+/, "");
       const watermarkedUrl=before+
-        "l_text:Arial_26_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_south_east,x_24,y_28/f_mp4/"+
+        "l_d8tikdkiplob10qyn5bm,w_76,h_76,c_fit/fl_layer_apply,g_south_east,x_24,y_24/"+
+        "l_text:Arial_22_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_south_west,x_24,y_28/f_mp4/"+
         cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
 
       const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
