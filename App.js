@@ -504,6 +504,7 @@ export default function App() {
   const [safetyCategory,setSafetyCategory] = useState("Unsafe content");
   const [safetyDescription,setSafetyDescription] = useState("");
   const [safetyTargetUrl,setSafetyTargetUrl] = useState("");
+  const [safetyImage,setSafetyImage] = useState(null);
   const [safetySubmitting,setSafetySubmitting] = useState(false);
   const [soundCreator,setSoundCreator] = useState("Gen Video Live");
   const [soundAvatarUrl,setSoundAvatarUrl] = useState("");
@@ -2032,31 +2033,73 @@ export default function App() {
     ]);
   }
 
+  async function chooseSafetyImage() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted)return Alert.alert("Gallery permission","Gallery access allow karein taa-ke screenshot attach ho sake.");
+      const result=await ImagePicker.launchImageLibraryAsync({
+        mediaTypes:["images"],allowsEditing:true,quality:0.82
+      });
+      if(!result.canceled&&result.assets?.length) setSafetyImage(result.assets[0]);
+    } catch(error) {
+      Alert.alert("Image picker",error.message||"Gallery se image select nahi hui.");
+    }
+  }
+
+  async function uploadSafetyAttachment() {
+    if(!safetyImage?.uri)return "";
+    const data=new FormData();
+    data.append("upload_preset",UPLOAD_PRESET);
+    data.append("file",{
+      uri:safetyImage.uri,
+      type:safetyImage.mimeType||"image/jpeg",
+      name:safetyImage.fileName||("support-screenshot-"+Date.now()+".jpg")
+    });
+    const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,{method:"POST",body:data});
+    const result=await response.json();
+    if(!response.ok||!result?.secure_url)throw new Error(result?.error?.message||"Screenshot upload nahi ho saka.");
+    return result.secure_url;
+  }
+
   async function submitSafetyReport() {
     if(safetySubmitting)return;
+    if(!user?.token||!user?.id)return Alert.alert("Login required","Report bhejne ke liye dobara login karein.");
     let record;
     try {
-      record=buildSafetyQueueItem({userId:user?.id,username,category:safetyCategory,description:safetyDescription,targetUrl:safetyTargetUrl});
+      record=buildSafetyQueueItem({userId:user.id,username,category:safetyCategory,description:safetyDescription,targetUrl:safetyTargetUrl});
     } catch(error) {
       return Alert.alert("Report",error.message||"Report details check karein.");
     }
     setSafetySubmitting(true);
     try {
-      const response=await fetch(`${DATABASE_URL}/contentSafetyQueue.json?auth=${encodeURIComponent(user.token)}`,{
+      const attachmentUrl=await uploadSafetyAttachment();
+      if(attachmentUrl)record.attachmentUrl=attachmentUrl;
+      let response=await fetch(`${DATABASE_URL}/contentSafetyQueue.json?auth=${encodeURIComponent(user.token)}`,{
         method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)
       });
-      const result=await response.json();
-      if(!response.ok||!result?.name)throw new Error(result?.error||"Report submit nahi ho saki. Firebase database rules check karein.");
-      setSafetyDescription("");setSafetyTargetUrl("");
-      Alert.alert("Report submitted","Aapki report review queue mein bhej di gayi hai. Reference: "+result.name);
+      let result=await response.json();
+      let savedPath="contentSafetyQueue";
+      // If global queue writes are not permitted by current RTDB rules,
+      // keep the user's report safely under their own authenticated account node.
+      if(!response.ok||!result?.name) {
+        response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/safetyReports.json?auth=${encodeURIComponent(user.token)}`,{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)
+        });
+        result=await response.json();
+        savedPath="users/"+user.id+"/safetyReports";
+      }
+      if(!response.ok||!result?.name)throw new Error(result?.error||"Report save nahi hui. Firebase ke users/{uid} write rules check karein.");
+      setSafetyDescription("");setSafetyTargetUrl("");setSafetyImage(null);
+      Alert.alert("Report submitted","Aapki report save ho gayi hai. Reference: "+result.name+(savedPath==="contentSafetyQueue"?"":" (account support records)"));
     } catch(error) {
-      Alert.alert("Report submit nahi hui",error.message||"Internet ya database permission check karein.");
+      Alert.alert("Report submit nahi hui",error.message||"Internet, Cloudinary ya Firebase permission check karein.");
     } finally { setSafetySubmitting(false); }
   }
 
   function renderHelpSupport() {
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={styles.pageTitle}>Help & Support</Text>
         <Text style={styles.pageSubtitle}>Gen Video Live safety aur complaints center</Text>
@@ -2086,10 +2129,21 @@ export default function App() {
           <Text style={styles.fieldLabel}>Video / post link (optional)</Text>
           <TextInput style={styles.input} value={safetyTargetUrl} onChangeText={setSafetyTargetUrl} placeholder="Paste video or post link" placeholderTextColor={C.gray} autoCapitalize="none"/>
           <Text style={styles.fieldLabel}>Complaint details</Text>
-          <TextInput style={[styles.input,{minHeight:110,textAlignVertical:"top"}]} value={safetyDescription} onChangeText={setSafetyDescription} placeholder="Masla tafseel se likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
+          <TextInput style={[styles.input,{minHeight:110,textAlignVertical:"top"}]} value={safetyDescription} onChangeText={setSafetyDescription} placeholder="Masla tafseel se likhein..." placeholderTextColor={C.gray} multiline maxLength={2000} returnKeyType="default"/>
+          <Text style={styles.fieldLabel}>Screenshot / image (optional)</Text>
+          <TouchableOpacity onPress={chooseSafetyImage} activeOpacity={0.8} style={{minHeight:92,borderWidth:1,borderStyle:"dashed",borderColor:C.magenta,borderRadius:13,backgroundColor:"#151522",padding:12,flexDirection:"row",alignItems:"center",gap:12}}>
+            {safetyImage?.uri ? <Image source={{uri:safetyImage.uri}} style={{width:76,height:76,borderRadius:9}} resizeMode="cover"/> : <Text style={{fontSize:30}}>🖼️</Text>}
+            <View style={{flex:1}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>{safetyImage?.fileName|| (safetyImage?.uri?"Screenshot selected":"Choose from Gallery")}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Tap karke screenshot ya photo attach karein</Text>
+            </View>
+            <Text style={{color:C.magenta,fontWeight:"900"}}>{safetyImage?.uri?"Change":"＋"}</Text>
+          </TouchableOpacity>
+          {safetyImage?.uri&&<TouchableOpacity onPress={()=>setSafetyImage(null)} style={{alignSelf:"flex-end",paddingVertical:8}}><Text style={{color:C.pink,fontWeight:"800"}}>Remove image ✕</Text></TouchableOpacity>}
           <Button title={safetySubmitting?"Submitting...":"Submit Report"} onPress={submitSafetyReport} disabled={safetySubmitting}/>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     );
   }
 
