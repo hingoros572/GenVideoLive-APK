@@ -29,7 +29,8 @@
     "expo-camera": "~17.0.10",
     "expo-media-library": "~18.2.1",
     "expo-video-thumbnails": "~10.0.7",
-    "expo-speech": "~14.0.8"
+    "expo-speech": "~14.0.8",
+    "expo-clipboard": "~8.0.7"
   },
   "devDependencies": {
     "babel-preset-expo": "~54.0.10"
