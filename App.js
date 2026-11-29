@@ -1142,7 +1142,7 @@ export default function App() {
 
   async function downloadWatermarkedVideo(post) {
     const sourceUrl=String(post?.videoUrl||"");
-    if(!/^https?:\\/\\//i.test(sourceUrl)) {
+    if(!(sourceUrl.startsWith("https://") || sourceUrl.startsWith("http://"))) {
       return Alert.alert("Download unavailable","Is post mein downloadable video nahi hai.");
     }
     if(videoDownloadBusy) return;
