@@ -1497,53 +1497,51 @@ export default function App() {
     if(!selectedVideo?.uri) return Alert.alert("Video required","Pehle gallery se video select karein.");
     if(precheckRunning) return;
     setPrecheckRunning(true);
-    setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."});
-    setVideoPrecheck(null);
+    if(audioCopyrightCheckEnabled) setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."}); else setAudioPrecheck(null);
+    if(videoQualityCheckEnabled) setVideoPrecheck({status:"checking",message:"Video technical quality check ho raha hai..."}); else setVideoPrecheck(null);
     try {
-      let audioScore=0, audioBytes=0;
-      if(!MediaEngine.isAvailable()) {
-        setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
-      } else {
-        const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;
-        await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
-        const audioInfo=await FileSystem.getInfoAsync(audioPath);
-        audioBytes=Number(audioInfo?.size||0);
-        const seconds=Math.max(1,Number(selectedVideo.duration)||1);
-        const bytesPerSecond=audioBytes/seconds;
-        audioScore=audioBytes>1024?Math.max(1,Math.min(100,Math.round(55+Math.min(45,bytesPerSecond/180)))):0;
-        setAudioPrecheck({status:audioScore>=45?"passed":"warning",score:audioScore,audioBytes,message:audioScore>=45?"Audio track mil gaya. Technical audio check complete.":"Audio track bohat chhota ya khamosh ho sakta hai."});
+      if(audioCopyrightCheckEnabled) {
+        if(!MediaEngine.isAvailable()) {
+          setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
+        } else {
+          const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;
+          await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
+          const audioInfo=await FileSystem.getInfoAsync(audioPath);
+          const audioBytes=Number(audioInfo?.size||0);
+          const seconds=Math.max(1,Number(selectedVideo.duration)||1);
+          const bytesPerSecond=audioBytes/seconds;
+          const audioScore=audioBytes>1024?Math.max(1,Math.min(100,Math.round(55+Math.min(45,bytesPerSecond/180)))):0;
+          setAudioPrecheck({status:audioScore>=45?"passed":"warning",score:audioScore,audioBytes,message:audioScore>=45?"Audio track mil gaya. Technical audio check complete.":"Audio track bohat chhota ya khamosh ho sakta hai."});
+        }
       }
-      // Copyright matching is deliberately not reported as passed without a fingerprint provider.
-      let videoScore=35;
-      const width=Number(selectedVideo.width||0),height=Number(selectedVideo.height||0);
-      const duration=Math.max(0,Number(selectedVideo.duration)||0);
-      const info=await FileSystem.getInfoAsync(selectedVideo.uri);
-      const size=Number(info?.size||selectedVideo.fileSize||0);
-      if(width>=1920||height>=1920) videoScore+=35;
-      else if(width>=1280||height>=1280) videoScore+=28;
-      else if(width>=720||height>=720) videoScore+=20;
-      else if(width>=480||height>=480) videoScore+=10;
-      if(size>0&&duration>0) {
-        const mbPerMinute=(size/1048576)/(duration/60);
-        videoScore+=mbPerMinute>=5?20:mbPerMinute>=2?14:mbPerMinute>=0.7?8:2;
+      if(videoQualityCheckEnabled) {
+        let videoScore=35;
+        const width=Number(selectedVideo.width||0),height=Number(selectedVideo.height||0);
+        const duration=Math.max(0,Number(selectedVideo.duration)||0);
+        const info=await FileSystem.getInfoAsync(selectedVideo.uri);
+        const size=Number(info?.size||selectedVideo.fileSize||0);
+        if(width>=1920||height>=1920) videoScore+=35;
+        else if(width>=1280||height>=1280) videoScore+=28;
+        else if(width>=720||height>=720) videoScore+=20;
+        else if(width>=480||height>=480) videoScore+=10;
+        if(size>0&&duration>0) {
+          const mbPerMinute=(size/1048576)/(duration/60);
+          videoScore+=mbPerMinute>=5?20:mbPerMinute>=2?14:mbPerMinute>=0.7?8:2;
+        }
+        if(duration>=3&&duration<=180) videoScore+=10;
+        let thumbnailVerified=false;
+        try { const thumb=await VideoThumbnails.getThumbnailAsync(selectedVideo.uri,{time:0,quality:0.4}); thumbnailVerified=!!thumb?.uri; } catch(e) {}
+        if(thumbnailVerified) videoScore+=5;
+        videoScore=Math.max(1,Math.min(100,videoScore));
+        setVideoPrecheck({status:videoScore>=65?"passed":"warning",score:videoScore,width,height,size,duration,message:videoScore>=65?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
       }
-      if(duration>=3&&duration<=180) videoScore+=10;
-      let thumbnailVerified=false;
-      try {
-        const thumb=await VideoThumbnails.getThumbnailAsync(selectedVideo.uri,{time:0,quality:0.4});
-        thumbnailVerified=!!thumb?.uri;
-      } catch(e) {}
-      if(thumbnailVerified) videoScore+=5;
-      videoScore=Math.max(1,Math.min(100,videoScore));
-      setVideoPrecheck({status:videoScore>=65?"passed":"warning",score:videoScore,width,height,size,duration,message:videoScore>=65?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
     } catch(error) {
-      setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
-      setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
+      if(audioCopyrightCheckEnabled) setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
+      if(videoQualityCheckEnabled) setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
     } finally {
       setPrecheckRunning(false);
     }
   }
-
   // Cloudinary video upload
   function uploadToCloudinary(formData) {
     return new Promise((resolve,reject)=>{
