@@ -1167,9 +1167,13 @@ export default function App() {
       const before=sourceUrl.slice(0,markerIndex+marker.length);
       const after=sourceUrl.slice(markerIndex+marker.length);
       const cleanAfter=after.replace(/^\/+/, "");
+      // Logo aur creator handle teen timed phases mein video ke andar render honge.
+      const logo=(g,y,t)=>"l_d8tikdkiplob10qyn5bm,w_76,h_76,c_fit/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
+      const label=(g,y,t)=>"l_text:Arial_22_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
       const watermarkedUrl=before+
-        "l_d8tikdkiplob10qyn5bm,w_76,h_76,c_fit/fl_layer_apply,g_south_east,x_24,y_24/"+
-        "l_text:Arial_22_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_south_west,x_24,y_28/f_mp4/"+
+        logo("north_east",24,"so_0,du_5")+"/"+label("north_west",28,"so_0,du_5")+"/"+
+        logo("center",24,"so_5,du_5")+"/"+label("center",70,"so_5,du_5")+"/"+
+        logo("south_east",24,"so_10")+"/"+label("south_west",28,"so_10")+"/f_mp4/"+
         cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
 
       const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
