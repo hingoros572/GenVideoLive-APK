@@ -9,6 +9,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as MediaLibrary from "expo-media-library";
+import * as Clipboard from "expo-clipboard";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { CameraView, Camera } from "expo-camera";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -923,13 +924,13 @@ export default function App() {
   async function searchMessageRecipients(value) {
     setRecipientQuery(value);
     const q=String(value||"").trim().replace(/^@/,"").toLowerCase();
-    if(!q||!user?.token){setRecipientResults([]);return;}
+    if(!user?.token){setRecipientResults([]);return;}
     setRecipientLoading(true);
     try {
       const response=await fetch(`${DATABASE_URL}/users.json?auth=${encodeURIComponent(user.token)}`);
       const data=await response.json();
       if(!response.ok) throw new Error(data?.error||"Users search nahi ho sake.");
-      setRecipientResults(Object.entries(data||{}).filter(([id,p])=>id!==user.id&&p&&String(p.username||"").replace(/^@/,"").toLowerCase().includes(q)).slice(0,25).map(([id,p])=>({id,username:p.username||"User",profileImage:p.profileImage||""})));
+      setRecipientResults(Object.entries(data||{}).filter(([id,p])=>id!==user.id&&p&&(!q||String(p.username||"").replace(/^@/,"").toLowerCase().includes(q))).slice(0,20).map(([id,p])=>({id,username:p.username||"User",profileImage:p.profileImage||""})));
     } catch(error){setRecipientResults([]);Alert.alert("User search",error.message||"Users search nahi ho sake.");}
     finally{setRecipientLoading(false);}
   }
@@ -2092,7 +2093,7 @@ export default function App() {
   }
 
   async function shareReel(reel) {
-    setShareTargetPost(reel);setRecipientQuery("");setRecipientResults([]);setMessageText("");setShareModalVisible(true);
+    setShareTargetPost(reel);setRecipientQuery("");setRecipientResults([]);setMessageText("");setShareModalVisible(true);searchMessageRecipients("");
   }
 
   async function shareReelExternally() {
