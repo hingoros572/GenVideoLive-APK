@@ -1141,7 +1141,7 @@ export default function App() {
   }
 
   async function downloadWatermarkedVideo(post) {
-    if(!post?.videoUrl || !/^https?:\\/\\//i.test(post.videoUrl)) {
+    if(!post?.videoUrl || !/^https?:\/\//i.test(post.videoUrl)) {
       return Alert.alert("Download unavailable","Is post mein downloadable video nahi hai.");
     }
     if(videoDownloadBusy) return;
