@@ -521,6 +521,9 @@ export default function App() {
   const [videoPrecheck,setVideoPrecheck] = useState(null);
   const [precheckRunning,setPrecheckRunning] = useState(false);
   const [playingPost,setPlayingPost] = useState(null);
+  const [selectedVideoDetails,setSelectedVideoDetails] = useState(null);
+  const [videoDetailsReturnPage,setVideoDetailsReturnPage] = useState("Home");
+  const [videoDownloadBusy,setVideoDownloadBusy] = useState(false);
 
   const [activeReelIndex,setActiveReelIndex] = useState(0);
   const viewedPostIdsRef = useRef({});
@@ -1128,6 +1131,101 @@ export default function App() {
     },100);
     return ()=>clearTimeout(timer);
   },[feedTab]);
+
+  function openVideoDetails(post) {
+    if(!post?.id) return;
+    setSelectedVideoDetails(post);
+    setVideoDetailsReturnPage(page==="VideoDetails"?"Home":page);
+    setPlayingPost(null);
+    setPage("VideoDetails");
+  }
+
+  async function downloadWatermarkedVideo(post) {
+    if(!post?.videoUrl || !/^https?:\\/\\//i.test(post.videoUrl)) {
+      return Alert.alert("Download unavailable","Is post mein downloadable video nahi hai.");
+    }
+    if(videoDownloadBusy) return;
+    if(!post.videoUrl.includes("res.cloudinary.com") || !post.videoUrl.includes("/video/upload/")) {
+      return Alert.alert("Watermark unavailable","Is video ke liye branded watermark render nahi ho saka. Original video download nahi ki gayi.");
+    }
+    setVideoDownloadBusy(true);
+    try {
+      const permission=await MediaLibrary.requestPermissionsAsync();
+      if(!permission.granted) throw new Error("Gallery mein save karne ki permission allow karein.");
+      const safeName=String(post.creator||username||"User").replace(/[^a-zA-Z0-9_]/g,"").slice(0,24)||"User";
+      const watermarkText=encodeURIComponent("👑 GEN VIDEO LIVE  •  @"+safeName);
+      const watermarkedUrl=post.videoUrl.replace("/video/upload/","/video/upload/l_text:Arial_30_bold:"+watermarkText+",co_white,g_south_east,x_28,y_30/");
+      const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${post.id}-${Date.now()}.mp4`;
+      const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
+      if(!downloaded?.uri) throw new Error("Watermarked video download nahi ho saka.");
+      await MediaLibrary.saveToLibraryAsync(downloaded.uri);
+      Alert.alert("Saved","Watermark ke saath video aapki Gallery mein save ho gayi.");
+    } catch(error) {
+      Alert.alert("Download failed",error.message||"Video download nahi ho saki.");
+    } finally {
+      setVideoDownloadBusy(false);
+    }
+  }
+
+  function renderVideoDetails() {
+    const post=selectedVideoDetails;
+    if(!post) return <View style={styles.screen}/>;
+    const uploadedAt=Number(post.createdAt||0);
+    const uploadDate=uploadedAt?new Date(uploadedAt).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}):"Date not available";
+    const uploadTime=uploadedAt?new Date(uploadedAt).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}):"Time not available";
+    const views=Object.keys(post.viewsByUser||{}).length;
+    const likes=Number(likeCounts[post.id]??post.likes??0);
+    const comments=Number(commentCounts[post.id]??0);
+    const saves=Number(saveCounts[post.id]??0);
+    const shares=Number(shareCounts[post.id]??0);
+    const repostTotal=Number(repostCounts[post.id]??0);
+    const engagement=views?Math.min(100,((likes+comments+saves+shares+repostTotal)/views)*100):0;
+    const stat=(label,value,icon)=>(
+      <View key={label} style={{width:"31%",backgroundColor:C.card2,borderRadius:14,padding:12,marginBottom:10}}>
+        <Text style={{fontSize:19}}>{icon}</Text>
+        <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:5}}>{Number(value||0).toLocaleString()}</Text>
+        <Text style={{color:C.gray,fontSize:11,marginTop:3}}>{label}</Text>
+      </View>
+    );
+    return (
+      <View style={styles.screen}>
+        <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} showsVerticalScrollIndicator={false}>
+          <TouchableOpacity onPress={()=>setPage(videoDetailsReturnPage)} style={{paddingVertical:10,marginBottom:8}}>
+            <Text style={{color:C.white,fontSize:18,fontWeight:"800"}}>‹ Back</Text>
+          </TouchableOpacity>
+          <Text style={{color:C.white,fontSize:25,fontWeight:"900"}}>Video details</Text>
+          <Text style={{color:C.gray,fontSize:13,marginTop:5}}>Post by @{post.creator||"User"}</Text>
+          <View style={{backgroundColor:C.card,borderRadius:16,padding:15,marginTop:18,borderWidth:1,borderColor:"#39334d"}}>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}}>UPLOADED DATE</Text>
+            <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadDate}</Text>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700",marginTop:14}}>UPLOADED TIME</Text>
+            <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadTime}</Text>
+            <Text style={{color:C.gray,fontSize:12,marginTop:12}}>Post ID: {post.id}</Text>
+          </View>
+          <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:22,marginBottom:12}}>Analytics dashboard</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
+            {stat("Views",views,"▶")}
+            {stat("Likes",likes,"♥")}
+            {stat("Comments",comments,"💬")}
+            {stat("Saves",saves,"▣")}
+            {stat("Shares",shares,"↗")}
+            {stat("Reposts",repostTotal,"🔁")}
+          </View>
+          <View style={{backgroundColor:C.card,borderRadius:14,padding:15,marginTop:2}}>
+            <Text style={{color:C.gray,fontSize:12}}>ENGAGEMENT RATE (estimated)</Text>
+            <Text style={{color:C.green,fontSize:24,fontWeight:"900",marginTop:4}}>{engagement.toFixed(1)}%</Text>
+            <Text style={{color:C.gray,fontSize:11,marginTop:4}}>Interactions divided by recorded views. Yeh available app counts par mabni estimate hai.</Text>
+          </View>
+          {!!post.caption&&<View style={{marginTop:18}}><Text style={{color:C.gray,fontSize:12,fontWeight:"700"}}>CAPTION</Text><Text style={{color:C.white,fontSize:14,marginTop:6}}>{post.caption}</Text></View>}
+          {!!post.videoUrl&&(
+            <Button title={videoDownloadBusy?"Downloading...":"⬇ Download video with Gen Video Live watermark"} onPress={()=>downloadWatermarkedVideo(post)} disabled={videoDownloadBusy}/>
+          )}
+          {post.ownerId===user?.id&&<Button title="Delete this post" secondary onPress={()=>confirmDeletePost(post)}/>}
+          <Text style={{color:C.gray,fontSize:11,marginTop:12}}>Download par watermark mein 👑 GEN VIDEO LIVE aur @{post.creator||username||"User"} ka naam lagaya jayega.</Text>
+        </ScrollView>
+      </View>
+    );
+  }
 
   function confirmDeletePost(post) {
     if(!post?.id || post.ownerId!==user?.id) {
@@ -2382,7 +2480,7 @@ export default function App() {
                 onSound={()=>openSound(reel)}
                 onOpenProfile={openUserProfile}
                 isOwner={reel.ownerId===user?.id}
-                onDelete={()=>confirmDeletePost(reel)}
+                onDelete={()=>openVideoDetails(reel)}
               />
             ))}
 
@@ -3406,6 +3504,7 @@ export default function App() {
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
       {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="VideoDetails"&&renderVideoDetails()}
 
       <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={()=>setShareModalVisible(false)}>
         <View style={styles.shareModalRoot}>
@@ -3476,7 +3575,7 @@ export default function App() {
         </View>
       </Modal>
 
-      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="HelpSupport"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
+      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
