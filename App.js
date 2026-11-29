@@ -514,6 +514,9 @@ export default function App() {
   const [soundSaved,setSoundSaved] = useState(false);
   const [selectedSoundVolume,setSelectedSoundVolume] = useState(100);
   const [originalVideoVolume,setOriginalVideoVolume] = useState(0);
+  const [audioPrecheck,setAudioPrecheck] = useState(null);
+  const [videoPrecheck,setVideoPrecheck] = useState(null);
+  const [precheckRunning,setPrecheckRunning] = useState(false);
   const [playingPost,setPlayingPost] = useState(null);
 
   const [activeReelIndex,setActiveReelIndex] = useState(0);
@@ -1485,6 +1488,59 @@ export default function App() {
     return `gen-video-${Date.now()}.${extension}`;
   }
 
+  // Upload-page technical pre-checks. Copyright fingerprinting and visual AI moderation
+  // require a connected server provider; these local scores are not copyright verdicts.
+  async function runUploadPrechecks() {
+    if(!selectedVideo?.uri) return Alert.alert("Video required","Pehle gallery se video select karein.");
+    if(precheckRunning) return;
+    setPrecheckRunning(true);
+    setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."});
+    setVideoPrecheck(null);
+    try {
+      let audioScore=0, audioBytes=0;
+      if(!MediaEngine.isAvailable()) {
+        setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
+      } else {
+        const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;
+        await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
+        const audioInfo=await FileSystem.getInfoAsync(audioPath);
+        audioBytes=Number(audioInfo?.size||0);
+        const seconds=Math.max(1,Number(selectedVideo.duration)||1);
+        const bytesPerSecond=audioBytes/seconds;
+        audioScore=audioBytes>1024?Math.max(1,Math.min(100,Math.round(55+Math.min(45,bytesPerSecond/180)))):0;
+        setAudioPrecheck({status:audioScore>=45?"passed":"warning",score:audioScore,audioBytes,message:audioScore>=45?"Audio track mil gaya. Technical audio check complete.":"Audio track bohat chhota ya khamosh ho sakta hai."});
+      }
+      // Copyright matching is deliberately not reported as passed without a fingerprint provider.
+      let videoScore=35;
+      const width=Number(selectedVideo.width||0),height=Number(selectedVideo.height||0);
+      const duration=Math.max(0,Number(selectedVideo.duration)||0);
+      const info=await FileSystem.getInfoAsync(selectedVideo.uri);
+      const size=Number(info?.size||selectedVideo.fileSize||0);
+      if(width>=1920||height>=1920) videoScore+=35;
+      else if(width>=1280||height>=1280) videoScore+=28;
+      else if(width>=720||height>=720) videoScore+=20;
+      else if(width>=480||height>=480) videoScore+=10;
+      if(size>0&&duration>0) {
+        const mbPerMinute=(size/1048576)/(duration/60);
+        videoScore+=mbPerMinute>=5?20:mbPerMinute>=2?14:mbPerMinute>=0.7?8:2;
+      }
+      if(duration>=3&&duration<=180) videoScore+=10;
+      let thumbnailVerified=false;
+      try {
+        const thumb=await VideoThumbnails.getThumbnailAsync(selectedVideo.uri,{time:0,quality:0.4});
+        thumbnailVerified=!!thumb?.uri;
+      } catch(e) {}
+      if(thumbnailVerified) videoScore+=5;
+      videoScore=Math.max(1,Math.min(100,videoScore));
+      setVideoPrecheck({status:videoScore>=65?"passed":"warning",score:videoScore,width,height,size,duration,message:videoScore>=65?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
+    } catch(error) {
+      setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
+      setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
+    } finally {
+      setPrecheckRunning(false);
+    }
+  }
+
   // Cloudinary video upload
   function uploadToCloudinary(formData) {
     return new Promise((resolve,reject)=>{
@@ -1727,8 +1783,10 @@ export default function App() {
       setGallerySelectedIds([]);
       setCaption("");
       setPrivacy("Public");
-      setCreateStep("camera");
+      setCreateStep("gallery");
       setCreatePhotos([]);
+      setAudioPrecheck(null);
+      setVideoPrecheck(null);
       setPostCoverImage(null); setPostHashtags(""); setPostMention(""); setPostLocation(""); setPostLink("");
       setSelectedSound("");
       setSoundSourceVideoUrl("");
@@ -1740,27 +1798,14 @@ export default function App() {
 
       await loadPosts();
 
-      Alert.alert(
-        "🎉 Upload Successful!",
-        "Mubarak ho! Aapki photo/video post publish ho gayi hai.",
-        [
-          {
-            text:"View My Post",
-            onPress:()=>{
-              setProfileTab(postData.privacy==="Private"?"Private":"Videos");
-              setPage("Profile");
-              loadPosts();
-            }
-          },
-          {
-            text:"OK",
-            onPress:()=>{
-              setPage("Home");
-              setFeedTab("For You");
-            }
-          }
-        ]
-      );
+      setPlayingPost(null);
+      setSelectedProfileId(null);
+      setSelectedProfileData(null);
+      setFeedTab("For You");
+      setActiveReelIndex(0);
+      setPage("Home");
+      Alert.alert("🎉 Upload Successful!","Aapki photo/video post publish ho gayi hai. Aap seedha Home page par aa gaye hain.");
+
 
     } catch(error) {
       console.log("UPLOAD ERROR:",error);
@@ -2756,6 +2801,23 @@ export default function App() {
         {createStep==="post"&&<View style={styles.card}>
           <Text style={styles.sectionTitle}>📝 Post Video</Text>
           {selectedVideo?.uri&&<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:240,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>}
+          {selectedVideo?.uri&&<View style={{backgroundColor:"#171729",borderRadius:13,padding:13,marginBottom:14,borderWidth:1,borderColor:"#39334d"}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>🛡 Upload Safety & Quality Pre-check</Text>
+            <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginTop:5}}>Pehle audio track check, phir video technical quality check hota hai. Copyright fingerprint scan ke liye abhi external provider connect nahi hai—score copyright clearance nahi hai.</Text>
+            <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:10}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>1. Audio / Copyright check</Text>
+              <Text style={{color:audioPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{audioPrecheck?.score!=null?`Audio technical score: ${audioPrecheck.score}/100`:audioPrecheck?.message||"Abhi check nahi hua"}</Text>
+              {!!audioPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{audioPrecheck.message}</Text>}
+              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}}>Copyright result: Provider connection required</Text>
+            </View>
+            <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:8}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>2. Video quality check</Text>
+              <Text style={{color:videoPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{videoPrecheck?.score!=null?`Technical quality score: ${videoPrecheck.score}/100`:videoPrecheck?.message||"Audio check ke baad chalega"}</Text>
+              {!!videoPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{videoPrecheck.message}</Text>}
+            </View>
+            <Button title={precheckRunning?"Checking...":audioPrecheck&&videoPrecheck?"Recheck Audio & Video":"Start Audio then Video Check"} secondary onPress={runUploadPrechecks} disabled={precheckRunning}/>
+            {precheckRunning&&<ActivityIndicator color={C.magenta} style={{marginTop:8}}/>}
+          </View>}
           <Text style={styles.fieldLabel}>Caption</Text>
           <TextInput style={[styles.input,styles.captionInput]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
           <Text style={styles.fieldLabel}>Hashtags</Text>
