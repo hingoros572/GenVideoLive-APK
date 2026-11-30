@@ -65,22 +65,38 @@ export default {
     ].join(" ");
 
     try {
-      const response = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemText }] },
-            contents,
-            generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
-          }),
-        }
-      );
+      const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
+      const retryableStatuses = new Set([429, 500, 502, 503, 504]);
+      let response;
+      let lastNetworkError;
 
+      // Retry temporary overload and network failures up to 3 total attempts.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          response = await fetch(geminiUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": env.GEMINI_API_KEY,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemText }] },
+              contents,
+              generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
+            }),
+          });
+
+          if (!retryableStatuses.has(response.status) || attempt === 2) break;
+        } catch (error) {
+          lastNetworkError = error;
+          if (attempt === 2) throw error;
+        }
+
+        // Wait 1.2 seconds, then 2.5 seconds before the next attempt.
+        await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 1200 : 2500));
+      }
+
+      if (!response && lastNetworkError) throw lastNetworkError;
       const result = await response.json();
       if (!response.ok) {
         return json({
