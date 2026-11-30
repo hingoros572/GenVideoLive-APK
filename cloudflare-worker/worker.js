@@ -79,6 +79,8 @@ export default {
               "Content-Type": "application/json",
               "x-goog-api-key": env.GEMINI_API_KEY,
             },
+            // Stop a slow Gemini attempt before the Cloudflare request times out.
+            signal: AbortSignal.timeout(20000),
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemText }] },
               contents,
