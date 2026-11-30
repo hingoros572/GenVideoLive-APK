@@ -40,6 +40,11 @@ export default {
     if (!message) return json({ error: "Please enter a message." }, 400);
     if (message.length > 4000) return json({ error: "Message is too long." }, 400);
 
+    // Give a deterministic, verified answer for username editing.
+    if (/\b(username|user name|usernama|user name change|change.*username|username.*change|naam.*change)\b/i.test(message)) {
+      return json({ reply: "Gen Video Live mein apna username change karne ke liye ye steps follow karein:\\n1. App mein Profile page kholein.\\n2. ‘Edit Profile’ button par tap karein.\\n3. ‘Your username’ wale field mein naya username likhein.\\n4. ‘Save Profile’ par tap karein.\\n\\nAgar save karte waqt koi error aaye, to uska exact message bhej dein." });
+    }
+
     // Give a deterministic, safe answer for the known Cloudinary upload error.
     if (/unknown\s+api\s+key|api\s+key.{0,30}unknown/i.test(message)) {
       return json({ reply: "Agar video upload karte waqt ‘Unknown API Key’ error aa raha hai, to ye app ki Cloudinary upload configuration ka masla ho sakta hai. Aap ye karein:\n1. Internet connection check karein.\n2. App band karke dobara kholein.\n3. Video dobara upload karke dekhein.\n4. Agar error phir aaye, to error ka screenshot app support/developer ko bhejein.\n\nApna password, OTP, API Secret ya Firebase token kisi ko bhi na bhejein. Is error ko aam user app ki settings se theek nahi kar sakta; developer ko upload configuration check karni hogi." });
