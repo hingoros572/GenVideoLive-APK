@@ -29,8 +29,8 @@ export default {
       return json({ error: "Method not allowed" }, 405);
     }
 
-    if (!env.GROQ_API_KEY) {
-      return json({ error: "Server is missing GROQ_API_KEY secret." }, 500);
+    if (!env.GEMINI_API_KEY) {
+      return json({ error: "Server is missing GEMINI_API_KEY secret." }, 500);
     }
 
     let body;
@@ -65,25 +65,18 @@ export default {
     ].join(" ");
 
     try {
-      const messages = [
-        { role: "system", content: systemText },
-        ...contents.map(item => ({
-          role: item.role === "model" ? "assistant" : "user",
-          content: item.parts.map(part => part.text || "").join("\\n"),
-        })),
-      ];
       const response = await fetch(
-        "https://api.groq.com/openai/v1/chat/completions",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${env.GROQ_API_KEY}`,
+            "x-goog-api-key": env.GEMINI_API_KEY,
           },
           body: JSON.stringify({
-            model: "openai/gpt-oss-20b",
-            messages,
-            max_completion_tokens: 700,
+            systemInstruction: { parts: [{ text: systemText }] },
+            contents,
+            generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
           }),
         }
       );
@@ -96,7 +89,11 @@ export default {
         }, 502);
       }
 
-      const answer = result.choices?.[0]?.message?.content?.trim() || "";
+      const answer = (result.candidates || [])
+        .flatMap(candidate => candidate.content?.parts || [])
+        .map(part => part.text || "")
+        .join("")
+        .trim();
 
       if (!answer) return json({ error: "AI returned an empty answer. Please try again." }, 502);
       return json({ reply: answer });
