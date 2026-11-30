@@ -29,10 +29,6 @@ export default {
       return json({ error: "Method not allowed" }, 405);
     }
 
-    if (!env.GEMINI_API_KEY) {
-      return json({ error: "Server is missing GEMINI_API_KEY secret." }, 500);
-    }
-
     let body;
     try {
       body = await request.json();
@@ -45,15 +41,6 @@ export default {
     if (message.length > 4000) return json({ error: "Message is too long." }, 400);
 
     const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
-    const contents = [];
-    for (const item of history) {
-      if (!item || typeof item.text !== "string") continue;
-      const role = item.role === "assistant" || item.role === "model" ? "model" : "user";
-      const text = item.text.trim().slice(0, 2000);
-      if (text) contents.push({ role, parts: [{ text }] });
-    }
-    contents.push({ role: "user", parts: [{ text: message }] });
-
     const systemText = [
       "You are Help Chat AI inside the Gen Video Live social video app.",
       "Help users understand signup, login, profiles, video uploads, reels, likes, comments, follows, messaging, privacy, and app settings.",
@@ -64,57 +51,47 @@ export default {
       "Reply in the same language as the user's message."
     ].join(" ");
 
+    if (!env.AI || typeof env.AI.run !== "function") {
+      return json({
+        error: "Cloudflare Workers AI binding is not configured.",
+        details: "Please check the AI binding named AI in the Worker settings."
+      }, 500);
+    }
+
+    const messages = [{ role: "system", content: systemText }];
+    for (const item of history) {
+      if (!item || typeof item.text !== "string") continue;
+      const role = item.role === "assistant" || item.role === "model" ? "assistant" : "user";
+      const text = item.text.trim().slice(0, 2000);
+      if (text) messages.push({ role, content: text });
+    }
+    messages.push({ role: "user", content: message });
+
     try {
-      const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
-      const retryableStatuses = new Set([429, 500, 502, 503, 504]);
-      let response;
-      let lastNetworkError;
+      // Cloudflare Workers AI: Google Gemma 4 26B A4B (reasoning disabled for faster support replies).
+      const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
+        messages,
+        temperature: 0.5,
+        max_tokens: 500,
+        chat_template_kwargs: { enable_thinking: false }
+      }, { rejectIfBusy: true });
 
-      // Retry temporary overload and network failures up to 3 total attempts.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          response = await fetch(geminiUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": env.GEMINI_API_KEY,
-            },
-            // Stop a slow Gemini attempt before the Cloudflare request times out.
-            signal: AbortSignal.timeout(20000),
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemText }] },
-              contents,
-              generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
-            }),
-          });
+      const answer = (
+        result?.response ||
+        result?.choices?.[0]?.message?.content ||
+        result?.result?.response ||
+        ""
+      ).toString().trim();
 
-          if (!retryableStatuses.has(response.status) || attempt === 2) break;
-        } catch (error) {
-          lastNetworkError = error;
-          if (attempt === 2) throw error;
-        }
-
-        // Wait 1.2 seconds, then 2.5 seconds before the next attempt.
-        await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 1200 : 2500));
-      }
-
-      if (!response && lastNetworkError) throw lastNetworkError;
-      const result = await response.json();
-      if (!response.ok) {
+      if (!answer) {
         return json({
-          error: "AI service request failed.",
-          details: result.error?.message || "Please try again later.",
+          error: "AI returned an empty answer.",
+          details: "Please try again in a moment."
         }, 502);
       }
 
-      const answer = (result.candidates || [])
-        .flatMap(candidate => candidate.content?.parts || [])
-        .map(part => part.text || "")
-        .join("")
-        .trim();
-
-      if (!answer) return json({ error: "AI returned an empty answer. Please try again." }, 502);
       return json({ reply: answer });
+
     } catch (error) {
       // Return a short diagnostic message without exposing secrets.
       return json({
