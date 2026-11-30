@@ -379,6 +379,7 @@ export default function App() {
   const [profileImage,setProfileImage] = useState("");
   const [coverImage,setCoverImage] = useState("");
   const [editUsername,setEditUsername] = useState("");
+  const [usernameLastChangedAt,setUsernameLastChangedAt] = useState(0);
   const [editBio,setEditBio] = useState("");
   const [editLocation,setEditLocation] = useState("");
   const [editProfileImage,setEditProfileImage] = useState("");
@@ -738,6 +739,7 @@ export default function App() {
 
       if(data&&typeof data==="object") {
         setUsername(data.username||username);
+        setUsernameLastChangedAt(Number(data.usernameLastChangedAt)||0);
         setBio(data.bio||"Welcome to my Gen Video Live profile! 👑");
         setLocation(data.location||"");
         setProfileImage(data.profileImage||"");
@@ -1974,6 +1976,19 @@ export default function App() {
       return Alert.alert("Username","Username khali nahi ho sakta.");
     if(!user?.token) return;
 
+    const now=Date.now();
+    const usernameChanged=editUsername.trim()!==username;
+    const savedProfile=userProfiles[user.id]||{};
+    const lastChanged=Number(savedProfile.usernameLastChangedAt||usernameLastChangedAt||0);
+    const cooldownMs=60*24*60*60*1000;
+    if(usernameChanged&&lastChanged>0&&now-lastChanged<cooldownMs) {
+      const allowedDate=new Date(lastChanged+cooldownMs).toLocaleDateString();
+      return Alert.alert(
+        "Username change limit",
+        "Aap username change kar chuke hain. Dobara username "+allowedDate+" ke baad change kar sakenge. Username change karne ke darmiyan 60 din ka gap zaroori hai."
+      );
+    }
+
     setLoading(true);
 
     try {
@@ -2007,6 +2022,7 @@ export default function App() {
 
       const profileData={
         username:editUsername.trim(),
+        usernameLastChangedAt:usernameChanged?now:lastChanged,
         bio:editBio.trim(),
         location:editLocation.trim(),
         profileImage:finalProfileImage||"",
@@ -2030,6 +2046,7 @@ export default function App() {
       }
 
       setUsername(profileData.username);
+      setUsernameLastChangedAt(Number(profileData.usernameLastChangedAt)||0);
       setBio(profileData.bio);
       setLocation(profileData.location);
       setProfileImage(profileData.profileImage);
@@ -3292,6 +3309,7 @@ export default function App() {
           <Button title="Change Profile Image" secondary onPress={chooseProfileImage}/>
 
           <Text style={styles.fieldLabel}>Username</Text>
+          <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginBottom:8}}>Username change karne ke baad dobara change karne ke liye 60 din intezar karna hoga. Profile photo, cover photo aur bio kabhi bhi update kar sakte hain.</Text>
           <TextInput style={styles.input} value={editUsername} onChangeText={setEditUsername} placeholder="Your username" placeholderTextColor={C.gray} autoCapitalize="none"/>
 
           <Text style={styles.fieldLabel}>Bio</Text>
