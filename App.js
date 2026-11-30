@@ -26,6 +26,8 @@ const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.fireba
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
+// Existing accounts without a saved username timestamp use the project policy start date: 20 Nov 2026 (Pakistan time).
+const LEGACY_USERNAME_BASELINE = 1795114800000;
 
 const C = {
   bg: "#10101a",
@@ -688,6 +690,23 @@ export default function App() {
         const updateData = await updateResponse.json();
         if(!updateResponse.ok)
           throw new Error(updateData.error?.message||"Username save nahi hua.");
+
+        const initialUsernameSetAt=Date.now();
+        const initialProfileResponse=await fetch(
+          `${DATABASE_URL}/users/${data.localId}.json?auth=${encodeURIComponent(updateData.idToken||data.idToken)}`,
+          {
+            method:"PATCH",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              username:finalUsername,
+              usernameLastChangedAt:initialUsernameSetAt,
+              createdAt:initialUsernameSetAt
+            })
+          }
+        );
+        const initialProfileResult=await initialProfileResponse.json();
+        if(!initialProfileResponse.ok)
+          throw new Error(initialProfileResult?.error||"Username ki pehli tareekh save nahi ho saki. Dobara signup/login karke support se rabta karein.");
       }
 
       if(!finalUsername) finalUsername=data.email?.split("@")[0]||"User";
@@ -738,8 +757,16 @@ export default function App() {
       if(!response.ok) throw new Error(data?.error||"Profile load nahi hua.");
 
       if(data&&typeof data==="object") {
+        const savedUsernameTimestamp=Number(data.usernameLastChangedAt)||LEGACY_USERNAME_BASELINE;
+        if(!Number(data.usernameLastChangedAt)) {
+          await fetch(
+            `${DATABASE_URL}/users/${user.id}.json?auth=${encodeURIComponent(user.token)}`,
+            {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({usernameLastChangedAt:savedUsernameTimestamp})}
+          );
+        }
+        data.usernameLastChangedAt=savedUsernameTimestamp;
         setUsername(data.username||username);
-        setUsernameLastChangedAt(Number(data.usernameLastChangedAt)||0);
+        setUsernameLastChangedAt(savedUsernameTimestamp);
         setBio(data.bio||"Welcome to my Gen Video Live profile! 👑");
         setLocation(data.location||"");
         setProfileImage(data.profileImage||"");
@@ -756,6 +783,17 @@ export default function App() {
           ...user,username:data.username||username||user.email?.split("@")[0]||"User"
         })).catch(error=>console.log("PROFILE SESSION SYNC ERROR:",error.message));
       } else {
+        const initialLegacyProfile={
+          username:username||user.email?.split("@")[0]||"User",
+          usernameLastChangedAt:LEGACY_USERNAME_BASELINE,
+          createdAt:LEGACY_USERNAME_BASELINE
+        };
+        await fetch(
+          `${DATABASE_URL}/users/${user.id}.json?auth=${encodeURIComponent(user.token)}`,
+          {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(initialLegacyProfile)}
+        );
+        setUsernameLastChangedAt(LEGACY_USERNAME_BASELINE);
+        setUserProfiles(old=>({...old,[user.id]:initialLegacyProfile}));
         setEditUsername(username);
         setEditBio(bio);
         setEditLocation("");
@@ -1979,9 +2017,9 @@ export default function App() {
     const now=Date.now();
     const usernameChanged=editUsername.trim()!==username;
     const savedProfile=userProfiles[user.id]||{};
-    const lastChanged=Number(savedProfile.usernameLastChangedAt||usernameLastChangedAt||0);
+    const lastChanged=Number(savedProfile.usernameLastChangedAt||usernameLastChangedAt||LEGACY_USERNAME_BASELINE);
     const cooldownMs=60*24*60*60*1000;
-    if(usernameChanged&&lastChanged>0&&now-lastChanged<cooldownMs) {
+    if(usernameChanged&&now-lastChanged<cooldownMs) {
       const allowedDate=new Date(lastChanged+cooldownMs).toLocaleDateString();
       return Alert.alert(
         "Username change limit",
