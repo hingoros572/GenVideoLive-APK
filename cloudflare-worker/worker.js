@@ -98,7 +98,11 @@ export default {
       if (!answer) return json({ error: "AI returned an empty answer. Please try again." }, 502);
       return json({ reply: answer });
     } catch (error) {
-      return json({ error: "Could not contact the AI service. Please try again." }, 502);
+      // Return a short diagnostic message without exposing secrets.
+      return json({
+        error: "Could not contact the AI service.",
+        details: String(error?.message || error || "Unknown Worker error").slice(0, 300),
+      }, 502);
     }
   },
 };
