@@ -340,6 +340,11 @@ export default function App() {
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
+  const [authPage,setAuthPage] = useState("welcome");
+  const [recoveryUsername,setRecoveryUsername] = useState("");
+  const [recoveryCode,setRecoveryCode] = useState("");
+  const [recoveryPassword,setRecoveryPassword] = useState("");
+  const [recoveryConfirmPassword,setRecoveryConfirmPassword] = useState("");
   const [loading,setLoading] = useState(false);
 
   const [user,setUser] = useState(null);
@@ -2480,61 +2485,111 @@ export default function App() {
   }
 
   function renderLogin() {
+    const goToLogin=()=>{setIsSignup(false);setAuthPage("login");};
+    const goToSignup=()=>{setIsSignup(true);setAuthPage("signup");};
+    const goToRecovery=()=>{
+      setRecoveryUsername("");
+      setRecoveryCode("");
+      setRecoveryPassword("");
+      setRecoveryConfirmPassword("");
+      setAuthPage("recover");
+    };
+
     return (
       <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" scrollsChildToFocus={true} showsVerticalScrollIndicator={true}>
+        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
           <Image source={require("./assets/icon.png")} style={{width:116,height:116,alignSelf:"center",marginBottom:12,borderRadius:24}} resizeMode="contain"/>
           <Text style={styles.authTitle}>Gen Video Live</Text>
           <Text style={styles.authSubtitle}>Watch • Create • Connect</Text>
 
-          <View style={styles.authCard}>
-            <Text style={styles.sectionTitle}>{isSignup?"Create Account":"Welcome Back"}</Text>
-
-            {isSignup&&(
+          {authPage==="welcome" ? (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle}>Welcome</Text>
+              <Button title="Login" onPress={goToLogin}/>
+              <Button title="Sign Up" secondary onPress={goToSignup}/>
+              <Button title="Recover Account" secondary onPress={goToRecovery}/>
+            </View>
+          ) : authPage==="recover" ? (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle}>Recover Account</Text>
+              <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}}>
+                Apna registered username enter karein. Account verify karne ke liye registered email par security code bheja jayega.
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="Username"
+                placeholder="Registered username"
                 placeholderTextColor={C.gray}
-                value={signupUsername}
-                onChangeText={setSignupUsername}
+                value={recoveryUsername}
+                onChangeText={setRecoveryUsername}
                 autoCapitalize="none"
               />
-            )}
+              <Button
+                title="Send Verification Code"
+                onPress={()=>Alert.alert("Email verification setup required","Recover Account ka page tayyar hai, lekin username lookup aur secure email OTP bhejne ke liye backend email service configure karni baqi hai. Service configure hone se pehle code bhejne ka dawa nahi kiya jayega.")}
+              />
+              <TouchableOpacity onPress={goToLogin} style={{marginTop:20}}>
+                <Text style={styles.switchText}>Back to Login</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
+                <Text style={styles.switchText}>Back</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle}>{authPage==="signup"?"Create Account":"Welcome Back"}</Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="Email address"
-              placeholderTextColor={C.gray}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+              {authPage==="signup"&&(
+                <TextInput
+                  style={styles.input}
+                  placeholder="Username"
+                  placeholderTextColor={C.gray}
+                  value={signupUsername}
+                  onChangeText={setSignupUsername}
+                  autoCapitalize="none"
+                />
+              )}
 
-            <TextInput
-              style={styles.input}
-              placeholder="Password (6+ characters)"
-              placeholderTextColor={C.gray}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
+              <TextInput
+                style={styles.input}
+                placeholder="Email address"
+                placeholderTextColor={C.gray}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
 
-            <Button
-              title={loading?"Please wait...":isSignup?"Create Account":"Login"}
-              onPress={authenticate}
-              disabled={loading}
-            />
+              <TextInput
+                style={styles.input}
+                placeholder="Password (6+ characters)"
+                placeholderTextColor={C.gray}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
 
-            {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
+              <Button
+                title={loading?"Please wait...":authPage==="signup"?"Create Account":"Login"}
+                onPress={authenticate}
+                disabled={loading}
+              />
 
-            <TouchableOpacity onPress={()=>setIsSignup(!isSignup)} style={{marginTop:22}}>
-              <Text style={styles.switchText}>
-                {isSignup?"Already have an account? Login":"New here? Create an account"}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
+
+              <TouchableOpacity onPress={authPage==="signup"?goToLogin:goToSignup} style={{marginTop:22}}>
+                <Text style={styles.switchText}>
+                  {authPage==="signup"?"Already have an account? Login":"New here? Create an account"}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}>
+                <Text style={styles.switchText}>Forgot Password? Recover Account</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
+                <Text style={styles.switchText}>Back</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <Text style={styles.smallMuted}>Urdu • English</Text>
         </ScrollView>
