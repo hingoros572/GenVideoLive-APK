@@ -341,7 +341,7 @@ export default function App() {
   const [signupUsername,setSignupUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
   const [authPage,setAuthPage] = useState("welcome");
-  const [recoveryUsername,setRecoveryUsername] = useState("");
+  const [recoveryEmail,setRecoveryEmail] = useState("");
   const [recoveryCode,setRecoveryCode] = useState("");
   const [recoveryPassword,setRecoveryPassword] = useState("");
   const [recoveryConfirmPassword,setRecoveryConfirmPassword] = useState("");
@@ -643,6 +643,43 @@ export default function App() {
     restoreSession();
     return ()=>{active=false;};
   },[]);
+
+  // Send Firebase's secure password-reset email. The link contains Firebase's one-time action code.
+  async function sendPasswordResetLink() {
+    const targetEmail=recoveryEmail.trim();
+    if(!targetEmail) return Alert.alert("Email required","Apna registered email address likhein.");
+    setLoading(true);
+    try {
+      const response=await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${API_KEY}`,
+        {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({requestType:"PASSWORD_RESET",email:targetEmail})
+        }
+      );
+      const data=await response.json();
+      if(!response.ok) {
+        const code=data.error?.message||"";
+        if(code==="INVALID_EMAIL") throw new Error("Email address ka format check karein.");
+        if(code==="TOO_MANY_ATTEMPTS_TRY_LATER") throw new Error("Bohat zyada koshish hui hain. Kuch dair baad dobara try karein.");
+        if(code==="OPERATION_NOT_ALLOWED") throw new Error("Firebase Console mein Email/Password sign-in enable karna zaroori hai.");
+        if(code==="EMAIL_NOT_FOUND") {
+          Alert.alert("Check your email","Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai.");
+          return;
+        }
+        throw new Error("Reset link abhi nahi bheja ja saka. Email check karke dobara try karein.");
+      }
+      Alert.alert(
+        "Check your email",
+        "Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai. Email mein link khol kar naya password set karein, phir Gen Video Live mein login karein."
+      );
+    } catch(error) {
+      Alert.alert("Password reset",error.message||"Dobara try karein.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // Authentication
   async function authenticate() {
@@ -2514,20 +2551,24 @@ export default function App() {
             <View style={styles.authCard}>
               <Text style={styles.sectionTitle}>Recover Account</Text>
               <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}}>
-                Apna registered username enter karein. Account verify karne ke liye registered email par security code bheja jayega.
+                Apna registered email address enter karein. Firebase isi email par secure password reset link bhejega. Link khol kar naya password set karein, phir yahan Login karein.
               </Text>
               <TextInput
                 style={styles.input}
-                placeholder="Registered username"
+                placeholder="Registered email address"
                 placeholderTextColor={C.gray}
-                value={recoveryUsername}
-                onChangeText={setRecoveryUsername}
+                value={recoveryEmail}
+                onChangeText={setRecoveryEmail}
+                keyboardType="email-address"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
               <Button
-                title="Send Verification Code"
-                onPress={()=>Alert.alert("Email verification setup required","Recover Account ka page tayyar hai, lekin username lookup aur secure email OTP bhejne ke liye backend email service configure karni baqi hai. Service configure hone se pehle code bhejne ka dawa nahi kiya jayega.")}
+                title={loading?"Please wait...":"Send Password Reset Link"}
+                onPress={sendPasswordResetLink}
+                disabled={loading}
               />
+              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
               <TouchableOpacity onPress={goToLogin} style={{marginTop:20}}>
                 <Text style={styles.switchText}>Back to Login</Text>
               </TouchableOpacity>
