@@ -2525,7 +2525,7 @@ export default function App() {
     const goToLogin=()=>{setIsSignup(false);setAuthPage("login");};
     const goToSignup=()=>{setIsSignup(true);setAuthPage("signup");};
     const goToRecovery=()=>{
-      setRecoveryUsername("");
+      setRecoveryEmail("");
       setRecoveryCode("");
       setRecoveryPassword("");
       setRecoveryConfirmPassword("");
