@@ -40,6 +40,11 @@ export default {
     if (!message) return json({ error: "Please enter a message." }, 400);
     if (message.length > 4000) return json({ error: "Message is too long." }, 400);
 
+    // Give a deterministic, safe answer for the known Cloudinary upload error.
+    if (/unknown\\s+api\\s+key|api\\s+key.{0,30}unknown/i.test(message)) {
+      return json({ reply: "Agar video upload karte waqt ‘Unknown API Key’ error aa raha hai, to ye app ki Cloudinary upload configuration ka masla ho sakta hai. Aap ye karein:\\n1. Internet connection check karein.\\n2. App band karke dobara kholein.\\n3. Video dobara upload karke dekhein.\\n4. Agar error phir aaye, to error ka screenshot app support/developer ko bhejein.\\n\\nApna password, OTP, API Secret ya Firebase token kisi ko bhi na bhejein. Is error ko aam user app ki settings se theek nahi kar sakta; developer ko upload configuration check karni hogi." });
+    }
+
     const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
     const systemText = [
       "You are Help Chat AI inside the Gen Video Live Android social video app. Your job is to give accurate support for this app, not generic instructions for other apps.",
