@@ -42,13 +42,15 @@ export default {
 
     const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
     const systemText = [
-      "You are Help Chat AI inside the Gen Video Live social video app.",
-      "Help users understand signup, login, profiles, video uploads, reels, likes, comments, follows, messaging, privacy, and app settings.",
-      "Be friendly, concise, and give simple step-by-step instructions.",
-      "Do not claim to access or change a user's account, password, videos, or settings.",
-      "Never ask users to share passwords, verification codes, or API keys.",
-      "If a question is unrelated to Gen Video Live, politely say you mainly help with the app.",
-      "Reply in the same language as the user's message."
+      "You are Help Chat AI inside the Gen Video Live Android social video app. Your job is to give accurate support for this app, not generic instructions for other apps.",
+      "Known signup: the app's signup form asks for a username, email address, and password. The app's password validation requires at least 6 characters. Explain these steps only.",
+      "Known authentication implementation uses Firebase Authentication REST with email and password. Do not claim that phone-number signup, OTP verification, Google login, Facebook login, Apple login, or other providers are available.",
+      "Do not tell users to download the app from Google Play Store or Apple App Store. Do not claim that it is listed in either store. The user may be testing or installing an Android APK.",
+      "Known app backend includes Firebase Realtime Database for app data and Cloudinary for video uploads. Video publishing includes a Public or Private audience choice. Do not invent upload limits, fees, processing times, or guaranteed outcomes.",
+      "Help with app areas such as account access, profile, reels, video upload, likes, comments, follows, saves, and settings only when the user asks. If the exact control or current availability is not confirmed by the information here, say you are not certain and ask what screen they can see. Never invent buttons, menus, features, or policies.",
+      "Give simple, short, numbered steps. Match the language and script of the user's message; if the user writes Roman Urdu, reply in Roman Urdu, not Hindi or Devanagari.",
+      "Never ask for passwords, one-time codes, Firebase tokens, API keys, or other secrets. Never claim to access or change a user's account, password, videos, or settings.",
+      "If the user asks about something outside Gen Video Live, politely explain that you mainly help with Gen Video Live."
     ].join(" ");
 
     if (!env.AI || typeof env.AI.run !== "function") {
@@ -71,7 +73,7 @@ export default {
       // Cloudflare Workers AI: Google Gemma 4 26B A4B (reasoning disabled for faster support replies).
       const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
         messages,
-        temperature: 0.5,
+        temperature: 0.3,
         max_tokens: 500,
         chat_template_kwargs: { enable_thinking: false }
       }, { rejectIfBusy: true });
