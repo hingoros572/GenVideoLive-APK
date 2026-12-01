@@ -1,8 +1,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, Alert, Image, Animated, RefreshControl,
+  View, TextInput, TouchableOpacity, ScrollView,
+  StyleSheet, StatusBar, Alert as RNAlert, Text as RNText, I18nManager, Image, Animated, RefreshControl,
   KeyboardAvoidingView, Platform, ActivityIndicator, Modal,
   Share, Dimensions, Linking
 } from "react-native";
@@ -16,6 +16,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video, ResizeMode, Audio } from "expo-av";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Speech from "expo-speech";
+import { onTranslateTask } from "expo-translate-text";
 import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
@@ -42,6 +43,258 @@ const C = {
 };
 
 const SCREEN_HEIGHT = Dimensions.get("window").height;
+
+// Supported app language choices (50 languages + Sindhi).
+const APP_LANGUAGES = [
+  "English", "Urdu", "Sindhi", "Arabic", "Hindi", "Bengali", "Punjabi", "Pashto", "Persian", "Turkish",
+  "Chinese (Simplified)", "Chinese (Traditional)", "Japanese", "Korean", "Thai", "Vietnamese", "Indonesian", "Malay", "Filipino", "Tamil",
+  "Telugu", "Marathi", "Gujarati", "Kannada", "Malayalam", "Nepali", "Sinhala", "French", "Spanish", "Portuguese",
+  "German", "Italian", "Dutch", "Russian", "Ukrainian", "Polish", "Romanian", "Greek", "Swedish", "Norwegian",
+  "Danish", "Finnish", "Czech", "Slovak", "Hungarian", "Hebrew", "Swahili", "Amharic", "Hausa", "Yoruba", "Zulu"
+];
+
+// Offline UI translations. User-generated captions, comments, names and messages
+// remain unchanged because only exact, curated interface strings are translated.
+const UI_TRANSLATIONS = {
+  "Urdu": {
+    "Home":"ہوم","Following":"فالو کر رہے ہیں","For You":"آپ کے لیے","Profile":"پروفائل","Settings":"ترتیبات","Search":"تلاش","Create":"بنائیں","Upload":"اپ لوڈ","Inbox":"ان باکس","Messages":"پیغامات","Comments":"تبصرے","Likes":"پسندیدگیاں","Followers":"فالوورز","Message":"پیغام","Edit Profile":"پروفائل میں ترمیم","Save":"محفوظ کریں","Cancel":"منسوخ","Continue":"جاری رکھیں","Back":"واپس","Next":"اگلا","Post":"پوسٹ","Caption":"کیپشن","Public":"عوامی","Private":"نجی","Notifications":"اطلاعات","Help & Support":"مدد اور سپورٹ","Log Out":"لاگ آؤٹ","App Language":"ایپ کی زبان","Choose Your Language":"اپنی زبان منتخب کریں","Select the language you want Gen Video Live to use.":"Gen Video Live کے لیے اپنی پسند کی زبان منتخب کریں۔","Automatic (Device)":"خودکار (ڈیوائس)","Save Language":"زبان محفوظ کریں"},
+  "Sindhi": {
+    "Home":"گهر","Following":"فالو ڪري رهيا آهيو","For You":"توهان لاءِ","Profile":"پروفائل","Settings":"سيٽنگون","Search":"ڳولا","Create":"ٺاهيو","Upload":"اپلوڊ","Inbox":"انباڪس","Messages":"پيغام","Comments":"تبصرا","Likes":"پسند","Followers":"فالوورز","Message":"پيغام","Edit Profile":"پروفائل تبديل ڪريو","Save":"محفوظ ڪريو","Cancel":"رد ڪريو","Continue":"جاري رکو","Back":"واپس","Next":"اڳيون","Post":"پوسٽ","Caption":"ڪيپشن","Public":"عوامي","Private":"خانگي","Notifications":"اطلاع","Help & Support":"مدد ۽ سپورٽ","Log Out":"لاگ آئوٽ","App Language":"ايپ جي ٻولي","Choose Your Language":"پنهنجي ٻولي چونڊيو","Select the language you want Gen Video Live to use.":"Gen Video Live لاءِ پنهنجي پسند جي ٻولي چونڊيو.","Automatic (Device)":"خودڪار (ڊيوائس)","Save Language":"ٻولي محفوظ ڪريو"},
+  "Arabic": {
+    "Home":"الرئيسية","Following":"المتابَعون","For You":"لك","Profile":"الملف الشخصي","Settings":"الإعدادات","Search":"بحث","Create":"إنشاء","Upload":"رفع","Inbox":"الوارد","Messages":"الرسائل","Comments":"التعليقات","Likes":"الإعجابات","Followers":"المتابعون","Message":"رسالة","Edit Profile":"تعديل الملف الشخصي","Save":"حفظ","Cancel":"إلغاء","Continue":"متابعة","Back":"رجوع","Next":"التالي","Post":"منشور","Caption":"الوصف","Public":"عام","Private":"خاص","Notifications":"الإشعارات","Help & Support":"المساعدة والدعم","Log Out":"تسجيل الخروج","App Language":"لغة التطبيق","Choose Your Language":"اختر لغتك","Select the language you want Gen Video Live to use.":"اختر اللغة التي تريد أن يستخدمها Gen Video Live.","Automatic (Device)":"تلقائي (الجهاز)","Save Language":"حفظ اللغة"},
+  "Hindi": {
+    "Home":"होम","Following":"फ़ॉलो कर रहे हैं","For You":"आपके लिए","Profile":"प्रोफ़ाइल","Settings":"सेटिंग्स","Search":"खोजें","Create":"बनाएँ","Upload":"अपलोड","Inbox":"इनबॉक्स","Messages":"संदेश","Comments":"टिप्पणियाँ","Likes":"पसंद","Followers":"फ़ॉलोअर्स","Message":"संदेश","Edit Profile":"प्रोफ़ाइल संपादित करें","Save":"सेव करें","Cancel":"रद्द करें","Continue":"जारी रखें","Back":"वापस","Next":"अगला","Post":"पोस्ट","Caption":"कैप्शन","Public":"सार्वजनिक","Private":"निजी","Notifications":"सूचनाएँ","Help & Support":"मदद और सहायता","Log Out":"लॉग आउट","App Language":"ऐप की भाषा","Choose Your Language":"अपनी भाषा चुनें","Select the language you want Gen Video Live to use.":"Gen Video Live के लिए अपनी पसंद की भाषा चुनें।","Automatic (Device)":"स्वचालित (डिवाइस)","Save Language":"भाषा सेव करें"},
+  "Bengali": {
+    "Home":"হোম","Following":"যাদের অনুসরণ করছেন","For You":"আপনার জন্য","Profile":"প্রোফাইল","Settings":"সেটিংস","Search":"খুঁজুন","Create":"তৈরি করুন","Upload":"আপলোড","Inbox":"ইনবক্স","Messages":"বার্তা","Comments":"মন্তব্য","Likes":"লাইক","Followers":"অনুসারী","Message":"বার্তা","Edit Profile":"প্রোফাইল সম্পাদনা","Save":"সংরক্ষণ","Cancel":"বাতিল","Continue":"চালিয়ে যান","Back":"ফিরে যান","Next":"পরবর্তী","Post":"পোস্ট","Caption":"ক্যাপশন","Public":"সর্বজনীন","Private":"ব্যক্তিগত","Notifications":"বিজ্ঞপ্তি","Help & Support":"সহায়তা ও সমর্থন","Log Out":"লগ আউট","App Language":"অ্যাপের ভাষা","Choose Your Language":"আপনার ভাষা বেছে নিন","Select the language you want Gen Video Live to use.":"Gen Video Live-এর জন্য আপনার পছন্দের ভাষা বেছে নিন।","Automatic (Device)":"স্বয়ংক্রিয় (ডিভাইস)","Save Language":"ভাষা সংরক্ষণ"},
+  "Punjabi": {
+    "Home":"ਘਰ","Following":"ਫਾਲੋ ਕਰ ਰਹੇ ਹੋ","For You":"ਤੁਹਾਡੇ ਲਈ","Profile":"ਪ੍ਰੋਫ਼ਾਈਲ","Settings":"ਸੈਟਿੰਗਾਂ","Search":"ਖੋਜੋ","Create":"ਬਣਾਓ","Upload":"ਅੱਪਲੋਡ","Inbox":"ਇਨਬਾਕਸ","Messages":"ਸੁਨੇਹੇ","Comments":"ਟਿੱਪਣੀਆਂ","Likes":"ਪਸੰਦ","Followers":"ਫਾਲੋਅਰਜ਼","Message":"ਸੁਨੇਹਾ","Edit Profile":"ਪ੍ਰੋਫ਼ਾਈਲ ਸੋਧੋ","Save":"ਸੇਵ ਕਰੋ","Cancel":"ਰੱਦ ਕਰੋ","Continue":"ਜਾਰੀ ਰੱਖੋ","Back":"ਵਾਪਸ","Next":"ਅੱਗੇ","Post":"ਪੋਸਟ","Caption":"ਕੈਪਸ਼ਨ","Public":"ਜਨਤਕ","Private":"ਨਿੱਜੀ","Notifications":"ਸੂਚਨਾਵਾਂ","Help & Support":"ਮਦਦ ਅਤੇ ਸਹਾਇਤਾ","Log Out":"ਲਾਗ ਆਉਟ","App Language":"ਐਪ ਦੀ ਭਾਸ਼ਾ","Choose Your Language":"ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ","Select the language you want Gen Video Live to use.":"Gen Video Live ਲਈ ਆਪਣੀ ਪਸੰਦ ਦੀ ਭਾਸ਼ਾ ਚੁਣੋ।","Automatic (Device)":"ਆਟੋਮੈਟਿਕ (ਡਿਵਾਈਸ)","Save Language":"ਭਾਸ਼ਾ ਸੇਵ ਕਰੋ"},
+  "Pashto": {
+    "Home":"کور","Following":"تعقیب شوي","For You":"ستاسو لپاره","Profile":"پروفایل","Settings":"امستنې","Search":"لټون","Create":"جوړول","Upload":"پورته کول","Inbox":"ان‌باکس","Messages":"پیغامونه","Comments":"تبصرې","Likes":"خوښونې","Followers":"تعقیبوونکي","Message":"پیغام","Edit Profile":"پروفایل سمول","Save":"خوندي کول","Cancel":"لغوه کول","Continue":"دوام ورکړئ","Back":"شاته","Next":"بل","Post":"پوسټ","Caption":"سرلیک","Public":"عام","Private":"شخصي","Notifications":"خبرتیاوې","Help & Support":"مرسته او ملاتړ","Log Out":"وتل","App Language":"د اپ ژبه","Choose Your Language":"خپله ژبه وټاکئ","Select the language you want Gen Video Live to use.":"د Gen Video Live لپاره خپله خوښه ژبه وټاکئ.","Automatic (Device)":"اتومات (وسیله)","Save Language":"ژبه خوندي کړئ"},
+  "Persian": {
+    "Home":"خانه","Following":"دنبال‌شده‌ها","For You":"برای شما","Profile":"نمایه","Settings":"تنظیمات","Search":"جستجو","Create":"ایجاد","Upload":"بارگذاری","Inbox":"صندوق ورودی","Messages":"پیام‌ها","Comments":"دیدگاه‌ها","Likes":"پسندها","Followers":"دنبال‌کنندگان","Message":"پیام","Edit Profile":"ویرایش نمایه","Save":"ذخیره","Cancel":"لغو","Continue":"ادامه","Back":"بازگشت","Next":"بعدی","Post":"پست","Caption":"توضیح","Public":"عمومی","Private":"خصوصی","Notifications":"اعلان‌ها","Help & Support":"راهنما و پشتیبانی","Log Out":"خروج","App Language":"زبان برنامه","Choose Your Language":"زبان خود را انتخاب کنید","Select the language you want Gen Video Live to use.":"زبان موردنظر برای Gen Video Live را انتخاب کنید.","Automatic (Device)":"خودکار (دستگاه)","Save Language":"ذخیره زبان"},
+  "Turkish": {
+    "Home":"Ana Sayfa","Following":"Takip Edilenler","For You":"Sana Özel","Profile":"Profil","Settings":"Ayarlar","Search":"Ara","Create":"Oluştur","Upload":"Yükle","Inbox":"Gelen Kutusu","Messages":"Mesajlar","Comments":"Yorumlar","Likes":"Beğeniler","Followers":"Takipçiler","Message":"Mesaj","Edit Profile":"Profili Düzenle","Save":"Kaydet","Cancel":"İptal","Continue":"Devam Et","Back":"Geri","Next":"İleri","Post":"Gönderi","Caption":"Açıklama","Public":"Herkese Açık","Private":"Özel","Notifications":"Bildirimler","Help & Support":"Yardım ve Destek","Log Out":"Çıkış Yap","App Language":"Uygulama Dili","Choose Your Language":"Dilinizi Seçin","Select the language you want Gen Video Live to use.":"Gen Video Live uygulamasının kullanacağı dili seçin.","Automatic (Device)":"Otomatik (Cihaz)","Save Language":"Dili Kaydet"},
+  "French": {
+    "Home":"Accueil","Following":"Abonnements","For You":"Pour vous","Profile":"Profil","Settings":"Paramètres","Search":"Rechercher","Create":"Créer","Upload":"Importer","Inbox":"Boîte de réception","Messages":"Messages","Comments":"Commentaires","Likes":"J’aime","Followers":"Abonnés","Message":"Message","Edit Profile":"Modifier le profil","Save":"Enregistrer","Cancel":"Annuler","Continue":"Continuer","Back":"Retour","Next":"Suivant","Post":"Publication","Caption":"Légende","Public":"Public","Private":"Privé","Notifications":"Notifications","Help & Support":"Aide et assistance","Log Out":"Se déconnecter","App Language":"Langue de l’application","Choose Your Language":"Choisissez votre langue","Select the language you want Gen Video Live to use.":"Choisissez la langue à utiliser dans Gen Video Live.","Automatic (Device)":"Automatique (appareil)","Save Language":"Enregistrer la langue"},
+  "Spanish": {
+    "Home":"Inicio","Following":"Siguiendo","For You":"Para ti","Profile":"Perfil","Settings":"Configuración","Search":"Buscar","Create":"Crear","Upload":"Subir","Inbox":"Bandeja de entrada","Messages":"Mensajes","Comments":"Comentarios","Likes":"Me gusta","Followers":"Seguidores","Message":"Mensaje","Edit Profile":"Editar perfil","Save":"Guardar","Cancel":"Cancelar","Continue":"Continuar","Back":"Atrás","Next":"Siguiente","Post":"Publicación","Caption":"Descripción","Public":"Público","Private":"Privado","Notifications":"Notificaciones","Help & Support":"Ayuda y soporte","Log Out":"Cerrar sesión","App Language":"Idioma de la aplicación","Choose Your Language":"Elige tu idioma","Select the language you want Gen Video Live to use.":"Selecciona el idioma que usará Gen Video Live.","Automatic (Device)":"Automático (dispositivo)","Save Language":"Guardar idioma"},
+  "Portuguese": {
+    "Home":"Início","Following":"Seguindo","For You":"Para você","Profile":"Perfil","Settings":"Configurações","Search":"Pesquisar","Create":"Criar","Upload":"Enviar","Inbox":"Caixa de entrada","Messages":"Mensagens","Comments":"Comentários","Likes":"Curtidas","Followers":"Seguidores","Message":"Mensagem","Edit Profile":"Editar perfil","Save":"Salvar","Cancel":"Cancelar","Continue":"Continuar","Back":"Voltar","Next":"Próximo","Post":"Publicação","Caption":"Legenda","Public":"Público","Private":"Privado","Notifications":"Notificações","Help & Support":"Ajuda e suporte","Log Out":"Sair","App Language":"Idioma do aplicativo","Choose Your Language":"Escolha seu idioma","Select the language you want Gen Video Live to use.":"Selecione o idioma que o Gen Video Live deve usar.","Automatic (Device)":"Automático (dispositivo)","Save Language":"Salvar idioma"},
+  "German": {
+    "Home":"Startseite","Following":"Folge ich","For You":"Für dich","Profile":"Profil","Settings":"Einstellungen","Search":"Suchen","Create":"Erstellen","Upload":"Hochladen","Inbox":"Posteingang","Messages":"Nachrichten","Comments":"Kommentare","Likes":"Gefällt mir","Followers":"Follower","Message":"Nachricht","Edit Profile":"Profil bearbeiten","Save":"Speichern","Cancel":"Abbrechen","Continue":"Weiter","Back":"Zurück","Next":"Weiter","Post":"Beitrag","Caption":"Bildunterschrift","Public":"Öffentlich","Private":"Privat","Notifications":"Mitteilungen","Help & Support":"Hilfe und Support","Log Out":"Abmelden","App Language":"App-Sprache","Choose Your Language":"Sprache auswählen","Select the language you want Gen Video Live to use.":"Wähle die Sprache für Gen Video Live aus.","Automatic (Device)":"Automatisch (Gerät)","Save Language":"Sprache speichern"},
+  "Italian": {
+    "Home":"Home","Following":"Seguiti","For You":"Per te","Profile":"Profilo","Settings":"Impostazioni","Search":"Cerca","Create":"Crea","Upload":"Carica","Inbox":"Posta in arrivo","Messages":"Messaggi","Comments":"Commenti","Likes":"Mi piace","Followers":"Follower","Message":"Messaggio","Edit Profile":"Modifica profilo","Save":"Salva","Cancel":"Annulla","Continue":"Continua","Back":"Indietro","Next":"Avanti","Post":"Post","Caption":"Didascalia","Public":"Pubblico","Private":"Privato","Notifications":"Notifiche","Help & Support":"Aiuto e supporto","Log Out":"Esci","App Language":"Lingua dell’app","Choose Your Language":"Scegli la tua lingua","Select the language you want Gen Video Live to use.":"Seleziona la lingua da usare in Gen Video Live.","Automatic (Device)":"Automatico (dispositivo)","Save Language":"Salva lingua"},
+  "Indonesian": {
+    "Home":"Beranda","Following":"Mengikuti","For You":"Untuk Anda","Profile":"Profil","Settings":"Pengaturan","Search":"Cari","Create":"Buat","Upload":"Unggah","Inbox":"Kotak Masuk","Messages":"Pesan","Comments":"Komentar","Likes":"Suka","Followers":"Pengikut","Message":"Pesan","Edit Profile":"Edit Profil","Save":"Simpan","Cancel":"Batal","Continue":"Lanjutkan","Back":"Kembali","Next":"Berikutnya","Post":"Postingan","Caption":"Keterangan","Public":"Publik","Private":"Pribadi","Notifications":"Notifikasi","Help & Support":"Bantuan & Dukungan","Log Out":"Keluar","App Language":"Bahasa Aplikasi","Choose Your Language":"Pilih Bahasa Anda","Select the language you want Gen Video Live to use.":"Pilih bahasa yang akan digunakan Gen Video Live.","Automatic (Device)":"Otomatis (Perangkat)","Save Language":"Simpan Bahasa"},
+  "Chinese (Simplified)": {
+    "Home":"首页","Following":"关注","For You":"为你推荐","Profile":"个人资料","Settings":"设置","Search":"搜索","Create":"创建","Upload":"上传","Inbox":"收件箱","Messages":"消息","Comments":"评论","Likes":"点赞","Followers":"粉丝","Message":"消息","Edit Profile":"编辑个人资料","Save":"保存","Cancel":"取消","Continue":"继续","Back":"返回","Next":"下一步","Post":"帖子","Caption":"说明","Public":"公开","Private":"私密","Notifications":"通知","Help & Support":"帮助与支持","Log Out":"退出登录","App Language":"应用语言","Choose Your Language":"选择语言","Select the language you want Gen Video Live to use.":"选择 Gen Video Live 使用的语言。","Automatic (Device)":"自动（设备）","Save Language":"保存语言"},
+  "Japanese": {
+    "Home":"ホーム","Following":"フォロー中","For You":"おすすめ","Profile":"プロフィール","Settings":"設定","Search":"検索","Create":"作成","Upload":"アップロード","Inbox":"受信箱","Messages":"メッセージ","Comments":"コメント","Likes":"いいね","Followers":"フォロワー","Message":"メッセージ","Edit Profile":"プロフィールを編集","Save":"保存","Cancel":"キャンセル","Continue":"続行","Back":"戻る","Next":"次へ","Post":"投稿","Caption":"キャプション","Public":"公開","Private":"非公開","Notifications":"通知","Help & Support":"ヘルプとサポート","Log Out":"ログアウト","App Language":"アプリの言語","Choose Your Language":"言語を選択","Select the language you want Gen Video Live to use.":"Gen Video Liveで使用する言語を選択してください。","Automatic (Device)":"自動（端末）","Save Language":"言語を保存"},
+  "Korean": {
+    "Home":"홈","Following":"팔로잉","For You":"추천","Profile":"프로필","Settings":"설정","Search":"검색","Create":"만들기","Upload":"업로드","Inbox":"받은 편지함","Messages":"메시지","Comments":"댓글","Likes":"좋아요","Followers":"팔로워","Message":"메시지","Edit Profile":"프로필 수정","Save":"저장","Cancel":"취소","Continue":"계속","Back":"뒤로","Next":"다음","Post":"게시물","Caption":"설명","Public":"공개","Private":"비공개","Notifications":"알림","Help & Support":"도움말 및 지원","Log Out":"로그아웃","App Language":"앱 언어","Choose Your Language":"언어 선택","Select the language you want Gen Video Live to use.":"Gen Video Live에서 사용할 언어를 선택하세요.","Automatic (Device)":"자동(기기)","Save Language":"언어 저장"}
+ };
+const CORE_TRANSLATION_KEYS = ["Home","Following","For You","Profile","Settings","Search","Create","Upload","Inbox","Messages","Comments","Likes","Followers","Save","Cancel","Continue","Back","Next","Post","Public","Private","Notifications","Log Out","App Language","Choose Your Language","Save Language"];
+const EXTRA_CORE_TRANSLATIONS = {
+  "Malay":["Laman Utama","Mengikuti","Untuk Anda","Profil","Tetapan","Cari","Cipta","Muat Naik","Peti Masuk","Mesej","Komen","Suka","Pengikut","Simpan","Batal","Teruskan","Kembali","Seterusnya","Siaran","Awam","Peribadi","Pemberitahuan","Log Keluar","Bahasa Aplikasi","Pilih Bahasa Anda","Simpan Bahasa"],
+  "Filipino":["Home","Sinusundan","Para sa Iyo","Profile","Mga Setting","Maghanap","Gumawa","Mag-upload","Inbox","Mga Mensahe","Mga Komento","Mga Like","Mga Tagasubaybay","I-save","Kanselahin","Magpatuloy","Bumalik","Susunod","Post","Pampubliko","Pribado","Mga Notification","Mag-log out","Wika ng App","Piliin ang Iyong Wika","I-save ang Wika"],
+  "Thai":["หน้าหลัก","กำลังติดตาม","สำหรับคุณ","โปรไฟล์","การตั้งค่า","ค้นหา","สร้าง","อัปโหลด","กล่องข้อความ","ข้อความ","ความคิดเห็น","ถูกใจ","ผู้ติดตาม","บันทึก","ยกเลิก","ดำเนินการต่อ","ย้อนกลับ","ถัดไป","โพสต์","สาธารณะ","ส่วนตัว","การแจ้งเตือน","ออกจากระบบ","ภาษาของแอป","เลือกภาษาของคุณ","บันทึกภาษา"],
+  "Vietnamese":["Trang chủ","Đang theo dõi","Dành cho bạn","Hồ sơ","Cài đặt","Tìm kiếm","Tạo","Tải lên","Hộp thư","Tin nhắn","Bình luận","Lượt thích","Người theo dõi","Lưu","Hủy","Tiếp tục","Quay lại","Tiếp theo","Bài đăng","Công khai","Riêng tư","Thông báo","Đăng xuất","Ngôn ngữ ứng dụng","Chọn ngôn ngữ của bạn","Lưu ngôn ngữ"],
+  "Dutch":["Home","Volgend","Voor jou","Profiel","Instellingen","Zoeken","Maken","Uploaden","Inbox","Berichten","Reacties","Vind-ik-leuks","Volgers","Opslaan","Annuleren","Doorgaan","Terug","Volgende","Bericht","Openbaar","Privé","Meldingen","Uitloggen","App-taal","Kies je taal","Taal opslaan"],
+  "Russian":["Главная","Подписки","Для вас","Профиль","Настройки","Поиск","Создать","Загрузить","Входящие","Сообщения","Комментарии","Нравится","Подписчики","Сохранить","Отмена","Продолжить","Назад","Далее","Публикация","Публичный","Приватный","Уведомления","Выйти","Язык приложения","Выберите язык","Сохранить язык"],
+  "Ukrainian":["Головна","Підписки","Для вас","Профіль","Налаштування","Пошук","Створити","Завантажити","Вхідні","Повідомлення","Коментарі","Подобається","Підписники","Зберегти","Скасувати","Продовжити","Назад","Далі","Допиc","Публічний","Приватний","Сповіщення","Вийти","Мова застосунку","Оберіть мову","Зберегти мову"],
+  "Polish":["Strona główna","Obserwowani","Dla Ciebie","Profil","Ustawienia","Szukaj","Utwórz","Prześlij","Skrzynka odbiorcza","Wiadomości","Komentarze","Polubienia","Obserwujący","Zapisz","Anuluj","Kontynuuj","Wstecz","Dalej","Post","Publiczny","Prywatny","Powiadomienia","Wyloguj","Język aplikacji","Wybierz język","Zapisz język"],
+  "Romanian":["Acasă","Urmărești","Pentru tine","Profil","Setări","Caută","Creează","Încarcă","Mesaje primite","Mesaje","Comentarii","Aprecieri","Urmăritori","Salvează","Anulează","Continuă","Înapoi","Următorul","Postare","Public","Privat","Notificări","Deconectare","Limba aplicației","Alege limba","Salvează limba"],
+  "Greek":["Αρχική","Ακολουθείτε","Για εσάς","Προφίλ","Ρυθμίσεις","Αναζήτηση","Δημιουργία","Μεταφόρτωση","Εισερχόμενα","Μηνύματα","Σχόλια","Μου αρέσει","Ακόλουθοι","Αποθήκευση","Ακύρωση","Συνέχεια","Πίσω","Επόμενο","Ανάρτηση","Δημόσιο","Ιδιωτικό","Ειδοποιήσεις","Αποσύνδεση","Γλώσσα εφαρμογής","Επιλέξτε γλώσσα","Αποθήκευση γλώσσας"],
+  "Swedish":["Hem","Följer","För dig","Profil","Inställningar","Sök","Skapa","Ladda upp","Inkorg","Meddelanden","Kommentarer","Gilla-markeringar","Följare","Spara","Avbryt","Fortsätt","Tillbaka","Nästa","Inlägg","Offentlig","Privat","Aviseringar","Logga ut","Appspråk","Välj språk","Spara språk"],
+  "Norwegian":["Hjem","Følger","For deg","Profil","Innstillinger","Søk","Opprett","Last opp","Innboks","Meldinger","Kommentarer","Liker","Følgere","Lagre","Avbryt","Fortsett","Tilbake","Neste","Innlegg","Offentlig","Privat","Varsler","Logg ut","Appspråk","Velg språk","Lagre språk"],
+  "Danish":["Hjem","Følger","Til dig","Profil","Indstillinger","Søg","Opret","Upload","Indbakke","Beskeder","Kommentarer","Synes godt om","Følgere","Gem","Annuller","Fortsæt","Tilbage","Næste","Opslag","Offentlig","Privat","Meddelelser","Log ud","App-sprog","Vælg sprog","Gem sprog"],
+  "Finnish":["Etusivu","Seurataan","Sinulle","Profiili","Asetukset","Haku","Luo","Lataa","Saapuneet","Viestit","Kommentit","Tykkäykset","Seuraajat","Tallenna","Peruuta","Jatka","Takaisin","Seuraava","Julkaisu","Julkinen","Yksityinen","Ilmoitukset","Kirjaudu ulos","Sovelluksen kieli","Valitse kieli","Tallenna kieli"],
+  "Czech":["Domů","Sleduji","Pro tebe","Profil","Nastavení","Hledat","Vytvořit","Nahrát","Doručená pošta","Zprávy","Komentáře","To se mi líbí","Sledující","Uložit","Zrušit","Pokračovat","Zpět","Další","Příspěvek","Veřejné","Soukromé","Oznámení","Odhlásit se","Jazyk aplikace","Vyberte jazyk","Uložit jazyk"],
+  "Slovak":["Domov","Sledované","Pre teba","Profil","Nastavenia","Hľadať","Vytvoriť","Nahrať","Doručená pošta","Správy","Komentáre","Páči sa mi","Sledovatelia","Uložiť","Zrušiť","Pokračovať","Späť","Ďalej","Príspevok","Verejné","Súkromné","Upozornenia","Odhlásiť sa","Jazyk aplikácie","Vyberte jazyk","Uložiť jazyk"],
+  "Hungarian":["Kezdőlap","Követed","Neked","Profil","Beállítások","Keresés","Létrehozás","Feltöltés","Beérkező üzenetek","Üzenetek","Hozzászólások","Kedvelések","Követők","Mentés","Mégse","Folytatás","Vissza","Következő","Bejegyzés","Nyilvános","Privát","Értesítések","Kijelentkezés","Alkalmazás nyelve","Válassz nyelvet","Nyelv mentése"],
+  "Hebrew":["בית","במעקב","בשבילך","פרופיל","הגדרות","חיפוש","יצירה","העלאה","תיבת דואר","הודעות","תגובות","לייקים","עוקבים","שמירה","ביטול","המשך","חזרה","הבא","פוסט","ציבורי","פרטי","התראות","התנתקות","שפת האפליקציה","בחרו שפה","שמירת שפה"],
+  "Swahili":["Nyumbani","Unafuata","Kwa Ajili Yako","Wasifu","Mipangilio","Tafuta","Unda","Pakia","Kikasha","Ujumbe","Maoni","Vipendwa","Wafuasi","Hifadhi","Ghairi","Endelea","Rudi","Inayofuata","Chapisho","Hadharani","Binafsi","Arifa","Toka","Lugha ya Programu","Chagua Lugha Yako","Hifadhi Lugha"],
+  "Nepali":["गृहपृष्ठ","फलो गरिएका","तपाईंका लागि","प्रोफाइल","सेटिङहरू","खोज्नुहोस्","बनाउनुहोस्","अपलोड","इनबक्स","सन्देशहरू","टिप्पणीहरू","मन परेका","फलोअरहरू","सेभ गर्नुहोस्","रद्द गर्नुहोस्","जारी राख्नुहोस्","पछाडि","अर्को","पोस्ट","सार्वजनिक","निजी","सूचनाहरू","लग आउट","एपको भाषा","आफ्नो भाषा छान्नुहोस्","भाषा सेभ गर्नुहोस्"],
+  "Sinhala":["මුල් පිටුව","අනුගමනය කරනවා","ඔබ සඳහා","පැතිකඩ","සැකසුම්","සොයන්න","සාදන්න","උඩුගත කරන්න","එන ලිපි","පණිවිඩ","අදහස්","කැමැත්ත","අනුගාමිකයන්","සුරකින්න","අවලංගු කරන්න","ඉදිරියට යන්න","ආපසු","ඊළඟ","පළ කිරීම","පොදු","පෞද්ගලික","දැනුම්දීම්","ඉවත් වන්න","යෙදුමේ භාෂාව","ඔබේ භාෂාව තෝරන්න","භාෂාව සුරකින්න"],
+  "Tamil":["முகப்பு","பின்தொடர்பவை","உங்களுக்காக","சுயவிவரம்","அமைப்புகள்","தேடல்","உருவாக்கு","பதிவேற்று","உள்பெட்டி","செய்திகள்","கருத்துகள்","விருப்பங்கள்","பின்தொடர்பவர்கள்","சேமி","ரத்து செய்","தொடரவும்","பின்செல்","அடுத்து","பதிவு","பொது","தனிப்பட்ட","அறிவிப்புகள்","வெளியேறு","செயலி மொழி","உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்","மொழியைச் சேமி"],
+  "Telugu":["హోమ్","ఫాలో అవుతున్నవి","మీ కోసం","ప్రొఫైల్","సెట్టింగ్‌లు","వెతకండి","సృష్టించండి","అప్‌లోడ్","ఇన్‌బాక్స్","సందేశాలు","వ్యాఖ్యలు","లైక్‌లు","ఫాలోవర్లు","సేవ్ చేయండి","రద్దు చేయండి","కొనసాగించండి","వెనక్కి","తర్వాత","పోస్ట్","పబ్లిక్","ప్రైవేట్","నోటిఫికేషన్‌లు","లాగ్ అవుట్","యాప్ భాష","మీ భాషను ఎంచుకోండి","భాషను సేవ్ చేయండి"],
+  "Marathi":["मुख्यपृष्ठ","फॉलो करत आहात","तुमच्यासाठी","प्रोफाइल","सेटिंग्ज","शोधा","तयार करा","अपलोड","इनबॉक्स","संदेश","टिप्पण्या","आवडी","फॉलोअर्स","जतन करा","रद्द करा","पुढे जा","मागे","पुढील","पोस्ट","सार्वजनिक","खाजगी","सूचना","लॉग आउट","अॅपची भाषा","तुमची भाषा निवडा","भाषा जतन करा"],
+  "Gujarati":["હોમ","ફોલો કરી રહ્યા છો","તમારા માટે","પ્રોફાઇલ","સેટિંગ્સ","શોધો","બનાવો","અપલોડ","ઇનબોક્સ","સંદેશા","ટિપ્પણીઓ","લાઇક્સ","ફોલોઅર્સ","સાચવો","રદ કરો","ચાલુ રાખો","પાછા","આગળ","પોસ્ટ","જાહેર","ખાનગી","સૂચનાઓ","લૉગ આઉટ","એપની ભાષા","તમારી ભાષા પસંદ કરો","ભાષા સાચવો"],
+  "Kannada":["ಮುಖಪುಟ","ಅನುಸರಿಸುತ್ತಿರುವವರು","ನಿಮಗಾಗಿ","ಪ್ರೊಫೈಲ್","ಸೆಟ್ಟಿಂಗ್‌ಗಳು","ಹುಡುಕಿ","ರಚಿಸಿ","ಅಪ್‌ಲೋಡ್","ಇನ್‌ಬಾಕ್ಸ್","ಸಂದೇಶಗಳು","ಕಾಮೆಂಟ್‌ಗಳು","ಇಷ್ಟಗಳು","ಅನುಯಾಯಿಗಳು","ಉಳಿಸಿ","ರದ್ದುಮಾಡಿ","ಮುಂದುವರಿಸಿ","ಹಿಂದೆ","ಮುಂದೆ","ಪೋಸ್ಟ್","ಸಾರ್ವಜನಿಕ","ಖಾಸಗಿ","ಅಧಿಸೂಚನೆಗಳು","ಲಾಗ್ ಔಟ್","ಆ್ಯಪ್ ಭಾಷೆ","ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ","ಭಾಷೆಯನ್ನು ಉಳಿಸಿ"],
+  "Malayalam":["ഹോം","ഫോളോ ചെയ്യുന്നത്","നിങ്ങൾക്കായി","പ്രൊഫൈൽ","ക്രമീകരണങ്ങൾ","തിരയുക","സൃഷ്ടിക്കുക","അപ്‌ലോഡ്","ഇൻബോക്സ്","സന്ദേശങ്ങൾ","അഭിപ്രായങ്ങൾ","ലൈക്കുകൾ","ഫോളോവേഴ്സ്","സേവ് ചെയ്യുക","റദ്ദാക്കുക","തുടരുക","തിരികെ","അടുത്തത്","പോസ്റ്റ്","പൊതു","സ്വകാര്യം","അറിയിപ്പുകൾ","ലോഗ് ഔട്ട്","ആപ്പിന്റെ ഭാഷ","നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക","ഭാഷ സേവ് ചെയ്യുക"],
+  "Amharic":["መነሻ","የሚከተሉት","ለእርስዎ","መገለጫ","ቅንብሮች","ፈልግ","ፍጠር","ስቀል","ገቢ መልዕክቶች","መልዕክቶች","አስተያየቶች","የተወደዱ","ተከታዮች","አስቀምጥ","ሰርዝ","ቀጥል","ተመለስ","ቀጣይ","ልጥፍ","ይፋዊ","የግል","ማሳወቂያዎች","ውጣ","የመተግበሪያ ቋንቋ","ቋንቋዎን ይምረጡ","ቋንቋን አስቀምጥ"],
+  "Hausa":["Gida","Ana bi","Domin ku","Bayani","Saituna","Bincika","Ƙirƙira","Loda","Akwatin saƙo","Saƙonni","Sharhi","Abubuwan so","Masu bi","Ajiye","Soke","Ci gaba","Komawa","Na gaba","Wallafa","Na jama'a","Na sirri","Sanarwa","Fita","Harshen manhaja","Zaɓi harshenka","Ajiye harshe"],
+  "Yoruba":["Ilé","Àwọn tí o ń tẹ̀lé","Fún ẹ","Àkọọ́lẹ̀","Ètò","Wá","Ṣẹ̀dá","Gbé sókè","Àpótí ìfiranṣẹ́","Ìfiranṣẹ́","Àwọn ọ̀rọ̀ asọyé","Àwọn ìfẹ́","Àwọn ọmọlẹ́yìn","Fipamọ́","Fagilé","Tẹ̀síwájú","Padà","Tó kàn","Ìfìwéránṣẹ́","Fẹ́ gbogbo ènìyàn","Ìkọ̀kọ̀","Àwọn ìfitónilétí","Jáde","Èdè ìṣàfilọ́lẹ̀","Yan èdè rẹ","Fipamọ́ èdè"],
+  "Zulu":["Ikhaya","Abalandelwayo","Okwakho","Iphrofayela","Izilungiselelo","Sesha","Dala","Layisha","Ibhokisi lokungenayo","Imilayezo","Amazwana","Okuthandwayo","Abalandeli","Londoloza","Khansela","Qhubeka","Emuva","Okulandelayo","Okuthunyelwe","Esidlangalaleni","Okuyimfihlo","Izaziso","Phuma","Ulimi lohlelo lokusebenza","Khetha ulimi lwakho","Londoloza ulimi"],
+  "Chinese (Traditional)":["首頁","追蹤中","為你推薦","個人資料","設定","搜尋","建立","上傳","收件匣","訊息","留言","讚","追蹤者","儲存","取消","繼續","返回","下一步","貼文","公開","私人","通知","登出","應用程式語言","選擇你的語言","儲存語言"]
+};
+for (const [language, values] of Object.entries(EXTRA_CORE_TRANSLATIONS)) {
+  UI_TRANSLATIONS[language] = {...(UI_TRANSLATIONS[language]||{}), ...Object.fromEntries(CORE_TRANSLATION_KEYS.map((key,index)=>[key,values[index]]))};
+}
+let ACTIVE_APP_LANGUAGE = "English";
+const RTL_LANGUAGES = ["Urdu","Sindhi","Arabic","Persian","Pashto","Hebrew"];
+function translateUI(value) {
+  if (typeof value !== "string") return value;
+  const dictionary = UI_TRANSLATIONS[ACTIVE_APP_LANGUAGE];
+  if (!dictionary) return value;
+  const trimmed = value.trim();
+  const translated = dictionary[trimmed];
+  if (!translated) return value;
+  const start = value.indexOf(trimmed);
+  return value.slice(0,start) + translated + value.slice(start+trimmed.length);
+}
+function Text({children, style, translate=false, ...props}) {
+  const originalText=typeof children==="string"?children:null;
+  const dictionaryText=translate&&originalText!==null?translateUI(originalText):null;
+  const targetLangCode=TRANSLATION_TARGET_CODES[ACTIVE_APP_LANGUAGE]||null;
+  const shouldAutoTranslate=!!(translate&&originalText&&dictionaryText===originalText&&targetLangCode&&ACTIVE_APP_LANGUAGE!=="English");
+  const [runtimeTranslation,setRuntimeTranslation]=useState("");
+  useEffect(()=>{
+    let active=true;
+    setRuntimeTranslation("");
+    if(shouldAutoTranslate) {
+      queueUITranslation(originalText,targetLangCode).then(value=>{if(active)setRuntimeTranslation(value);}).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  },[shouldAutoTranslate,originalText,targetLangCode]);
+  const translatedChildren = translate ? React.Children.map(children, child =>
+    typeof child === "string" ? (dictionaryText!==null?dictionaryText:(runtimeTranslation||child)) : child
+  ) : children;
+  const rtl = RTL_LANGUAGES.includes(ACTIVE_APP_LANGUAGE);
+  const rtlStyle = rtl ? {writingDirection:"rtl"} : null;
+  return <RNText {...props} style={rtlStyle ? [style,rtlStyle] : style}>{translatedChildren}</RNText>;
+}
+const Alert = {
+  alert: (title, message, buttons, options) => RNAlert.alert(
+    translateUI(title), translateUI(message),
+    Array.isArray(buttons) ? buttons.map(button => ({...button,text:translateUI(button.text)})) : buttons,
+    options
+  )
+};
+
+// User-generated messages, comments and video descriptions are translated only
+// when the viewer taps Translate. Original Firebase content is never changed.
+const TRANSLATION_ACTION_LABELS = {
+  "Urdu": {translate:"ترجمہ کریں", original:"اصل دکھائیں"},
+  "Sindhi": {translate:"ترجمو ڪريو", original:"اصل ڏيکاريو"},
+  "Arabic": {translate:"ترجمة", original:"عرض الأصل"},
+  "Hindi": {translate:"अनुवाद करें", original:"मूल दिखाएँ"},
+  "Bengali": {translate:"অনুবাদ করুন", original:"মূল দেখান"},
+  "Punjabi": {translate:"ਅਨੁਵਾਦ ਕਰੋ", original:"ਅਸਲ ਦਿਖਾਓ"},
+  "Pashto": {translate:"ژباړه", original:"اصلي وښایاست"},
+  "Persian": {translate:"ترجمه", original:"نمایش متن اصلی"},
+  "Turkish": {translate:"Çevir", original:"Orijinali göster"},
+  "Chinese (Simplified)": {translate:"翻译", original:"显示原文"},
+  "Chinese (Traditional)": {translate:"翻譯", original:"顯示原文"},
+  "Japanese": {translate:"翻訳", original:"原文を表示"},
+  "Korean": {translate:"번역", original:"원문 보기"},
+  "French": {translate:"Traduire", original:"Afficher l’original"},
+  "Spanish": {translate:"Traducir", original:"Mostrar original"},
+  "Portuguese": {translate:"Traduzir", original:"Mostrar original"},
+  "German": {translate:"Übersetzen", original:"Original anzeigen"},
+  "Italian": {translate:"Traduci", original:"Mostra originale"},
+  "Indonesian": {translate:"Terjemahkan", original:"Tampilkan asli"},
+  "Russian": {translate:"Перевести", original:"Показать оригинал"},
+  "English": {translate:"Translate", original:"Show original"}
+};
+
+const TRANSLATION_TARGET_CODES = {
+  "English":"en", "Urdu":"ur", "Arabic":"ar", "Hindi":"hi",
+  "Bengali":"bn", "Persian":"fa", "Turkish":"tr",
+  "Chinese (Simplified)":"zh", "Chinese (Traditional)":"zh",
+  "Japanese":"ja", "Korean":"ko", "Thai":"th", "Vietnamese":"vi",
+  "Indonesian":"id", "Malay":"ms", "Filipino":"tl", "Tamil":"ta",
+  "Telugu":"te", "Marathi":"mr", "Gujarati":"gu", "Kannada":"kn",
+  "French":"fr", "Spanish":"es", "Portuguese":"pt", "German":"de",
+  "Italian":"it", "Dutch":"nl", "Russian":"ru", "Ukrainian":"uk",
+  "Polish":"pl", "Romanian":"ro", "Greek":"el", "Swedish":"sv",
+  "Norwegian":"no", "Danish":"da", "Finnish":"fi", "Czech":"cs",
+  "Slovak":"sk", "Hungarian":"hu", "Hebrew":"he", "Swahili":"sw"
+};
+
+const UI_TRANSLATION_CACHE = new Map();
+const UI_TRANSLATION_PENDING = new Map();
+let UI_TRANSLATION_QUEUE = [];
+let UI_TRANSLATION_FLUSH_TIMER = null;
+function queueUITranslation(text,targetLangCode) {
+  const key=targetLangCode+"::"+text;
+  if(UI_TRANSLATION_CACHE.has(key)) return Promise.resolve(UI_TRANSLATION_CACHE.get(key));
+  if(UI_TRANSLATION_PENDING.has(key)) return UI_TRANSLATION_PENDING.get(key);
+  let resolveTask,rejectTask;
+  const promise=new Promise((resolve,reject)=>{resolveTask=resolve;rejectTask=reject;});
+  UI_TRANSLATION_PENDING.set(key,promise);
+  UI_TRANSLATION_QUEUE.push({key,text,targetLangCode,resolveTask,rejectTask});
+  if(!UI_TRANSLATION_FLUSH_TIMER) UI_TRANSLATION_FLUSH_TIMER=setTimeout(flushUITranslationQueue,90);
+  return promise;
+}
+async function flushUITranslationQueue() {
+  UI_TRANSLATION_FLUSH_TIMER=null;
+  const batch=UI_TRANSLATION_QUEUE.splice(0);
+  const groups=new Map();
+  batch.forEach(item=>{
+    if(!groups.has(item.targetLangCode)) groups.set(item.targetLangCode,[]);
+    groups.get(item.targetLangCode).push(item);
+  });
+  for(const [targetLangCode,items] of groups.entries()) {
+    try {
+      const result=await onTranslateTask({input:items.map(item=>item.text),targetLangCode,requiresWifi:false});
+      const values=Array.isArray(result?.translatedTexts)?result.translatedTexts:[];
+      items.forEach((item,index)=>{
+        const translated=String(values[index]||item.text);
+        UI_TRANSLATION_CACHE.set(item.key,translated);
+        UI_TRANSLATION_PENDING.delete(item.key);
+        item.resolveTask(translated);
+      });
+    } catch(error) {
+      items.forEach(item=>{UI_TRANSLATION_PENDING.delete(item.key);item.rejectTask(error);});
+    }
+  }
+  if(UI_TRANSLATION_QUEUE.length&&!UI_TRANSLATION_FLUSH_TIMER) UI_TRANSLATION_FLUSH_TIMER=setTimeout(flushUITranslationQueue,90);
+}
+
+async function translateUserGeneratedText(value) {
+  const input=String(value||"").trim();
+  if(!input) throw new Error("There is no text to translate.");
+  const targetLangCode=TRANSLATION_TARGET_CODES[ACTIVE_APP_LANGUAGE];
+  if(!targetLangCode) {
+    throw new Error("On-device translation is not available for "+ACTIVE_APP_LANGUAGE+" yet. Choose a supported app language in Settings.");
+  }
+  // Source language is intentionally omitted so ML Kit can identify it automatically.
+  // Missing language models are downloaded over Wi-Fi; later translations work offline.
+  const result=await onTranslateTask({input,targetLangCode,requiresWifi:false});
+  const translated=typeof result?.translatedTexts==="string"?result.translatedTexts:"";
+  if(!translated.trim()) throw new Error("Translation returned no text. Please try again.");
+  return translated;
+}
+
+function TranslatableText({text,style,numberOfLines}) {
+  const [translatedText,setTranslatedText]=useState("");
+  const [showTranslated,setShowTranslated]=useState(false);
+  const [translating,setTranslating]=useState(false);
+  async function handleTranslate() {
+    if(showTranslated) {setShowTranslated(false);return;}
+    if(translatedText) {setShowTranslated(true);return;}
+    if(translating) return;
+    setTranslating(true);
+    try {
+      const translated=await translateUserGeneratedText(text);
+      setTranslatedText(translated);
+      setShowTranslated(true);
+    } catch(error) {
+      const message=String(error?.message||"Translation failed.");
+      const modelDownloadFailed=error?.code==="MODEL_DOWNLOAD_FAILED"||message.toLowerCase().includes("model download");
+      Alert.alert("Translation",modelDownloadFailed?"Connect to Wi-Fi to download the language model. After the first download, translation can work offline.":message);
+    } finally {setTranslating(false);}
+  }
+  return (
+    <View style={{alignSelf:"stretch"}}>
+      <Text style={style} numberOfLines={numberOfLines}>{showTranslated?translatedText:String(text||"")}</Text>
+      {!!String(text||"").trim()&&<TouchableOpacity onPress={handleTranslate} disabled={translating} activeOpacity={0.75} style={{alignSelf:"flex-start",paddingVertical:3}}>
+        <Text style={{color:C.magenta,fontSize:11,fontWeight:"800"}}>{translating?"Translating...":(TRANSLATION_ACTION_LABELS[ACTIVE_APP_LANGUAGE]?.[showTranslated?"original":"translate"]||(showTranslated?"Show original":"Translate"))}</Text>
+      </TouchableOpacity>}
+    </View>
+  );
+}
 
 // Profile/feed mein sirf asli playable video posts dikhayein.
 function isRealVideoPost(post) {
@@ -72,7 +325,7 @@ function Button({ title, onPress, secondary, disabled, style }) {
       activeOpacity={0.8}
       style={[styles.button, secondary && styles.secondaryButton, disabled && {opacity:0.5}, style]}
     >
-      <Text style={styles.buttonText}>{title}</Text>
+      <Text translate style={styles.buttonText}>{translateUI(title)}</Text>
     </TouchableOpacity>
   );
 }
@@ -86,7 +339,7 @@ function NavItem({ icon, label, active, onPress }) {
           <View style={styles.createNavBlue}/>
           <View style={styles.createNavPink}/>
           <View style={styles.createNavWhite}>
-            <Text style={styles.createNavPlus}>+</Text>
+            <Text style={styles.createNavPlus} translate>+</Text>
           </View>
         </View>
       ) : icon === "home" ? (
@@ -113,7 +366,7 @@ function NavItem({ icon, label, active, onPress }) {
           <View style={[styles.navProfileShoulders,{borderColor:iconColor}]}/>
         </View>
       )}
-      <Text style={[styles.navLabel,{color:active?C.pink:C.gray}]}>{label}</Text>
+      <Text style={[styles.navLabel,{color:active?C.pink:C.gray}]}>{translateUI(label)}</Text>
     </TouchableOpacity>
   );
 }
@@ -147,7 +400,7 @@ function SpinningDisc({ avatarUrl, isPlaying=true }) {
         {avatarUrl ? (
           <Image source={{uri:avatarUrl}} style={styles.discAvatar}/>
         ) : (
-          <Text>👑</Text>
+          <Text translate>👑</Text>
         )}
       </View>
     </Animated.View>
@@ -213,7 +466,7 @@ function ReelCard({
       ) : (
         <View style={styles.reelCenter}>
           <Text style={styles.reelEmoji}>{reel.emoji||"🎬"}</Text>
-          <Text style={styles.demoLabel}>Sample Reel</Text>
+          <Text style={styles.demoLabel} translate>Sample Reel</Text>
         </View>
       )}
 
@@ -241,13 +494,13 @@ function ReelCard({
       <View style={styles.reelBottom}>
         {!!reel.repostedByUsername&&<Text style={styles.repostAttribution}>↻ Reposted by @{reel.repostedByUsername}</Text>}
         <TouchableOpacity onPress={()=>onOpenProfile?.(reel.ownerId)} disabled={!reel.ownerId}><Text style={styles.creatorName}>@{reel.creator||"Creator"}</Text></TouchableOpacity>
-        <Text style={styles.caption}>{reel.caption||""}</Text>
+        <TranslatableText text={reel.caption||""} style={styles.caption}/>
         <TouchableOpacity style={styles.audioLine} onPress={onSound} activeOpacity={0.85}>
-          <Text style={styles.musicNote}>♫</Text>
+          <Text style={styles.musicNote} translate>♫</Text>
           <Text style={styles.music} numberOfLines={1}>
             {reel.music&&reel.music!=="Original Sound"?reel.music:`Original Sound · ${reel.soundCreator||reel.creator||"Creator"}`}
           </Text>
-          <Text style={styles.audioArrow}>›</Text>
+          <Text style={styles.audioArrow} translate>›</Text>
         </TouchableOpacity>
       </View>
 
@@ -258,7 +511,7 @@ function ReelCard({
               <Image source={{uri:reel.avatarUrl}} style={styles.creatorAvatarImage}/>
             ) : (
               <View style={styles.creatorAvatarFallback}>
-                <Text style={styles.avatarEmoji}>👤</Text>
+                <Text style={styles.avatarEmoji} translate>👤</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -285,7 +538,7 @@ function ReelCard({
           onLongPress={()=>setShowReactionPicker(true)}
           delayLongPress={450}
         >
-          <Text style={styles.actionIcon}>💬</Text>
+          <Text style={styles.actionIcon} translate>💬</Text>
           <Text style={styles.actionCount}>{Number(commentCount||0).toLocaleString()}</Text>
         </TouchableOpacity>
         {showReactionPicker&&(
@@ -310,16 +563,16 @@ function ReelCard({
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionButton} onPress={onShare}>
-          <Text style={styles.actionIcon}>↗️</Text>
+          <Text style={styles.actionIcon} translate>↗️</Text>
           <Text style={styles.actionCount}>{Number(shareCount||0).toLocaleString()}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionButton} onPress={onRepost}>
-          <Text style={[styles.actionIcon,{color:reposted?C.magenta:C.white}]}>🔁</Text>
+          <Text style={[styles.actionIcon,{color:reposted?C.magenta:C.white}]} translate>🔁</Text>
           <Text style={styles.actionCount}>{Number(repostCount||0).toLocaleString()}</Text>
         </TouchableOpacity>
         {isOwner&&(
           <TouchableOpacity style={styles.postMoreButton} onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your post">
-            <Text style={styles.postMoreText}>•••</Text>
+            <Text style={styles.postMoreText} translate>•••</Text>
           </TouchableOpacity>
         )}
 
@@ -377,6 +630,10 @@ export default function App() {
   },[]);
   const [username,setUsername] = useState("");
   const [appLanguage,setAppLanguage] = useState("auto");
+  const [languageSetupDone,setLanguageSetupDone] = useState(false);
+  const [languageReady,setLanguageReady] = useState(false);
+  const [languagePickerVisible,setLanguagePickerVisible] = useState(false);
+  const [languageDraft,setLanguageDraft] = useState("auto");
   const [dataSaver,setDataSaver] = useState(false);
   const [autoPlayVideos,setAutoPlayVideos] = useState(true);
   const [cacheBytes,setCacheBytes] = useState(0);
@@ -555,9 +812,23 @@ export default function App() {
   const feedScrollRef = useRef(null);
 
   useEffect(()=>{
+    let active=true;
     AsyncStorage.getItem("genVideoLive.appLanguage.v1").then(value=>{
-      if(value) setAppLanguage(value);
-    }).catch(error=>console.log("LANGUAGE PREFERENCE LOAD ERROR:",error.message));
+      if(!active) return;
+      if(value) {
+        setAppLanguage(value);
+        setLanguageDraft(value);
+        setLanguageSetupDone(true);
+      }
+      const resolvedLanguage=value&&value!=="auto"?value:detectDeviceLanguage();
+      I18nManager.allowRTL(true);
+      I18nManager.forceRTL(RTL_LANGUAGES.includes(resolvedLanguage));
+      setLanguageReady(true);
+    }).catch(error=>{
+      console.log("LANGUAGE PREFERENCE LOAD ERROR:",error.message);
+      if(active) setLanguageReady(true);
+    });
+    return ()=>{active=false;};
   },[]);
 
   const liveUnlocked = followerCount >= 1000;
@@ -726,8 +997,7 @@ export default function App() {
               displayName:finalUsername,
               returnSecureToken:true
             })
-          }
-        );
+          }        );
 
         const updateData = await updateResponse.json();
         if(!updateResponse.ok)
@@ -1315,18 +1585,18 @@ export default function App() {
       <View style={styles.screen}>
         <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} showsVerticalScrollIndicator={false}>
           <TouchableOpacity onPress={()=>setPage(videoDetailsReturnPage)} style={{paddingVertical:10,marginBottom:8}}>
-            <Text style={{color:C.white,fontSize:18,fontWeight:"800"}}>‹ Back</Text>
+            <Text style={{color:C.white,fontSize:18,fontWeight:"800"}} translate>‹ Back</Text>
           </TouchableOpacity>
-          <Text style={{color:C.white,fontSize:25,fontWeight:"900"}}>Video details</Text>
+          <Text style={{color:C.white,fontSize:25,fontWeight:"900"}} translate>Video details</Text>
           <Text style={{color:C.gray,fontSize:13,marginTop:5}}>Post by @{post.creator||"User"}</Text>
           <View style={{backgroundColor:C.card,borderRadius:16,padding:15,marginTop:18,borderWidth:1,borderColor:"#39334d"}}>
-            <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}}>UPLOADED DATE</Text>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>UPLOADED DATE</Text>
             <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadDate}</Text>
-            <Text style={{color:C.gray,fontSize:12,fontWeight:"700",marginTop:14}}>UPLOADED TIME</Text>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700",marginTop:14}} translate>UPLOADED TIME</Text>
             <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadTime}</Text>
             <Text style={{color:C.gray,fontSize:12,marginTop:12}}>Post ID: {post.id}</Text>
           </View>
-          <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:22,marginBottom:12}}>Analytics dashboard</Text>
+          <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:22,marginBottom:12}} translate>Analytics dashboard</Text>
           <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
             {stat("Views",views,"▶")}
             {stat("Likes",likes,"♥")}
@@ -1336,11 +1606,11 @@ export default function App() {
             {stat("Reposts",repostTotal,"🔁")}
           </View>
           <View style={{backgroundColor:C.card,borderRadius:14,padding:15,marginTop:2}}>
-            <Text style={{color:C.gray,fontSize:12}}>ENGAGEMENT RATE (estimated)</Text>
+            <Text style={{color:C.gray,fontSize:12}} translate>ENGAGEMENT RATE (estimated)</Text>
             <Text style={{color:C.green,fontSize:24,fontWeight:"900",marginTop:4}}>{engagement.toFixed(1)}%</Text>
-            <Text style={{color:C.gray,fontSize:11,marginTop:4}}>Interactions divided by recorded views. Yeh available app counts par mabni estimate hai.</Text>
+            <Text style={{color:C.gray,fontSize:11,marginTop:4}} translate>Interactions divided by recorded views. Yeh available app counts par mabni estimate hai.</Text>
           </View>
-          {!!post.caption&&<View style={{marginTop:18}}><Text style={{color:C.gray,fontSize:12,fontWeight:"700"}}>CAPTION</Text><Text style={{color:C.white,fontSize:14,marginTop:6}}>{post.caption}</Text></View>}
+          {!!post.caption&&<View style={{marginTop:18}}><Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>CAPTION</Text><TranslatableText text={post.caption} style={{color:C.white,fontSize:14,marginTop:6}}/></View>}
           {!!post.videoUrl&&(
             <Button title={videoDownloadBusy?"Downloading...":"⬇ Download video with Gen Video Live watermark"} onPress={()=>downloadWatermarkedVideo(post)} disabled={videoDownloadBusy}/>
           )}
@@ -1726,8 +1996,7 @@ export default function App() {
         if(!MediaEngine.isAvailable()) {
           setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
         } else {
-          const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;
-          await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
+          const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;          await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
           const audioInfo=await FileSystem.getInfoAsync(audioPath);
           const audioBytes=Number(audioInfo?.size||0);
           const seconds=Math.max(1,Number(selectedVideo.duration)||1);
@@ -2226,23 +2495,23 @@ export default function App() {
   function renderShareSheetContent() {
     return (
       <View style={{flex:1}}>
-        <View style={styles.tiktokShareHeader}><Text style={styles.shareSearchIcon}>⌕</Text><Text style={styles.tiktokShareTitle}>Send to</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.tiktokShareClose}>×</Text></TouchableOpacity></View>
+        <View style={styles.tiktokShareHeader}><Text style={styles.shareSearchIcon} translate>⌕</Text><Text style={styles.tiktokShareTitle} translate>Send to</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.tiktokShareClose} translate>×</Text></TouchableOpacity></View>
         <TextInput style={styles.tiktokSearchInput} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search friends" placeholderTextColor="#888"/>
-        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}}>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
+        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}} translate>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
         <View style={styles.shareDivider}/>
         <View style={styles.shareActionRow}>
-          <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph}>⇄</Text></View><Text style={styles.shareActionLabel}>Repost</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{await Clipboard.setStringAsync(String(shareTargetPost?.videoUrl||""));Alert.alert("Copied","Video link copy ho gaya.");}catch(e){Alert.alert("Copy link","Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph}>↗</Text></View><Text style={styles.shareActionLabel}>Copy link</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph}>☎</Text></View><Text style={styles.shareActionLabel}>WhatsApp</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph}>◉</Text></View><Text style={styles.shareActionLabel}>Status</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#1877f2"}]}><Text style={styles.shareActionGlyph}>f</Text></View><Text style={styles.shareActionLabel}>Facebook</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph} translate>⇄</Text></View><Text style={styles.shareActionLabel} translate>Repost</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{await Clipboard.setStringAsync(String(shareTargetPost?.videoUrl||""));Alert.alert("Copied","Video link copy ho gaya.");}catch(e){Alert.alert("Copy link","Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph} translate>↗</Text></View><Text style={styles.shareActionLabel} translate>Copy link</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>☎</Text></View><Text style={styles.shareActionLabel} translate>WhatsApp</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>◉</Text></View><Text style={styles.shareActionLabel} translate>Status</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#1877f2"}]}><Text style={styles.shareActionGlyph} translate>f</Text></View><Text style={styles.shareActionLabel} translate>Facebook</Text></TouchableOpacity>
         </View>
         <View style={styles.shareActionRow}>
-          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Not interested","Feed preference option abhi connect nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>♥</Text></View><Text style={styles.shareActionLabel}>Not interested</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Create group","Group creation abhi available nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>♟</Text></View><Text style={styles.shareActionLabel}>Create group</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>GIF</Text></View><Text style={styles.shareActionLabel}>Share as GIF</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>↓</Text></View><Text style={styles.shareActionLabel}>{videoDownloadBusy?"Downloading":"Download"}</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={()=>{const p=shareTargetPost;setShareModalVisible(false);setSafetyCategory("Reported video review");setSafetyTargetUrl(p?.videoUrl||"");setSafetyDescription("Please review this video.");setPage("HelpSupport");}}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph}>⚑</Text></View><Text style={styles.shareActionLabel}>Report</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Not interested","Feed preference option abhi connect nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>♥</Text></View><Text style={styles.shareActionLabel} translate>Not interested</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Create group","Group creation abhi available nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>♟</Text></View><Text style={styles.shareActionLabel} translate>Create group</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>GIF</Text></View><Text style={styles.shareActionLabel} translate>Share as GIF</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>↓</Text></View><Text style={styles.shareActionLabel}>{videoDownloadBusy?"Downloading":"Download"}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>{const p=shareTargetPost;setShareModalVisible(false);setSafetyCategory("Reported video review");setSafetyTargetUrl(p?.videoUrl||"");setSafetyDescription("Please review this video.");setPage("HelpSupport");}}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>⚑</Text></View><Text style={styles.shareActionLabel} translate>Report</Text></TouchableOpacity>
         </View>
         <TextInput style={styles.shareMessageInput} value={messageText} onChangeText={setMessageText} placeholder="Optional message..." placeholderTextColor="#777"/>
       </View>
@@ -2317,31 +2586,120 @@ export default function App() {
     ]);
   }
 
-  async function saveAppLanguage(value) {
+  function detectDeviceLanguage() {
+    try {
+      const locale=Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
+      if(locale.startsWith("ur")) return "Urdu";
+      if(locale.startsWith("sd")) return "Sindhi";
+      if(locale.startsWith("ar")) return "Arabic";
+      if(locale.startsWith("hi")) return "Hindi";
+      if(locale.startsWith("pa")) return "Punjabi";
+      if(locale.startsWith("ps")) return "Pashto";
+      if(locale.startsWith("bn")) return "Bengali";
+      if(locale.startsWith("fr")) return "French";
+      if(locale.startsWith("es")) return "Spanish";
+      if(locale.startsWith("pt")) return "Portuguese";
+      if(locale.startsWith("de")) return "German";
+      if(locale.startsWith("tr")) return "Turkish";
+      if(locale.startsWith("id")) return "Indonesian";
+      if(locale.startsWith("zh")) return locale.includes("hant")||locale.includes("tw")||locale.includes("hk")?"Chinese (Traditional)":"Chinese (Simplified)";
+      if(locale.startsWith("ja")) return "Japanese";
+      if(locale.startsWith("ko")) return "Korean";
+      if(locale.startsWith("fa")) return "Persian";
+      if(locale.startsWith("sd")) return "Sindhi";
+      if(locale.startsWith("ur")) return "Urdu";
+      if(locale.startsWith("ar")) return "Arabic";
+      if(locale.startsWith("ms")) return "Malay";
+      if(locale.startsWith("fil")) return "Filipino";
+      if(locale.startsWith("ta")) return "Tamil";
+      if(locale.startsWith("te")) return "Telugu";
+      if(locale.startsWith("mr")) return "Marathi";
+      if(locale.startsWith("gu")) return "Gujarati";
+      if(locale.startsWith("kn")) return "Kannada";
+      if(locale.startsWith("ml")) return "Malayalam";
+      if(locale.startsWith("ne")) return "Nepali";
+      if(locale.startsWith("si")) return "Sinhala";
+      if(locale.startsWith("ru")) return "Russian";
+      if(locale.startsWith("uk")) return "Ukrainian";
+      if(locale.startsWith("pl")) return "Polish";
+      if(locale.startsWith("ro")) return "Romanian";
+      if(locale.startsWith("el")) return "Greek";
+      if(locale.startsWith("sv")) return "Swedish";
+      if(locale.startsWith("no")) return "Norwegian";
+      if(locale.startsWith("da")) return "Danish";
+      if(locale.startsWith("fi")) return "Finnish";
+      if(locale.startsWith("cs")) return "Czech";
+      if(locale.startsWith("sk")) return "Slovak";
+      if(locale.startsWith("hu")) return "Hungarian";
+      if(locale.startsWith("he")) return "Hebrew";
+      if(locale.startsWith("sw")) return "Swahili";
+      if(locale.startsWith("am")) return "Amharic";
+      if(locale.startsWith("ha")) return "Hausa";
+      if(locale.startsWith("yo")) return "Yoruba";
+      if(locale.startsWith("zu")) return "Zulu";
+    } catch(error) {}
+    return "English";
+  }
+
+  ACTIVE_APP_LANGUAGE = appLanguage === "auto" ? detectDeviceLanguage() : appLanguage;
+
+  async function saveAppLanguage(value, continueToApp=false) {
     setAppLanguage(value);
+    setLanguageDraft(value);
+    const resolvedLanguage=value==="auto"?detectDeviceLanguage():value;
+    I18nManager.allowRTL(true);
+    I18nManager.forceRTL(RTL_LANGUAGES.includes(resolvedLanguage));
     try {
       await AsyncStorage.setItem("genVideoLive.appLanguage.v1",value);
-      const label=value==="auto"?"Automatic (device)":value;
-      Alert.alert("Language Saved",label+" language preference save ho gayi. App translation aglay AI development step mein connect hogi.");
+      if(continueToApp) {
+        setLanguageSetupDone(true);
+        setLanguagePickerVisible(false);
+        setIsSignup(false);
+        setAuthPage("welcome");
+      } else {
+        setLanguagePickerVisible(false);
+        Alert.alert("Language Saved",(value==="auto"?"Automatic (device)":value)+" preference saved. Restart the app to apply the full right-to-left layout when using an RTL language.");
+      }
     } catch(error) {
-      Alert.alert("Language Error",error.message||"Language preference save nahi hui.");
+      Alert.alert("Language Error",error.message||"Language preference could not be saved.");
     }
   }
 
   function openLanguagePicker() {
-    let detected="English";
-    try {
-      const locale=Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
-      if(locale.startsWith("ur")) detected="Urdu";
-      else if(locale.startsWith("hi")) detected="Hindi";
-    } catch(error) {}
-    Alert.alert("App Language", "Automatic detected language: "+detected+"\\nChoose how Gen Video Live should set your language.", [
-      {text:"Automatic ("+detected+")",onPress:()=>saveAppLanguage("auto")},
-      {text:"Urdu",onPress:()=>saveAppLanguage("Urdu")},
-      {text:"English",onPress:()=>saveAppLanguage("English")},
-      {text:"Hindi",onPress:()=>saveAppLanguage("Hindi")},
-      {text:"Cancel",style:"cancel"}
-    ]);
+    setLanguageDraft(appLanguage);
+    setLanguagePickerVisible(true);
+  }
+
+  function renderLanguageSelection(isFirstRun=false) {
+    const selected=languageDraft||appLanguage;
+    return (
+      <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12}}>
+        <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
+        <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}>
+          <Image source={require("./assets/icon.png")} style={{width:76,height:76,alignSelf:"center",marginBottom:10}} resizeMode="contain"/>
+          <Text style={{color:C.white,fontSize:25,fontWeight:"900",textAlign:"center"}} translate>Choose Your Language</Text>
+          <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
+          <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
+        </View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:16}} showsVerticalScrollIndicator>
+          <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{padding:14,borderRadius:12,marginBottom:8,backgroundColor:selected==="auto"?"#3a2440":C.card,borderWidth:1,borderColor:selected==="auto"?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+            <View><Text style={{color:C.white,fontSize:15,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:C.gray,fontSize:12,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
+            <Text style={{color:C.magenta,fontSize:20,fontWeight:"900"}}>{selected==="auto"?"✓":"○"}</Text>
+          </TouchableOpacity>
+          {APP_LANGUAGES.map(language=>(
+            <TouchableOpacity key={language} onPress={()=>setLanguageDraft(language)} style={{padding:13,borderRadius:10,marginBottom:6,backgroundColor:selected===language?"#3a2440":C.card,borderWidth:1,borderColor:selected===language?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+              <Text style={{color:C.white,fontSize:14,fontWeight:selected===language?"800":"500"}}>{language}</Text>
+              <Text style={{color:C.magenta,fontSize:18,fontWeight:"900"}}>{selected===language?"✓":"○"}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <View style={{padding:16,backgroundColor:C.bg,borderTopWidth:1,borderTopColor:C.card2}}>
+          <TouchableOpacity onPress={()=>saveAppLanguage(selected,isFirstRun)} style={{backgroundColor:C.pink,borderRadius:12,paddingVertical:15,alignItems:"center"}}>
+            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>{isFirstRun?"Continue":"Save Language"}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
   }
 
   async function chooseSafetyImage() {
@@ -2411,46 +2769,46 @@ export default function App() {
     return (
       <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
       <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
-        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>Help & Support</Text>
-        <Text style={styles.pageSubtitle}>Gen Video Live safety aur complaints center</Text>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Help & Support</Text>
+        <Text style={styles.pageSubtitle} translate>Gen Video Live safety aur complaints center</Text>
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>🛡 AI Content Safety Engine</Text>
-          <Text style={styles.helpText}>Yahan se video aur audio safety ke review requests manage honge.</Text>
+          <Text style={styles.sectionTitle} translate>🛡 AI Content Safety Engine</Text>
+          <Text style={styles.helpText} translate>Yahan se video aur audio safety ke review requests manage honge.</Text>
           {SAFETY_CHECKS.map(item=>(
             <View key={item.id} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:"#333044"}}>
               <Text style={{color:C.white,fontWeight:"800",fontSize:14}}>{item.title}</Text>
               <Text style={styles.helpText}>{item.detail}</Text>
-              <Text style={{color:C.gold,fontSize:11,fontWeight:"800",marginTop:6}}>Review service: provider connection required</Text>
+              <Text style={{color:C.gold,fontSize:11,fontWeight:"800",marginTop:6}} translate>Review service: provider connection required</Text>
             </View>
           ))}
           <View style={{backgroundColor:"#342a1d",borderRadius:12,padding:12,marginTop:14}}>
-            <Text style={{color:"#ffd27a",fontWeight:"900"}}>Important</Text>
-            <Text style={{color:"#e7d8bd",fontSize:12,lineHeight:18,marginTop:5}}>Report queue ab app mein tayyar hai. Automatic AI video/audio scanning, copyright fingerprint matching aur unsafe-content detection abhi active nahi hain; in ke liye secure server-side moderation provider connect karna zaroori hai. Filhal submitted reports review ke liye pending rahengi.</Text>
+            <Text style={{color:"#ffd27a",fontWeight:"900"}} translate>Important</Text>
+            <Text style={{color:"#e7d8bd",fontSize:12,lineHeight:18,marginTop:5}} translate>Report queue ab app mein tayyar hai. Automatic AI video/audio scanning, copyright fingerprint matching aur unsafe-content detection abhi active nahi hain; in ke liye secure server-side moderation provider connect karna zaroori hai. Filhal submitted reports review ke liye pending rahengi.</Text>
           </View>
         </View>
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>📩 Submit a complaint / report</Text>
-          <Text style={styles.fieldLabel}>Report type</Text>
+          <Text style={styles.sectionTitle} translate>📩 Submit a complaint / report</Text>
+          <Text style={styles.fieldLabel} translate>Report type</Text>
           {["Low-quality video","Reported video review","Copyright music/audio","Unsafe content","Other support complaint"].map(item=>(
             <TouchableOpacity key={item} onPress={()=>setSafetyCategory(item)} style={{padding:12,borderRadius:10,marginBottom:7,backgroundColor:safetyCategory===item?"#17382f":C.card2,borderWidth:1,borderColor:safetyCategory===item?C.green:"#39334d"}}>
               <Text style={{color:safetyCategory===item?C.green:C.white,fontWeight:"800"}}>{safetyCategory===item?"✓ ":"○ "}{item}</Text>
             </TouchableOpacity>
           ))}
-          <Text style={styles.fieldLabel}>Video / post link (optional)</Text>
+          <Text style={styles.fieldLabel} translate>Video / post link (optional)</Text>
           <TextInput style={styles.input} value={safetyTargetUrl} onChangeText={setSafetyTargetUrl} placeholder="Paste video or post link" placeholderTextColor={C.gray} autoCapitalize="none"/>
-          <Text style={styles.fieldLabel}>Complaint details</Text>
+          <Text style={styles.fieldLabel} translate>Complaint details</Text>
           <TextInput style={[styles.input,{minHeight:110,textAlignVertical:"top"}]} value={safetyDescription} onChangeText={setSafetyDescription} placeholder="Masla tafseel se likhein..." placeholderTextColor={C.gray} multiline maxLength={2000} returnKeyType="default"/>
-          <Text style={styles.fieldLabel}>Screenshot / image (optional)</Text>
+          <Text style={styles.fieldLabel} translate>Screenshot / image (optional)</Text>
           <TouchableOpacity onPress={chooseSafetyImage} activeOpacity={0.8} style={{minHeight:92,borderWidth:1,borderStyle:"dashed",borderColor:C.magenta,borderRadius:13,backgroundColor:"#151522",padding:12,flexDirection:"row",alignItems:"center",gap:12}}>
-            {safetyImage?.uri ? <Image source={{uri:safetyImage.uri}} style={{width:76,height:76,borderRadius:9}} resizeMode="cover"/> : <Text style={{fontSize:30}}>🖼️</Text>}
+            {safetyImage?.uri ? <Image source={{uri:safetyImage.uri}} style={{width:76,height:76,borderRadius:9}} resizeMode="cover"/> : <Text style={{fontSize:30}} translate>🖼️</Text>}
             <View style={{flex:1}}>
               <Text style={{color:C.white,fontWeight:"800"}}>{safetyImage?.fileName|| (safetyImage?.uri?"Screenshot selected":"Choose from Gallery")}</Text>
-              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Tap karke screenshot ya photo attach karein</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}} translate>Tap karke screenshot ya photo attach karein</Text>
             </View>
             <Text style={{color:C.magenta,fontWeight:"900"}}>{safetyImage?.uri?"Change":"＋"}</Text>
           </TouchableOpacity>
-          {safetyImage?.uri&&<TouchableOpacity onPress={()=>setSafetyImage(null)} style={{alignSelf:"flex-end",paddingVertical:8}}><Text style={{color:C.pink,fontWeight:"800"}}>Remove image ✕</Text></TouchableOpacity>}
+          {safetyImage?.uri&&<TouchableOpacity onPress={()=>setSafetyImage(null)} style={{alignSelf:"flex-end",paddingVertical:8}}><Text style={{color:C.pink,fontWeight:"800"}} translate>Remove image ✕</Text></TouchableOpacity>}
           <Button title={safetySubmitting?"Submitting...":"Submit Report"} onPress={submitSafetyReport} disabled={safetySubmitting}/>
         </View>
       </ScrollView>
@@ -2504,7 +2862,7 @@ export default function App() {
   function renderHeader() {
     return (
       <View style={[styles.header,styles.headerOverlay]}>
-        <TouchableOpacity onPress={openLive} activeOpacity={0.8}><Text style={styles.logo}>👑 Gen-Live</Text></TouchableOpacity>
+        <TouchableOpacity onPress={openLive} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
           {["Following","For You"].map(tab=>(
             <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
@@ -2514,7 +2872,7 @@ export default function App() {
           ))}
         </View>
         <TouchableOpacity style={styles.searchButton} onPress={()=>setPage("Explore")}>
-          <Text style={styles.searchIcon}>⌕</Text>
+          <Text style={styles.searchIcon} translate>⌕</Text>
         </TouchableOpacity>
 
       </View>
@@ -2537,20 +2895,20 @@ export default function App() {
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
         <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
           <Image source={require("./assets/icon.png")} style={{width:116,height:116,alignSelf:"center",marginBottom:12,borderRadius:24}} resizeMode="contain"/>
-          <Text style={styles.authTitle}>Gen Video Live</Text>
-          <Text style={styles.authSubtitle}>Watch • Create • Connect</Text>
+          <Text style={styles.authTitle} translate>Gen Video Live</Text>
+          <Text style={styles.authSubtitle} translate>Watch • Create • Connect</Text>
 
           {authPage==="welcome" ? (
             <View style={styles.authCard}>
-              <Text style={styles.sectionTitle}>Welcome</Text>
+              <Text style={styles.sectionTitle} translate>Welcome</Text>
               <Button title="Login" onPress={goToLogin}/>
               <Button title="Sign Up" secondary onPress={goToSignup}/>
               <Button title="Recover Account" secondary onPress={goToRecovery}/>
             </View>
           ) : authPage==="recover" ? (
             <View style={styles.authCard}>
-              <Text style={styles.sectionTitle}>Recover Account</Text>
-              <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}}>
+              <Text style={styles.sectionTitle} translate>Recover Account</Text>
+              <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}} translate>
                 Apna registered email address enter karein. Firebase isi email par secure password reset link bhejega. Link khol kar naya password set karein, phir yahan Login karein.
               </Text>
               <TextInput
@@ -2570,10 +2928,10 @@ export default function App() {
               />
               {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
               <TouchableOpacity onPress={goToLogin} style={{marginTop:20}}>
-                <Text style={styles.switchText}>Back to Login</Text>
+                <Text style={styles.switchText} translate>Back to Login</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
-                <Text style={styles.switchText}>Back</Text>
+                <Text style={styles.switchText} translate>Back</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -2624,20 +2982,19 @@ export default function App() {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}>
-                <Text style={styles.switchText}>Forgot Password? Recover Account</Text>
+                <Text style={styles.switchText} translate>Forgot Password? Recover Account</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
-                <Text style={styles.switchText}>Back</Text>
+                <Text style={styles.switchText} translate>Back</Text>
               </TouchableOpacity>
             </View>
           )}
 
-          <Text style={styles.smallMuted}>Urdu • English</Text>
+          <Text style={styles.smallMuted} translate>Urdu • English</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     );
   }
-
   function renderHome() {
     return (
       <View style={styles.screen}>
@@ -2706,8 +3063,8 @@ export default function App() {
 
             {visibleReels.length===0&&(
               <View style={[styles.emptyFeed,{height:reelHeight}]}>
-                <Text style={{fontSize:42}}>👥</Text>
-                <Text style={styles.emptyText}>Following feed mein abhi videos nahi hain. Creators ko follow karein.</Text>
+                <Text style={{fontSize:42}} translate>👥</Text>
+                <Text style={styles.emptyText} translate>Following feed mein abhi videos nahi hain. Creators ko follow karein.</Text>
               </View>
             )}
           </ScrollView>
@@ -2723,29 +3080,29 @@ export default function App() {
     return (
       <View style={styles.screen}>
         <View style={styles.friendsHeader}>
-          <Text style={styles.pageTitle}>Friends</Text>
-          <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon}>⌕</Text></TouchableOpacity>
+          <Text style={styles.pageTitle} translate>Friends</Text>
+          <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon} translate>⌕</Text></TouchableOpacity>
         </View>
         <ScrollView
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
         >
-          <Text style={styles.friendsSectionTitle}>Friends</Text>
+          <Text style={styles.friendsSectionTitle} translate>Friends</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
             {mutualFriends.map(friend=>(
               <TouchableOpacity key={friend.id} style={styles.friendAvatarItem} onPress={()=>openUserProfile(friend.id)}>
                 <View style={styles.friendAvatarRing}>
                   {friend.profileImage
                     ? <Image source={{uri:friend.profileImage}} style={styles.friendAvatarImage}/>
-                    : <Text style={styles.friendAvatarFallback}>👤</Text>}
+                    : <Text style={styles.friendAvatarFallback} translate>👤</Text>}
                 </View>
                 <Text numberOfLines={1} style={styles.friendAvatarName}>{friend.username}</Text>
               </TouchableOpacity>
             ))}
-            {mutualFriends.length===0&&<Text style={styles.smallMuted}>Follow back karne wale friends yahan dikhai denge.</Text>}
+            {mutualFriends.length===0&&<Text style={styles.smallMuted} translate>Follow back karne wale friends yahan dikhai denge.</Text>}
           </ScrollView>
-          <Text style={styles.friendsSectionTitle}>Friends' Reels</Text>
+          <Text style={styles.friendsSectionTitle} translate>Friends' Reels</Text>
           {friendReels.map((reel,index)=>(
             <View key={reel.id} style={styles.friendReelCard}>
               <ReelCard
@@ -2774,9 +3131,9 @@ export default function App() {
           ))}
           {friendReels.length===0&&(
             <View style={styles.friendsEmpty}>
-              <Text style={{fontSize:42}}>👥</Text>
-              <Text style={styles.emptyText}>Aapke friends ki uploaded Reels yahan nazar aayengi.</Text>
-              <Text style={styles.smallMuted}>Friends tabhi bante hain jab dono users ek doosre ko follow karte hain.</Text>
+              <Text style={{fontSize:42}} translate>👥</Text>
+              <Text style={styles.emptyText} translate>Aapke friends ki uploaded Reels yahan nazar aayengi.</Text>
+              <Text style={styles.smallMuted} translate>Friends tabhi bante hain jab dono users ek doosre ko follow karte hain.</Text>
             </View>
           )}
         </ScrollView>
@@ -2787,15 +3144,15 @@ export default function App() {
   function renderInbox() {
     if(selectedChat)return (
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
-        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack}>‹</Text></TouchableOpacity><TouchableOpacity onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend}>Refresh ↻</Text></TouchableOpacity></View>
+        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>Refresh ↻</Text></TouchableOpacity></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
           {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
-              <Text style={styles.messageVideoIcon}>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><Text numberOfLines={2} style={styles.messageVideoCaption}>{message.post.caption||"Shared a video"}</Text></View>
+              <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
-            {!!message.text&&<Text style={styles.messageText}>{message.text}</Text>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
+            {!!message.text&&<TranslatableText text={message.text} style={styles.messageText}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
           </View>)}
-          {!conversationMessages.length&&<Text style={styles.smallMuted}>Abhi koi message nahi.</Text>}
+          {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
         </ScrollView>}
         <View style={styles.messageComposer}><TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/><TouchableOpacity style={[styles.messageSendButton,(!messageDraft.trim()||messageSendingText)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||!messageDraft.trim()}><Text style={styles.messageSendText}>{messageSendingText?"...":"Send"}</Text></TouchableOpacity></View>
       </KeyboardAvoidingView>
@@ -2809,43 +3166,43 @@ export default function App() {
     const people=mutualFriends.slice(0,12);
     return <View style={styles.inboxPage}>
       <View style={styles.inboxHeader}>
-        <TouchableOpacity style={styles.inboxHeaderAction} onPress={()=>{setInboxSearchOpen(v=>!v);setInboxSearch("");}}><Text style={styles.inboxHeaderIcon}>⌕</Text></TouchableOpacity>
-        <View style={styles.inboxHeaderCenter}><Text style={styles.inboxTitle}>Inbox</Text><View style={styles.inboxStatus}><View style={styles.inboxStatusDot}/><Text style={styles.inboxStatusText}>Messages</Text></View></View>
-        <TouchableOpacity style={styles.inboxHeaderAction} onPress={loadSocialRecords}><Text style={styles.inboxHeaderIcon}>•••</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.inboxHeaderAction} onPress={()=>{setInboxSearchOpen(v=>!v);setInboxSearch("");}}><Text style={styles.inboxHeaderIcon} translate>⌕</Text></TouchableOpacity>
+        <View style={styles.inboxHeaderCenter}><Text style={styles.inboxTitle} translate>Inbox</Text><View style={styles.inboxStatus}><View style={styles.inboxStatusDot}/><Text style={styles.inboxStatusText} translate>Messages</Text></View></View>
+        <TouchableOpacity style={styles.inboxHeaderAction} onPress={loadSocialRecords}><Text style={styles.inboxHeaderIcon} translate>•••</Text></TouchableOpacity>
       </View>
-      {inboxSearchOpen&&<View style={styles.inboxSearchWrap}><TextInput value={inboxSearch} onChangeText={setInboxSearch} placeholder="Search chats..." placeholderTextColor={C.gray} style={styles.inboxSearchInput}/><TouchableOpacity onPress={()=>{setInboxSearchOpen(false);setInboxSearch("");}}><Text style={styles.inboxSearchClose}>✕</Text></TouchableOpacity></View>}
+      {inboxSearchOpen&&<View style={styles.inboxSearchWrap}><TextInput value={inboxSearch} onChangeText={setInboxSearch} placeholder="Search chats..." placeholderTextColor={C.gray} style={styles.inboxSearchInput}/><TouchableOpacity onPress={()=>{setInboxSearchOpen(false);setInboxSearch("");}}><Text style={styles.inboxSearchClose} translate>✕</Text></TouchableOpacity></View>}
       <ScrollView contentContainerStyle={styles.inboxList} showsVerticalScrollIndicator={false}>
         <View style={styles.inboxPeopleSection}>
-          <View style={styles.inboxPeopleHeading}><Text style={styles.inboxSectionTitle}>People</Text><Text style={styles.inboxSectionHint}>Your friends</Text></View>
+          <View style={styles.inboxPeopleHeading}><Text style={styles.inboxSectionTitle} translate>People</Text><Text style={styles.inboxSectionHint} translate>Your friends</Text></View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.inboxPeopleRow}>
             <TouchableOpacity style={styles.inboxPersonItem} onPress={()=>{setPage("Explore");}}>
-              <View style={styles.inboxCreateCircle}><Text style={styles.inboxCreatePlus}>＋</Text></View><Text numberOfLines={1} style={styles.inboxPersonName}>Find people</Text>
+              <View style={styles.inboxCreateCircle}><Text style={styles.inboxCreatePlus} translate>＋</Text></View><Text numberOfLines={1} style={styles.inboxPersonName} translate>Find people</Text>
             </TouchableOpacity>
             {people.map(person=><TouchableOpacity key={person.id} style={styles.inboxPersonItem} onPress={()=>openUserProfile(person.id)}>
-              <View style={styles.inboxStoryRing}><View style={styles.inboxPersonAvatar}>{person.profileImage?<Image source={{uri:person.profileImage}} style={styles.inboxPersonAvatarImage}/>:<Text style={styles.inboxPersonFallback}>👤</Text>}</View></View>
+              <View style={styles.inboxStoryRing}><View style={styles.inboxPersonAvatar}>{person.profileImage?<Image source={{uri:person.profileImage}} style={styles.inboxPersonAvatarImage}/>:<Text style={styles.inboxPersonFallback} translate>👤</Text>}</View></View>
               <Text numberOfLines={1} style={styles.inboxPersonName}>{person.username||"Friend"}</Text>
             </TouchableOpacity>)}
           </ScrollView>
         </View>
         <View style={styles.inboxFilters}>
           {["Main","Requests","Unread"].map(tab=><TouchableOpacity key={tab} onPress={()=>setInboxFilter(tab)} style={[styles.inboxFilterChip,inboxFilter===tab&&styles.inboxFilterActive]}><Text style={[styles.inboxFilterText,inboxFilter===tab&&styles.inboxFilterTextActive]}>{tab}</Text></TouchableOpacity>)}
-          <TouchableOpacity style={styles.inboxFilterIcon} onPress={loadSocialRecords}><Text style={styles.inboxFilterIconText}>☷</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.inboxFilterIcon} onPress={loadSocialRecords}><Text style={styles.inboxFilterIconText} translate>☷</Text></TouchableOpacity>
         </View>
         {inboxFilter==="Requests"?<>{Object.entries(messageRequests).map(([senderId,request])=><View key={senderId} style={styles.inboxRequestRow}>
-          <View style={styles.inboxAvatar}><Text>👤</Text></View>
+          <View style={styles.inboxAvatar}><Text translate>👤</Text></View>
           <View style={{flex:1}}><Text style={styles.inboxChatName}>{request.requesterUsername||"User"}</Text><Text numberOfLines={2} style={styles.inboxPreview}>{request.type==="video"?"🎬 Video message request":request.text||"Wants to message you"}</Text>
-          <View style={styles.inboxRequestActions}><TouchableOpacity style={styles.inboxAcceptButton} onPress={()=>acceptMessageRequest(request)}><Text style={styles.inboxAcceptText}>Accept</Text></TouchableOpacity><TouchableOpacity style={styles.inboxIgnoreButton} onPress={()=>ignoreMessageRequest(request)}><Text style={styles.inboxIgnoreText}>Ignore</Text></TouchableOpacity></View></View>
-        </View>)}{!Object.keys(messageRequests).length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon}>✉</Text><Text style={styles.inboxEmptyTitle}>Message requests</Text><Text style={styles.inboxEmptyText}>Abhi koi message request nahi hai.</Text></View>}</>:<>
+          <View style={styles.inboxRequestActions}><TouchableOpacity style={styles.inboxAcceptButton} onPress={()=>acceptMessageRequest(request)}><Text style={styles.inboxAcceptText} translate>Accept</Text></TouchableOpacity><TouchableOpacity style={styles.inboxIgnoreButton} onPress={()=>ignoreMessageRequest(request)}><Text style={styles.inboxIgnoreText} translate>Ignore</Text></TouchableOpacity></View></View>
+        </View>)}{!Object.keys(messageRequests).length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>✉</Text><Text style={styles.inboxEmptyTitle} translate>Message requests</Text><Text style={styles.inboxEmptyText} translate>Abhi koi message request nahi hai.</Text></View>}</>:<>
           {filteredChats.map(chat=>{
             const profile=userProfiles[chat.otherUserId]||people.find(person=>person.id===chat.otherUserId)||{};
             const unread=chat.lastMessageSenderId&&chat.lastMessageSenderId!==user.id;
             return <TouchableOpacity key={chat.chatId} style={styles.inboxChatRow} onPress={()=>openInboxConversation(chat)}>
-              <View style={styles.inboxAvatar}>{profile.profileImage?<Image source={{uri:profile.profileImage}} style={styles.inboxAvatarImage}/>:<Text>👤</Text>}</View>
+              <View style={styles.inboxAvatar}>{profile.profileImage?<Image source={{uri:profile.profileImage}} style={styles.inboxAvatarImage}/>:<Text translate>👤</Text>}</View>
               <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageText||"Start a conversation"}</Text></View>
               <View style={styles.inboxChatMeta}>{unread&&<View style={styles.inboxUnreadDot}/>}<Text style={styles.inboxTime}>{chat.lastMessageAt?new Date(chat.lastMessageAt).toLocaleDateString():""}</Text></View>
             </TouchableOpacity>;
           })}
-          {!filteredChats.length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon}>✉</Text><Text style={styles.inboxEmptyTitle}>{inboxFilter==="Unread"?"No unread messages":"Your messages"}</Text><Text style={styles.inboxEmptyText}>{inboxFilter==="Unread"?"Aapke unread messages yahan nazar aayenge.":"Video par Share dabakar kisi user ko bhejein; chats yahan nazar aayengi."}</Text></View>}
+          {!filteredChats.length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>✉</Text><Text style={styles.inboxEmptyTitle}>{inboxFilter==="Unread"?"No unread messages":"Your messages"}</Text><Text style={styles.inboxEmptyText}>{inboxFilter==="Unread"?"Aapke unread messages yahan nazar aayenge.":"Video par Share dabakar kisi user ko bhejein; chats yahan nazar aayengi."}</Text></View>}
         </>}
       </ScrollView>
     </View>;
@@ -2859,15 +3216,15 @@ export default function App() {
       return (
         <View style={{flex:1,backgroundColor:"#fff"}}>
           <View style={{height:58,paddingHorizontal:18,flexDirection:"row",alignItems:"center",justifyContent:"space-between",borderBottomWidth:1,borderBottomColor:"#eee"}}>
-            <TouchableOpacity onPress={()=>setCreateStep("camera")} style={{width:38,height:44,alignItems:"flex-start",justifyContent:"center"}}><Text style={{fontSize:30,color:"#111",lineHeight:34}}>×</Text></TouchableOpacity>
-            <TouchableOpacity onPress={openSystemFileManager} style={{flexDirection:"row",alignItems:"center",gap:6}}><Text style={{fontSize:19,fontWeight:"800",color:"#111"}}>Recents</Text><Text style={{fontSize:18,color:"#111"}}>⌄</Text></TouchableOpacity>
-            <TouchableOpacity onPress={()=>Alert.alert("Text","Text option aglay editor step mein set karenge.")} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:"#f3f3f3"}}><Text style={{fontSize:13,fontWeight:"800",color:"#222"}}>✎ Text</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setCreateStep("camera")} style={{width:38,height:44,alignItems:"flex-start",justifyContent:"center"}}><Text style={{fontSize:30,color:"#111",lineHeight:34}} translate>×</Text></TouchableOpacity>
+            <TouchableOpacity onPress={openSystemFileManager} style={{flexDirection:"row",alignItems:"center",gap:6}}><Text style={{fontSize:19,fontWeight:"800",color:"#111"}} translate>Recents</Text><Text style={{fontSize:18,color:"#111"}} translate>⌄</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>Alert.alert("Text","Text option aglay editor step mein set karenge.")} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:"#f3f3f3"}}><Text style={{fontSize:13,fontWeight:"800",color:"#222"}} translate>✎ Text</Text></TouchableOpacity>
           </View>
           <View style={{height:48,flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#eee"}}>
             {["All","Videos","Photos","AI Gallery"].map(tab=><TouchableOpacity key={tab} onPress={()=>setGalleryTab(tab)} style={{flex:1,alignItems:"center",justifyContent:"center",borderBottomWidth:galleryTab===tab?2:0,borderBottomColor:"#111"}}><Text numberOfLines={1} style={{fontSize:14,fontWeight:galleryTab===tab?"900":"600",color:galleryTab===tab?"#111":"#888"}}>{tab}</Text></TouchableOpacity>)}
           </View>
-          {galleryLoading?<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator size="large" color={C.pink}/><Text style={{color:"#555",marginTop:12}}>Gallery load ho rahi hai...</Text></View>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:8}}>
-            {galleryTab==="AI Gallery"&&!visibleAssets.length?<View style={{flex:1,alignItems:"center",justifyContent:"center",paddingTop:55}}><Text style={{fontSize:15,color:"#777",fontWeight:"700"}}>AI Gallery mein abhi media nahi hai</Text></View>:rows.map((row,index)=><View key={index} style={{flexDirection:"row",gap:2,marginBottom:2}}>
+          {galleryLoading?<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator size="large" color={C.pink}/><Text style={{color:"#555",marginTop:12}} translate>Gallery load ho rahi hai...</Text></View>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:8}}>
+            {galleryTab==="AI Gallery"&&!visibleAssets.length?<View style={{flex:1,alignItems:"center",justifyContent:"center",paddingTop:55}}><Text style={{fontSize:15,color:"#777",fontWeight:"700"}} translate>AI Gallery mein abhi media nahi hai</Text></View>:rows.map((row,index)=><View key={index} style={{flexDirection:"row",gap:2,marginBottom:2}}>
               {row.map(asset=>{const key=asset.id||asset.uri,selectedIndex=gallerySelectedIds.indexOf(key);return <TouchableOpacity key={key} onPress={()=>toggleGalleryAsset(asset)} style={{width:"33.05%",aspectRatio:1,backgroundColor:"#ddd"}}>
                 <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
                 {asset.mediaType==="video"&&<View style={{position:"absolute",bottom:5,right:5,backgroundColor:"#0009",paddingHorizontal:5,paddingVertical:2,borderRadius:5}}><Text style={{color:"#fff",fontSize:10}}>{Math.floor((asset.duration||0)/60)>0?Math.floor((asset.duration||0)/60)+":":""}{String(Math.round((asset.duration||0)%60)).padStart(2,"0")}</Text></View>}
@@ -2875,24 +3232,24 @@ export default function App() {
               </TouchableOpacity>;})}
               {row.length<3&&Array.from({length:3-row.length}).map((_,i)=><View key={"empty"+i} style={{width:"33.05%",aspectRatio:1}}/>)}
             </View>)}
-            {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<Text style={{textAlign:"center",color:"#777",marginTop:40}}>Is category mein media nahi mila.</Text>}
+            {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<Text style={{textAlign:"center",color:"#777",marginTop:40}} translate>Is category mein media nahi mila.</Text>}
           </ScrollView>}
           <View style={{backgroundColor:"#fff",borderTopWidth:1,borderTopColor:"#eee",paddingTop:7,paddingBottom:Platform.OS==="android"?42:10}}> 
             <TouchableOpacity onPress={()=>setGalleryUseLayout(v=>!v)} style={{height:28,flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:7}}>
-              <View style={{width:17,height:17,borderRadius:9,borderWidth:1.5,borderColor:galleryUseLayout?C.pink:"#aaa",backgroundColor:galleryUseLayout?C.pink:"#fff",alignItems:"center",justifyContent:"center"}}>{galleryUseLayout&&<Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✓</Text>}</View>
-              <Text style={{fontSize:12,color:"#555",fontWeight:"600"}}>Use layout</Text>
+              <View style={{width:17,height:17,borderRadius:9,borderWidth:1.5,borderColor:galleryUseLayout?C.pink:"#aaa",backgroundColor:galleryUseLayout?C.pink:"#fff",alignItems:"center",justifyContent:"center"}}>{galleryUseLayout&&<Text style={{color:"#fff",fontSize:10,fontWeight:"900"}} translate>✓</Text>}</View>
+              <Text style={{fontSize:12,color:"#555",fontWeight:"600"}} translate>Use layout</Text>
               <Text style={{marginLeft:"auto",fontSize:11,color:"#999"}}>{gallerySelectedIds.length}/15 selected</Text>
             </TouchableOpacity>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{height:76}} contentContainerStyle={{paddingHorizontal:14,alignItems:"center",gap:8}}>
               {selectedAssets.map((asset,index)=><View key={asset.id||asset.uri} style={{width:66,height:66,borderRadius:9,overflow:"hidden",backgroundColor:"#eee"}}>
                 <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
                 <View style={{position:"absolute",left:3,bottom:3,backgroundColor:"#0009",paddingHorizontal:5,borderRadius:8}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{index+1}</Text></View>
-                <TouchableOpacity onPress={()=>toggleGalleryAsset(asset)} style={{position:"absolute",right:2,top:2,width:20,height:20,borderRadius:10,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:15,lineHeight:17}}>×</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>toggleGalleryAsset(asset)} style={{position:"absolute",right:2,top:2,width:20,height:20,borderRadius:10,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:15,lineHeight:17}} translate>×</Text></TouchableOpacity>
               </View>)}
             </ScrollView>
             <View style={{height:64,flexDirection:"row",alignItems:"center",paddingHorizontal:14,paddingTop:5,gap:10}}>
               <TouchableOpacity onPress={()=>Alert.alert("AutoCut","AutoCut ka editing workflow aglay step mein connect karenge.")} style={{height:48,flex:1,borderRadius:28,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:8}}>
-                <Text style={{fontSize:18,color:C.pink}}>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#161616"}}>AutoCut</Text>
+                <Text style={{fontSize:18,color:C.pink}} translate>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#161616"}} translate>AutoCut</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={continueFromGallery} disabled={!gallerySelectedIds.length} style={{height:48,flex:1,borderRadius:28,backgroundColor:gallerySelectedIds.length?C.pink:"#e5e5e5",alignItems:"center",justifyContent:"center"}}>
                 <Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>Next ({gallerySelectedIds.length})</Text>
@@ -2911,15 +3268,15 @@ export default function App() {
             <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode="video" enableTorch={torchEnabled&&cameraFacing==="back"}>
               <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
                 <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}}>‹</Text></TouchableOpacity>
-                  <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}}>GEN-LIVE</Text>
-                  <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}}>↻</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
+                  <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}} translate>GEN-LIVE</Text>
+                  <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}} translate>↻</Text></TouchableOpacity>
                 </View>
                 <View style={{flex:1,flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
                   <View style={{position:"absolute",right:0,top:"10%",alignItems:"center",gap:13,backgroundColor:"#080710B8",paddingVertical:12,paddingHorizontal:9,borderRadius:24}}>
-                    {showCameraTools&&<TouchableOpacity onPress={()=>{if(cameraFacing!=="back")return Alert.alert("Flash unavailable","Flash sirf back camera par available hai.");setTorchEnabled(v=>!v);}} style={{alignItems:"center",width:38}}><Text style={{fontSize:25,color:torchEnabled?"#ffd76a":"#fff"}}>ϟ</Text><Text style={{fontSize:9,color:"#fff"}}>{torchEnabled?"ON":"FLASH"}</Text></TouchableOpacity>}
+                    {showCameraTools&&<TouchableOpacity onPress={()=>{if(cameraFacing!=="back")return Alert.alert("Flash unavailable","Flash sirf back camera par available hai.");setTorchEnabled(v=>!v);}} style={{alignItems:"center",width:38}}><Text style={{fontSize:25,color:torchEnabled?"#ffd76a":"#fff"}} translate>ϟ</Text><Text style={{fontSize:9,color:"#fff"}}>{torchEnabled?"ON":"FLASH"}</Text></TouchableOpacity>}
                     <TouchableOpacity onPress={()=>setShowBrightnessControl(v=>!v)} style={{alignItems:"center",width:38,paddingVertical:3}}>
-                      <Text style={{fontSize:25,color:showBrightnessControl?"#ffd76a":"#fff"}}>☀</Text>
+                      <Text style={{fontSize:25,color:showBrightnessControl?"#ffd76a":"#fff"}} translate>☀</Text>
                     </TouchableOpacity>
                     {showBrightnessControl&&<View onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} onResponderMove={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} style={{height:126,width:27,borderRadius:15,backgroundColor:"#ffffff66",alignItems:"center",justifyContent:"center"}}>
                       <View style={{width:24,height:8,borderRadius:5,backgroundColor:"#fff",borderWidth:1,borderColor:"#333",transform:[{translateY:-cameraBrightness/0.9*63}]}}/>
@@ -2945,23 +3302,23 @@ export default function App() {
                     <TouchableOpacity onPress={isRecording?stopCameraRecording:recordVideo} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
                     <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{(cameraFilters.find(x=>x.slug===cameraFilter)?.name||"CLEAR").toUpperCase()}</Text></View>
                   </View>
-                  {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}}>● RECORDING</Text>}
+                  {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}} translate>● RECORDING</Text>}
                 </View>
                 <View style={{height:66,backgroundColor:"#050505",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:3}}>
-                  <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}}>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}}>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
-                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else Alert.alert("Camera ready","Beech wala gol button dabakar recording shuru karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}}>CAMERA</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={()=>{if(selectedVideo?.uri)setCreateStep("selected");else if(selectedCreateMedia.some(x=>x.type==="video"||x.mimeType?.startsWith("video/")))setCreateStep("selected");else Alert.alert("Create","Pehle video record karein ya Gallery se video select karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}}>CREATE</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}} translate>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}} translate>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else Alert.alert("Camera ready","Beech wala gol button dabakar recording shuru karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}} translate>CAMERA</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>{if(selectedVideo?.uri)setCreateStep("selected");else if(selectedCreateMedia.some(x=>x.type==="video"||x.mimeType?.startsWith("video/")))setCreateStep("selected");else Alert.alert("Create","Pehle video record karein ya Gallery se video select karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}} translate>CREATE</Text></TouchableOpacity>
                 </View>
               </View>
               {(cameraFilters.find(x=>x.slug===cameraFilter)?.tint||cameraBrightness!==0)&&<View pointerEvents="none" style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:cameraBrightness>0.08?"rgba(255,255,255,0.14)":cameraBrightness< -0.08?"rgba(0,0,0,0.18)":(cameraFilters.find(x=>x.slug===cameraFilter)?.tint||"transparent")}}/>}
             </CameraView>
           ) : (
             <View style={{flex:1,alignItems:"center",justifyContent:"center",padding:24}}>
-              <Text style={{color:"#fff",fontSize:18,fontWeight:"800",textAlign:"center"}}>Camera permission required</Text>
-              <Text style={{color:C.gray,textAlign:"center",marginTop:8}}>Camera preview ke liye permission allow karein.</Text>
+              <Text style={{color:"#fff",fontSize:18,fontWeight:"800",textAlign:"center"}} translate>Camera permission required</Text>
+              <Text style={{color:C.gray,textAlign:"center",marginTop:8}} translate>Camera preview ke liye permission allow karein.</Text>
               <Button title="Allow Camera" onPress={async()=>{const result=await Camera.requestCameraPermissionsAsync();setCameraPermissionGranted(!!result.granted);}}/>
               <Button title="Open Gallery" secondary onPress={chooseVideoFromGallery}/>
-              <TouchableOpacity onPress={()=>setPage("Home")} style={{marginTop:18}}><Text style={{color:C.magenta}}>‹ Back</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setPage("Home")} style={{marginTop:18}}><Text style={{color:C.magenta}} translate>‹ Back</Text></TouchableOpacity>
             </View>
           )}
         </View>
@@ -2993,9 +3350,9 @@ export default function App() {
         <KeyboardAvoidingView style={{flex:1,backgroundColor:"#fff"}} behavior={Platform.OS==="ios"?"padding":undefined}>
           <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:35}} keyboardShouldPersistTaps="handled">
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
-              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:"#111",fontSize:30}}>‹</Text></TouchableOpacity>
-              <Text style={{color:"#111",fontSize:21,fontWeight:"900"}}>Post</Text>
-              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.pink,fontSize:14,fontWeight:"800"}}>Change</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:"#111",fontSize:30}} translate>‹</Text></TouchableOpacity>
+              <Text style={{color:"#111",fontSize:21,fontWeight:"900"}} translate>Post</Text>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.pink,fontSize:14,fontWeight:"800"}} translate>Change</Text></TouchableOpacity>
             </View>
             <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
               <View style={{flex:1,minHeight:205,borderWidth:2,borderColor:"#111",borderRadius:10,padding:10}}>
@@ -3004,44 +3361,44 @@ export default function App() {
                 <Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>{postHashtags.trim()||"# hashtag"}</Text>
               </View>
               <TouchableOpacity onPress={choosePostCoverImage} style={{width:112,height:170,borderRadius:14,backgroundColor:"#ddd",overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
-                {postCoverImage?<Image source={{uri:postCoverImage}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:directVideo?.uri?<Video source={{uri:directVideo.uri}} style={{width:"100%",height:"100%"}} resizeMode={ResizeMode.COVER} shouldPlay={false}/>:createPhotos[0]?.uri?<Image source={{uri:createPhotos[0].uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Text style={{color:"#333",fontWeight:"800"}}>Preview</Text>}
-                <View style={{position:"absolute",bottom:8,left:7,right:7,backgroundColor:"#0009",padding:7,borderRadius:8}}><Text style={{color:"#fff",textAlign:"center",fontWeight:"800"}}>Edit cover</Text></View>
+                {postCoverImage?<Image source={{uri:postCoverImage}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:directVideo?.uri?<Video source={{uri:directVideo.uri}} style={{width:"100%",height:"100%"}} resizeMode={ResizeMode.COVER} shouldPlay={false}/>:createPhotos[0]?.uri?<Image source={{uri:createPhotos[0].uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Text style={{color:"#333",fontWeight:"800"}} translate>Preview</Text>}
+                <View style={{position:"absolute",bottom:8,left:7,right:7,backgroundColor:"#0009",padding:7,borderRadius:8}}><Text style={{color:"#fff",textAlign:"center",fontWeight:"800"}} translate>Edit cover</Text></View>
               </TouchableOpacity>
             </View>
             <View style={{flexDirection:"row",gap:8,marginTop:12,marginBottom:16}}>
-              <TouchableOpacity onPress={addHashtag} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}}># Hashtags</Text></TouchableOpacity>
-              <TouchableOpacity onPress={()=>setPostMention(v=>v+(v.trim()?" ":"")+"@")} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}}>@ Mention</Text></TouchableOpacity>
+              <TouchableOpacity onPress={addHashtag} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}} translate># Hashtags</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setPostMention(v=>v+(v.trim()?" ":"")+"@")} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}} translate>@ Mention</Text></TouchableOpacity>
             </View>
             <TextInput value={postHashtags} onChangeText={setPostHashtags} placeholder="Apne hashtags likhein: #fun #video" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:9}}/>
             <TextInput value={postMention} onChangeText={setPostMention} placeholder="@username mention karein" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:14}}/>
-            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="disclosure"?"":"disclosure")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>▣  Content disclosure and ads</Text><Text style={{color:"#777"}}>›</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="disclosure"?"":"disclosure")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>▣  Content disclosure and ads</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
             {openPostSection==="disclosure"&&<View style={{padding:12,backgroundColor:"#f5f5f5",borderRadius:10}}><TouchableOpacity onPress={()=>setAiGenerated(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiGenerated?"✓":"○"} AI-generated content</Text></TouchableOpacity></View>}
-            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="location"?"":"location")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>⌖  Location</Text><Text style={{color:"#777"}}>›</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="location"?"":"location")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>⌖  Location</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
             {openPostSection==="location"&&<TextInput value={postLocation} onChangeText={setPostLocation} placeholder="Enter location" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginTop:8}}/>}
-            <Text style={{color:"#111",fontWeight:"900",fontSize:16,marginTop:18,marginBottom:8}}>Who can view this post?</Text>
+            <Text style={{color:"#111",fontWeight:"900",fontSize:16,marginTop:18,marginBottom:8}} translate>Who can view this post?</Text>
             <View style={{flexDirection:"row",gap:7}}>{["Public","Friends","Private"].map(v=><TouchableOpacity key={v} onPress={()=>setPrivacy(v)} style={{flex:1,paddingVertical:13,borderRadius:11,alignItems:"center",backgroundColor:privacy===v?C.pink:"#eee"}}><Text style={{color:privacy===v?"#fff":"#111",fontWeight:"900"}}>{v}</Text></TouchableOpacity>)}</View>
-            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}}>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}} translate>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
             {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
-              <Text style={{color:"#111",fontWeight:"900",marginTop:10}}>AI checks before publishing</Text>
+              <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>AI checks before publishing</Text>
               {toggleRow("Video quality check",videoQualityCheckEnabled,setVideoQualityCheckEnabled)}
               {toggleRow("Audio / copyright check",audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled)}
-              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}}>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
+              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
               {toggleRow("Allow comments",allowComments,setAllowComments)}
               {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
-              <Text style={{color:"#111",fontWeight:"800",marginTop:12}}>Video language</Text>
+              <Text style={{color:"#111",fontWeight:"800",marginTop:12}} translate>Video language</Text>
               <View style={{flexDirection:"row",gap:6,marginTop:8,marginBottom:12}}>{["English","Urdu","Other"].map(v=><TouchableOpacity key={v} onPress={()=>setVideoLanguage(v)} style={{flex:1,padding:10,borderRadius:9,backgroundColor:videoLanguage===v?C.pink:"#ddd",alignItems:"center"}}><Text style={{color:videoLanguage===v?"#fff":"#111",fontWeight:"800"}}>{v}</Text></TouchableOpacity>)}</View>
               <TextInput value={postLink} onChangeText={setPostLink} placeholder="Add link (optional)" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:10,padding:11,color:"#111",marginBottom:12}}/>
             </View>}
             {(audioPrecheck||videoPrecheck)&&<View style={{backgroundColor:"#f3f3f3",borderRadius:13,padding:13,marginTop:13}}>
-              <Text style={{color:"#111",fontSize:15,fontWeight:"900"}}>Check report</Text>
-              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}}>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}}>Copyright fingerprint result: service not connected; copyright clearance confirm nahi hui.</Text></View>}
-              {videoQualityCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}}>Video quality check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{videoPrecheck?.score!=null?`Video quality score: ${videoPrecheck.score}/100`:checkStatus(videoPrecheck,"Video")}</Text>{!!videoPrecheck?.message&&<Text style={{color:"#a34b00",fontSize:11,marginTop:3}}>{videoPrecheck.message}</Text>}</View>}
+              <Text style={{color:"#111",fontSize:15,fontWeight:"900"}} translate>Check report</Text>
+              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}} translate>Copyright fingerprint result: service not connected; copyright clearance confirm nahi hui.</Text></View>}
+              {videoQualityCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Video quality check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{videoPrecheck?.score!=null?`Video quality score: ${videoPrecheck.score}/100`:checkStatus(videoPrecheck,"Video")}</Text>{!!videoPrecheck?.message&&<Text style={{color:"#a34b00",fontSize:11,marginTop:3}}>{videoPrecheck.message}</Text>}</View>}
             </View>}
             <TouchableOpacity onPress={runEnabledChecks} disabled={precheckRunning||!directVideo?.uri} style={{height:48,borderRadius:13,backgroundColor:"#222",alignItems:"center",justifyContent:"center",marginTop:13,opacity:precheckRunning?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{precheckRunning?"Checking...":"Run enabled checks"}</Text></TouchableOpacity>
             {precheckRunning&&<ActivityIndicator color={C.pink} style={{marginTop:8}}/>}
             {uploading&&<View style={{backgroundColor:"#f3f3f3",padding:12,borderRadius:12,marginTop:12}}><Text style={{color:"#111",fontWeight:"800"}}>{uploadStage} · {uploadProgress}%</Text><View style={{height:8,backgroundColor:"#ddd",borderRadius:8,marginTop:8,overflow:"hidden"}}><View style={{height:8,width:`${uploadProgress}%`,backgroundColor:C.pink}}/></View></View>}
             <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(directVideo?.uri&&videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(directVideo?.uri&&audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"↑  Post"}</Text></TouchableOpacity>
-            <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:50,borderRadius:25,backgroundColor:"#eee",alignItems:"center",justifyContent:"center",marginTop:10}}><Text style={{color:"#111",fontWeight:"900"}}>Save as Draft</Text></TouchableOpacity>
+            <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:50,borderRadius:25,backgroundColor:"#eee",alignItems:"center",justifyContent:"center",marginTop:10}}><Text style={{color:"#111",fontWeight:"900"}} translate>Save as Draft</Text></TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
       );
@@ -3056,19 +3413,19 @@ export default function App() {
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-          <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}}>‹ Back</Text></TouchableOpacity>
-          {createStep==="gallery" ? <TouchableOpacity onPress={openSystemFileManager}><Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]}>Recents ⌄</Text></TouchableOpacity> : <Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]}>{pageTitle}</Text>}
+          <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}} translate>‹ Back</Text></TouchableOpacity>
+          {createStep==="gallery" ? <TouchableOpacity onPress={openSystemFileManager}><Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]} translate>Recents ⌄</Text></TouchableOpacity> : <Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]}>{pageTitle}</Text>}
           <Text style={{color:C.gray,fontSize:12}}>{stepNumber}</Text>
         </View>
 
 
 
         {createStep==="gallery"&&<View style={styles.card}>
-          <Text style={styles.sectionTitle}>🖼 Select Photos & Videos</Text>
-          <Text style={styles.helpText}>Phone ki Gallery se photos aur videos ek saath select karein. Aap maximum 15 files select kar sakte hain.</Text>
+          <Text style={styles.sectionTitle} translate>🖼 Select Photos & Videos</Text>
+          <Text style={styles.helpText} translate>Phone ki Gallery se photos aur videos ek saath select karein. Aap maximum 15 files select kar sakte hain.</Text>
           <View style={{backgroundColor:"#21172b",borderRadius:14,padding:14,marginBottom:14,alignItems:"center"}}>
             <Text style={{color:C.magenta,fontSize:26,fontWeight:"900"}}>{selectedCreateMedia.length}/15</Text>
-            <Text style={styles.helpText}>Selected photos & videos</Text>
+            <Text style={styles.helpText} translate>Selected photos & videos</Text>
           </View>
           <Button title="▣ Open Phone Gallery" onPress={chooseVideoFromGallery}/>
           <Button title="📁 Open File Manager" secondary onPress={openSystemFileManager}/>
@@ -3084,80 +3441,80 @@ export default function App() {
         </View>}
 
         {createStep==="selected"&&<View style={styles.card}>
-          <Text style={styles.sectionTitle}>▶ Video Preview</Text>
-          {selectedVideo?.uri?<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:360,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>:<Text style={styles.helpText}>Pehle video select karein.</Text>}
+          <Text style={styles.sectionTitle} translate>▶ Video Preview</Text>
+          {selectedVideo?.uri?<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:360,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>:<Text style={styles.helpText} translate>Pehle video select karein.</Text>}
           <Button title="Change Video" secondary onPress={()=>setCreateStep("gallery")}/>
           {selectedSound ? <View style={{backgroundColor:C.card,borderRadius:14,padding:14,marginTop:14,gap:12}}>
-            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>🎵 Sound Mix</Text>
+            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}} translate>🎵 Sound Mix</Text>
             <View style={{gap:7}}>
               <Text style={{color:C.white,fontWeight:"800"}}>Selected Sound · {selectedSoundVolume}%</Text>
               <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>−</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>−</Text></TouchableOpacity>
                 <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}><View style={{width:`${selectedSoundVolume}%`,height:9,backgroundColor:C.pink}}/></View>
-                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>＋</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>＋</Text></TouchableOpacity>
               </View>
             </View>
             <View style={{gap:7}}>
               <Text style={{color:C.white,fontWeight:"800"}}>Original Video Sound · {originalVideoVolume}%</Text>
               <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>−</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>−</Text></TouchableOpacity>
                 <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}><View style={{width:`${originalVideoVolume}%`,height:9,backgroundColor:C.green}}/></View>
-                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}}>＋</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>＋</Text></TouchableOpacity>
               </View>
             </View>
-            <Text style={{color:C.gray,fontSize:11}}>− aur ＋ se har awaaz 0% se 100% tak alag adjust karein.</Text>
+            <Text style={{color:C.gray,fontSize:11}} translate>− aur ＋ se har awaaz 0% se 100% tak alag adjust karein.</Text>
           </View> : null}
           <Button title="Continue to Post Settings" onPress={()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("location");}}/>
         </View>}
 
         {createStep==="location"&&<View style={styles.card}>
-          <Text style={styles.sectionTitle}>📍 Add Location</Text>
-          <Text style={styles.helpText}>Apni video ki location likhein. Aap isay khaali bhi chhor sakte hain.</Text>
+          <Text style={styles.sectionTitle} translate>📍 Add Location</Text>
+          <Text style={styles.helpText} translate>Apni video ki location likhein. Aap isay khaali bhi chhor sakte hain.</Text>
           <TextInput style={styles.input} placeholder="Enter location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>
           <Button title="Continue to Post" onPress={()=>setCreateStep("post")}/>
         </View>}
 
         {createStep==="post"&&<View style={styles.card}>
-          <Text style={styles.sectionTitle}>📝 Post Video</Text>
+          <Text style={styles.sectionTitle} translate>📝 Post Video</Text>
           {selectedVideo?.uri&&<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:240,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>}
           {selectedVideo?.uri&&<View style={{backgroundColor:"#171729",borderRadius:13,padding:13,marginBottom:14,borderWidth:1,borderColor:"#39334d"}}>
-            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>🛡 Upload Safety & Quality Pre-check</Text>
-            <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginTop:5}}>Pehle audio track check, phir video technical quality check hota hai. Copyright fingerprint scan ke liye abhi external provider connect nahi hai—score copyright clearance nahi hai.</Text>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}} translate>🛡 Upload Safety & Quality Pre-check</Text>
+            <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginTop:5}} translate>Pehle audio track check, phir video technical quality check hota hai. Copyright fingerprint scan ke liye abhi external provider connect nahi hai—score copyright clearance nahi hai.</Text>
             <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:10}}>
-              <Text style={{color:C.white,fontWeight:"800"}}>1. Audio / Copyright check</Text>
+              <Text style={{color:C.white,fontWeight:"800"}} translate>1. Audio / Copyright check</Text>
               <Text style={{color:audioPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{audioPrecheck?.score!=null?`Audio technical score: ${audioPrecheck.score}/100`:audioPrecheck?.message||"Abhi check nahi hua"}</Text>
               {!!audioPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{audioPrecheck.message}</Text>}
-              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}}>Copyright result: Provider connection required</Text>
+              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}} translate>Copyright result: Provider connection required</Text>
             </View>
             <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:8}}>
-              <Text style={{color:C.white,fontWeight:"800"}}>2. Video quality check</Text>
+              <Text style={{color:C.white,fontWeight:"800"}} translate>2. Video quality check</Text>
               <Text style={{color:videoPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{videoPrecheck?.score!=null?`Technical quality score: ${videoPrecheck.score}/100`:videoPrecheck?.message||"Audio check ke baad chalega"}</Text>
               {!!videoPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{videoPrecheck.message}</Text>}
             </View>
             <Button title={precheckRunning?"Checking...":audioPrecheck&&videoPrecheck?"Recheck Audio & Video":"Start Audio then Video Check"} secondary onPress={runUploadPrechecks} disabled={precheckRunning}/>
             {precheckRunning&&<ActivityIndicator color={C.magenta} style={{marginTop:8}}/>}
           </View>}
-          <Text style={styles.fieldLabel}>Caption</Text>
+          <Text style={styles.fieldLabel} translate>Caption</Text>
           <TextInput style={[styles.input,styles.captionInput]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
-          <Text style={styles.fieldLabel}>Hashtags</Text>
+          <Text style={styles.fieldLabel} translate>Hashtags</Text>
           <TextInput style={styles.input} placeholder="#video #fun" placeholderTextColor={C.gray} value={postHashtags} onChangeText={setPostHashtags}/>
-          <Text style={styles.fieldLabel}>Mention</Text>
+          <Text style={styles.fieldLabel} translate>Mention</Text>
           <TextInput style={styles.input} placeholder="@username" placeholderTextColor={C.gray} value={postMention} onChangeText={setPostMention}/>
-          <Text style={styles.fieldLabel}>Location</Text>
+          <Text style={styles.fieldLabel} translate>Location</Text>
           <TextInput style={styles.input} placeholder="Enter location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>
-          <Text style={styles.fieldLabel}>Who can watch?</Text>
+          <Text style={styles.fieldLabel} translate>Who can watch?</Text>
           {["Public","Friends","Private"].map(v=><TouchableOpacity key={v} style={styles.selectedBox} onPress={()=>setPrivacy(v)}><Text style={styles.selectedTitle}>{privacy===v?"🔘":"◯"}  {v}</Text></TouchableOpacity>)}
-          <Text style={styles.fieldLabel}>Allow comments</Text>
+          <Text style={styles.fieldLabel} translate>Allow comments</Text>
           <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowComments(v=>!v)}><Text style={styles.selectedTitle}>{allowComments?"✓":"○"}  {allowComments?"Comments On":"Comments Off"}</Text></TouchableOpacity>
-          <Text style={styles.fieldLabel}>Allow reuse / remix</Text>
+          <Text style={styles.fieldLabel} translate>Allow reuse / remix</Text>
           <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowReuse(v=>!v)}><Text style={styles.selectedTitle}>{allowReuse?"✓":"○"}  {allowReuse?"Reuse On":"Reuse Off"}</Text></TouchableOpacity>
-          <Text style={styles.fieldLabel}>Video language</Text>
+          <Text style={styles.fieldLabel} translate>Video language</Text>
           <View style={styles.buttonRow}>{["English","Urdu","Other"].map(v=><Button key={v} title={v} secondary={videoLanguage!==v} onPress={()=>setVideoLanguage(v)} style={{flex:1}}/>)}</View>
-          <Text style={styles.fieldLabel}>Add link</Text>
+          <Text style={styles.fieldLabel} translate>Add link</Text>
           <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
           <Button title={uploading?"Uploading...":"🚀 Publish Video"} onPress={uploadVideoPost} disabled={uploading}/>
           <Button title="Save as Draft" secondary onPress={saveCurrentDraft}/>
-          {uploading&&<View style={styles.uploadProgressBox}><View style={styles.uploadProgressHeader}><Text style={styles.uploadProgressTitle}>{uploadStage}</Text><Text style={styles.uploadPercent}>{uploadProgress}%</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${uploadProgress}%`}]}/></View><ActivityIndicator color={C.magenta} style={{marginTop:12}}/><Text style={styles.uploadHint}>Upload ke dauran app band na karein.</Text></View>}
+          {uploading&&<View style={styles.uploadProgressBox}><View style={styles.uploadProgressHeader}><Text style={styles.uploadProgressTitle}>{uploadStage}</Text><Text style={styles.uploadPercent}>{uploadProgress}%</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${uploadProgress}%`}]}/></View><ActivityIndicator color={C.magenta} style={{marginTop:12}}/><Text style={styles.uploadHint} translate>Upload ke dauran app band na karein.</Text></View>}
         </View>}
       </ScrollView>
     );
@@ -3198,9 +3555,9 @@ export default function App() {
       return (
         <ScrollView style={styles.pageScroll} contentContainerStyle={{paddingBottom:24}}>
           <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
-            <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon}>‹</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
             <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
-            <TouchableOpacity onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={{fontSize:24,color:C.white}}>↗</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
           </View>
           {shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
           <View style={{paddingHorizontal:18,paddingTop:18}}>
@@ -3210,24 +3567,24 @@ export default function App() {
                 <Text style={{color:C.gray,fontSize:13,marginTop:4}}>@{String(shownUsername).replace(/^@/,"")}</Text>
               </View>
               <View style={{width:92,height:92,borderRadius:46,backgroundColor:C.card2,borderWidth:1,borderColor:C.magenta,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
-                {shownProfile.profileImage?<Image source={{uri:shownProfile.profileImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:34}}>👤</Text>}
+                {shownProfile.profileImage?<Image source={{uri:shownProfile.profileImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:34}} translate>👤</Text>}
               </View>
             </View>
             <View style={{flexDirection:"row",justifyContent:"space-between",marginTop:22,marginBottom:18}}>
-              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{Number(shownProfile.followingCount||0)}</Text><Text style={{color:C.gray,fontSize:12}}>Following</Text></View>
-              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{selectedProfileFollowerCount}</Text><Text style={{color:C.gray,fontSize:12}}>Followers</Text></View>
-              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{otherLikes}</Text><Text style={{color:C.gray,fontSize:12}}>Likes</Text></View>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{Number(shownProfile.followingCount||0)}</Text><Text style={{color:C.gray,fontSize:12}} translate>Following</Text></View>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{selectedProfileFollowerCount}</Text><Text style={{color:C.gray,fontSize:12}} translate>Followers</Text></View>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{otherLikes}</Text><Text style={{color:C.gray,fontSize:12}} translate>Likes</Text></View>
             </View>
             <View style={{flexDirection:"row",gap:8,marginBottom:17}}>
               <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed,{paddingVertical:12}]} onPress={()=>toggleFollow({ownerId:selectedProfileId,creator:shownUsername})}><Text style={styles.profileActionText}>{otherFollowing?"Following":"Follow"}</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}}>Message</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}}>▶ YouTube</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>Message</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>▶ YouTube</Text></TouchableOpacity>
             </View>
             {!!shownProfile.bio&&<Text style={{color:C.white,fontSize:14,lineHeight:20,marginBottom:10}}>{shownProfile.bio}</Text>}
             {!!shownProfile.location&&<Text style={{color:C.gray,fontSize:12,marginBottom:12}}>📍 {shownProfile.location}</Text>}
           </View>
           <View style={{flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#302d43",marginTop:4}}>
-            <View style={{flex:1,alignItems:"center",paddingVertical:12,borderBottomWidth:3,borderBottomColor:C.pink}}><Text style={{color:C.white,fontSize:13,fontWeight:"800"}}>▦ Videos</Text></View>
+            <View style={{flex:1,alignItems:"center",paddingVertical:12,borderBottomWidth:3,borderBottomColor:C.pink}}><Text style={{color:C.white,fontSize:13,fontWeight:"800"}} translate>▦ Videos</Text></View>
           </View>
           {profileVideos.length>0?(
             <View style={styles.videoGrid}>
@@ -3241,7 +3598,7 @@ export default function App() {
               ))}
             </View>
           ):(
-            <View style={styles.emptyProfileVideos}><Text style={styles.emptyProfileTitle}>No public videos yet</Text><Text style={styles.emptyText}>Is user ki public videos yahan nazar aayengi.</Text></View>
+            <View style={styles.emptyProfileVideos}><Text style={styles.emptyProfileTitle} translate>No public videos yet</Text><Text style={styles.emptyText} translate>Is user ki public videos yahan nazar aayengi.</Text></View>
           )}
         </ScrollView>
       );
@@ -3250,9 +3607,9 @@ export default function App() {
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
         <View style={styles.profileTopBar}>
-          <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon}>‹</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
           <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
-          {!viewingOther&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:27,color:C.white}}>☰</Text></TouchableOpacity>}
+          {!viewingOther&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:27,color:C.white}} translate>☰</Text></TouchableOpacity>}
         </View>
 
         <View style={styles.profileCoverWrap}>
@@ -3268,7 +3625,7 @@ export default function App() {
             {shownProfile.profileImage ? (
               <Image source={{uri:shownProfile.profileImage}} style={styles.profileAvatarImage}/>
             ) : (
-              <Text style={{fontSize:42}}>👤</Text>
+              <Text style={{fontSize:42}} translate>👤</Text>
             )}
           </View>
           <Text style={styles.profileName}>@{shownUsername}</Text>
@@ -3276,30 +3633,30 @@ export default function App() {
           <Text style={styles.profileBio}>{shownProfile.bio||"Welcome to my Gen Video Live profile! 👑"}</Text>
 
           <View style={styles.statsRow}>
-            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.length}</Text><Text style={styles.statLabel}>Posts</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.length}</Text><Text style={styles.statLabel} translate>Posts</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?selectedProfileFollowerCount:followerCount}</Text><Text style={styles.statLabel}>Followers</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?selectedProfileFollowerCount:followerCount}</Text><Text style={styles.statLabel} translate>Followers</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?Number(shownProfile.followingCount||0):Object.keys(following).length}</Text><Text style={styles.statLabel}>Following</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?Number(shownProfile.followingCount||0):Object.keys(following).length}</Text><Text style={styles.statLabel} translate>Following</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel}>Likes</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
 
           <View style={styles.profileButtons}>
             {viewingOther ? (
               <>
-                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={styles.profileActionText}>Message</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={styles.profileActionText} translate>Message</Text></TouchableOpacity>
                 <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>toggleFollow({ownerId:selectedProfileId,creator:shownUsername})}><Text style={styles.profileActionText}>{following[selectedProfileId]?"Following":"Follow"}</Text></TouchableOpacity>
               </>
             ) : (
               <>
-                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{setEditUsername(username);setEditBio(bio);setEditLocation(location);setEditProfileImage(profileImage);setEditCoverImage(coverImage);setEditYoutubeLink(youtubeLink);setPage("EditProfile");}}><Text style={styles.profileActionText}>Edit Profile</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{setEditUsername(username);setEditBio(bio);setEditLocation(location);setEditProfileImage(profileImage);setEditCoverImage(coverImage);setEditYoutubeLink(youtubeLink);setPage("EditProfile");}}><Text style={styles.profileActionText} translate>Edit Profile</Text></TouchableOpacity>
                 <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>youtubeLink?Linking.openURL(youtubeLink.startsWith("http")?youtubeLink:`https://${youtubeLink}`).catch(()=>Alert.alert("YouTube","YouTube link open nahi hua.")):Alert.alert("YouTube","Edit Profile mein pehle apna YouTube channel link save karein.")}>
-                  <Text style={styles.profileActionText}>▶ YouTube</Text>
+                  <Text style={styles.profileActionText} translate>▶ YouTube</Text>
                 </TouchableOpacity>
               </>
             )}
-            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={styles.profileActionText}>Share Profile</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
           </View>
         </View>
 
@@ -3343,7 +3700,7 @@ export default function App() {
                         accessibilityRole="button"
                         accessibilityLabel="Delete your post"
                       >
-                        <Text style={styles.profileDeleteText}>•••</Text>
+                        <Text style={styles.profileDeleteText} translate>•••</Text>
                       </TouchableOpacity>
                     )}
                     <View style={styles.videoGridViewBadge}>
@@ -3401,13 +3758,13 @@ export default function App() {
           onDelete={()=>confirmDeletePost(reel)}
         />
         <TouchableOpacity onPress={()=>setPlayingPost(null)} style={styles.playerBackOverlay}>
-          <Text style={styles.playerBackOverlayText}>‹</Text>
+          <Text style={styles.playerBackOverlayText} translate>‹</Text>
         </TouchableOpacity>
         <View style={styles.playerViewsBar}>
           <Text style={styles.playerViewsText}>▷ {Object.keys(reel.viewsByUser||{}).length.toLocaleString()} views</Text>
           {reel.ownerId===user?.id&&(
             <TouchableOpacity style={styles.playerInsightsButton} onPress={()=>Alert.alert("Video insights", "Total views: "+Object.keys(reel.viewsByUser||{}).length)}>
-              <Text style={styles.playerInsightsText}>▣ More insights</Text>
+              <Text style={styles.playerInsightsText} translate>▣ More insights</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -3419,40 +3776,40 @@ export default function App() {
     return (
       <KeyboardAvoidingView style={styles.pageScroll} behavior={Platform.OS==="ios"?"padding":undefined}>
         <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
-          <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back</Text></TouchableOpacity>
-          <Text style={styles.pageTitle}>Edit Profile</Text>
+          <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back</Text></TouchableOpacity>
+          <Text style={styles.pageTitle} translate>Edit Profile</Text>
 
-          <Text style={styles.fieldLabel}>Cover Image</Text>
+          <Text style={styles.fieldLabel} translate>Cover Image</Text>
           <TouchableOpacity style={styles.editCoverPreview} onPress={chooseCoverImage}>
             {editCoverImage ? (
               <Image source={{uri:editCoverImage}} style={styles.editCoverImage}/>
             ) : (
-              <Text style={styles.imagePickerText}>＋ Choose Cover Image</Text>
+              <Text style={styles.imagePickerText} translate>＋ Choose Cover Image</Text>
             )}
           </TouchableOpacity>
           <Button title="Change Cover Image" secondary onPress={chooseCoverImage}/>
 
-          <Text style={styles.fieldLabel}>Profile Image</Text>
+          <Text style={styles.fieldLabel} translate>Profile Image</Text>
           <TouchableOpacity style={styles.editAvatarPreview} onPress={chooseProfileImage}>
             {editProfileImage ? (
               <Image source={{uri:editProfileImage}} style={styles.editAvatarImage}/>
             ) : (
-              <Text style={{fontSize:38}}>👤</Text>
+              <Text style={{fontSize:38}} translate>👤</Text>
             )}
           </TouchableOpacity>
           <Button title="Change Profile Image" secondary onPress={chooseProfileImage}/>
 
-          <Text style={styles.fieldLabel}>Username</Text>
-          <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginBottom:8}}>Username change karne ke baad dobara change karne ke liye 60 din intezar karna hoga. Profile photo, cover photo aur bio kabhi bhi update kar sakte hain.</Text>
+          <Text style={styles.fieldLabel} translate>Username</Text>
+          <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginBottom:8}} translate>Username change karne ke baad dobara change karne ke liye 60 din intezar karna hoga. Profile photo, cover photo aur bio kabhi bhi update kar sakte hain.</Text>
           <TextInput style={styles.input} value={editUsername} onChangeText={setEditUsername} placeholder="Your username" placeholderTextColor={C.gray} autoCapitalize="none"/>
 
-          <Text style={styles.fieldLabel}>Bio</Text>
+          <Text style={styles.fieldLabel} translate>Bio</Text>
           <TextInput style={[styles.input,{height:100,textAlignVertical:"top"}]} value={editBio} onChangeText={setEditBio} multiline placeholder="Your bio" placeholderTextColor={C.gray}/>
 
-          <Text style={styles.fieldLabel}>Location</Text>
+          <Text style={styles.fieldLabel} translate>Location</Text>
           <TextInput style={styles.input} value={editLocation} onChangeText={setEditLocation} placeholder="Your location" placeholderTextColor={C.gray}/>
 
-          <Text style={styles.fieldLabel}>YouTube Channel Link</Text>
+          <Text style={styles.fieldLabel} translate>YouTube Channel Link</Text>
           <TextInput style={styles.input} value={editYoutubeLink} onChangeText={setEditYoutubeLink} placeholder="https://www.youtube.com/@YourChannel" placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} keyboardType="url"/>
 
           <Button title={loading?"Saving...":"Save Profile"} onPress={saveProfile} disabled={loading}/>
@@ -3477,34 +3834,34 @@ export default function App() {
       <View style={{flex:1,backgroundColor:"#fff"}}>
         <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:18}}>
           <View style={{height:62,flexDirection:"row",alignItems:"center",paddingHorizontal:16,gap:12}}>
-            <TouchableOpacity onPress={()=>setPage(soundReturnPage)} style={{width:34,height:42,justifyContent:"center"}}><Text style={{fontSize:34,color:"#111",lineHeight:38}}>‹</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setPage(soundReturnPage)} style={{width:34,height:42,justifyContent:"center"}}><Text style={{fontSize:34,color:"#111",lineHeight:38}} translate>‹</Text></TouchableOpacity>
             <View style={{flex:1,height:44,borderWidth:1.5,borderColor:"#999",borderRadius:13,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8}}>
-              <Text style={{fontSize:22,color:"#555"}}>⌕</Text>
+              <Text style={{fontSize:22,color:"#555"}} translate>⌕</Text>
               <TextInput value={soundSearchText} onChangeText={setSoundSearchText} placeholder={soundTitle} placeholderTextColor="#888" style={{flex:1,color:"#111",fontSize:15,padding:0}}/>
             </View>
-            <TouchableOpacity onPress={()=>Share.share({message:`${soundTitle} by @${soundCreator} on Gen Video Live`})} style={{width:34,alignItems:"center"}}><Text style={{fontSize:27,color:"#111"}}>↗</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>Share.share({message:`${soundTitle} by @${soundCreator} on Gen Video Live`})} style={{width:34,alignItems:"center"}}><Text style={{fontSize:27,color:"#111"}} translate>↗</Text></TouchableOpacity>
           </View>
 
           <View style={{paddingHorizontal:22,paddingTop:20,paddingBottom:14}}>
             <View style={{flexDirection:"row",alignItems:"center",gap:18}}>
               <View style={{width:116,height:116,borderRadius:58,borderWidth:5,borderColor:"#12c9df",padding:4,backgroundColor:"#fff"}}>
                 <View style={{flex:1,borderRadius:50,borderWidth:4,borderColor:"#19d5a6",overflow:"hidden",backgroundColor:"#292033",alignItems:"center",justifyContent:"center"}}>
-                  {soundImage?<Image source={{uri:soundImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:38}}>🎵</Text>}
+                  {soundImage?<Image source={{uri:soundImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:38}} translate>🎵</Text>}
                 </View>
               </View>
               <View style={{flex:1}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
                   <Text style={{color:"#111",fontSize:22,fontWeight:"900",lineHeight:28,flex:1}} numberOfLines={3}>{soundTitle}</Text>
-                  {sourceReel&&(sourceReel.ownerId===user?.id||sourceReel.userId===user?.id)?<TouchableOpacity onPress={()=>{setRenameSoundText(soundTitle);setRenameSoundOpen(v=>!v);}} style={{width:36,height:36,borderRadius:18,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#111"}}>✎</Text></TouchableOpacity>:null}
+                  {sourceReel&&(sourceReel.ownerId===user?.id||sourceReel.userId===user?.id)?<TouchableOpacity onPress={()=>{setRenameSoundText(soundTitle);setRenameSoundOpen(v=>!v);}} style={{width:36,height:36,borderRadius:18,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#111"}} translate>✎</Text></TouchableOpacity>:null}
                 </View>
                 <Text style={{color:"#888",fontSize:16,marginTop:7}}>{soundCreator}</Text>
               </View>
             </View>
             {renameSoundOpen?<View style={{marginTop:14,padding:12,borderRadius:12,backgroundColor:"#f3f3f3",gap:9}}>
-              <Text style={{color:"#111",fontSize:14,fontWeight:"800"}}>Sound ka naya naam</Text>
+              <Text style={{color:"#111",fontSize:14,fontWeight:"800"}} translate>Sound ka naya naam</Text>
               <TextInput value={renameSoundText} onChangeText={setRenameSoundText} placeholder="Sound name" placeholderTextColor="#888" maxLength={60} style={{height:46,borderRadius:10,borderWidth:1,borderColor:"#bbb",paddingHorizontal:12,color:"#111",backgroundColor:"#fff"}}/>
               <View style={{flexDirection:"row",gap:8}}>
-                <TouchableOpacity onPress={()=>setRenameSoundOpen(false)} style={{flex:1,height:42,borderRadius:10,backgroundColor:"#ddd",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#111",fontWeight:"800"}}>Cancel</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setRenameSoundOpen(false)} style={{flex:1,height:42,borderRadius:10,backgroundColor:"#ddd",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#111",fontWeight:"800"}} translate>Cancel</Text></TouchableOpacity>
                 <TouchableOpacity disabled={renamingSound||!renameSoundText.trim()} onPress={async()=>{
                   const nextName=renameSoundText.trim();
                   if(!nextName)return;
@@ -3532,7 +3889,7 @@ export default function App() {
             </View>
             <View style={{flexDirection:"row",gap:10,marginTop:23}}>
               <TouchableOpacity onPress={()=>Alert.alert("Jam Sound","Jam Sound feature abhi available nahi hai.")} style={{flex:1,height:52,borderRadius:28,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
-                <Text style={{fontSize:21,color:"#111"}}>♫</Text><Text style={{fontSize:15,fontWeight:"800",color:"#111"}}>Jam Sound</Text>
+                <Text style={{fontSize:21,color:"#111"}} translate>♫</Text><Text style={{fontSize:15,fontWeight:"800",color:"#111"}} translate>Jam Sound</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={()=>setSoundSaved(v=>!v)} style={{flex:1,height:52,borderRadius:28,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
                 <Text style={{fontSize:21,color:"#111"}}>{soundSaved?"♥":"♧"}</Text><Text style={{fontSize:15,fontWeight:"800",color:"#111"}}>{soundSaved?"Saved":"Save"}</Text>
@@ -3543,26 +3900,26 @@ export default function App() {
           <View style={{height:1,backgroundColor:"#eee",marginTop:4}}/>
           <View style={{paddingHorizontal:12,paddingTop:16}}>
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:3,paddingBottom:12}}>
-              <Text style={{fontSize:18,fontWeight:"900",color:"#111"}}>Videos using this sound</Text>
+              <Text style={{fontSize:18,fontWeight:"900",color:"#111"}} translate>Videos using this sound</Text>
               <Text style={{fontSize:12,color:"#888"}}>{filteredSoundReels.length} videos</Text>
             </View>
             {filteredSoundReels.length>0?<View style={{flexDirection:"row",flexWrap:"wrap",gap:2}}>
               {filteredSoundReels.map(reel=>(
                 <TouchableOpacity key={reel.id} onPress={()=>{setPlayingPost(reel);setPage("Home");setFeedTab("For You");}} style={{width:"32.9%",aspectRatio:0.72,backgroundColor:"#ddd",overflow:"hidden"}}>
-                  {getVideoThumbnail(reel)?<Image source={{uri:getVideoThumbnail(reel)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}}>🎬</Text></View>}
-                  {reel.id===soundSourcePostId?<View style={{position:"absolute",top:7,left:6,backgroundColor:"#ff315f",paddingHorizontal:7,paddingVertical:3,borderRadius:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>Original</Text></View>:null}
+                  {getVideoThumbnail(reel)?<Image source={{uri:getVideoThumbnail(reel)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} translate>🎬</Text></View>}
+                  {reel.id===soundSourcePostId?<View style={{position:"absolute",top:7,left:6,backgroundColor:"#ff315f",paddingHorizontal:7,paddingVertical:3,borderRadius:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}} translate>Original</Text></View>:null}
                   <View style={{position:"absolute",left:6,bottom:7,flexDirection:"row",alignItems:"center",gap:4}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900",textShadowColor:"#000",textShadowRadius:4}}>▶ {reel.views||0}</Text></View>
                 </TouchableOpacity>
               ))}
-            </View>:<Text style={{color:"#777",textAlign:"center",paddingVertical:35}}>Is sound ke saath videos yahan show hongi.</Text>}
+            </View>:<Text style={{color:"#777",textAlign:"center",paddingVertical:35}} translate>Is sound ke saath videos yahan show hongi.</Text>}
           </View>
         </ScrollView>
         <View style={{height:Platform.OS==="android"?104:84,backgroundColor:"#fff",borderTopWidth:1,borderTopColor:"#eee",paddingHorizontal:16,paddingTop:10,paddingBottom:Platform.OS==="android"?30:8,flexDirection:"row",gap:10}}>
           <TouchableOpacity onPress={()=>setSoundSaved(v=>!v)} style={{flex:1,borderRadius:28,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
-            <Text style={{fontSize:19,color:"#111"}}>♫</Text><Text style={{fontSize:16,fontWeight:"900",color:"#111"}}>Jam Sound</Text>
+            <Text style={{fontSize:19,color:"#111"}} translate>♫</Text><Text style={{fontSize:16,fontWeight:"900",color:"#111"}} translate>Jam Sound</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={()=>{setSelectedSound(soundTitle);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setPage("Create");setCreateStep("camera");chooseVideoFromGallery();}} style={{flex:1,borderRadius:28,backgroundColor:"#ff2458",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
-            <Text style={{fontSize:19,color:"#fff"}}>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#fff"}}>Use sound</Text>
+            <Text style={{fontSize:19,color:"#fff"}} translate>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#fff"}} translate>Use sound</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -3612,39 +3969,38 @@ export default function App() {
     const toggle=(value,onPress)=> <TouchableOpacity onPress={onPress} style={[styles.storageSwitch,{backgroundColor:value?C.green:"#555"}]}><View style={[styles.storageSwitchKnob,{alignSelf:value?"flex-end":"flex-start"}]}/></TouchableOpacity>;
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
-        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>Data & Storage</Text>
-        <Text style={styles.pageSubtitle}>Video playback aur temporary storage control karein</Text>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Data & Storage</Text>
+        <Text style={styles.pageSubtitle} translate>Video playback aur temporary storage control karein</Text>
         <View style={styles.storageCard}>
-          <Text style={styles.storageSectionTitle}>📶 Data usage</Text>
+          <Text style={styles.storageSectionTitle} translate>📶 Data usage</Text>
           <View style={styles.storageOption}>
             <View style={{flex:1,paddingRight:12}}>
-              <Text style={styles.storageOptionTitle}>Data Saver</Text>
-              <Text style={styles.storageOptionHint}>On karne par videos automatic play nahi hongi</Text>
+              <Text style={styles.storageOptionTitle} translate>Data Saver</Text>
+              <Text style={styles.storageOptionHint} translate>On karne par videos automatic play nahi hongi</Text>
             </View>
             {toggle(dataSaver,()=>{const next=!dataSaver;setDataSaver(next);saveDataStoragePrefs({dataSaver:next,autoPlayVideos});})}
           </View>
           <View style={styles.storageOption}>
             <View style={{flex:1,paddingRight:12}}>
-              <Text style={styles.storageOptionTitle}>Auto-play videos</Text>
-              <Text style={styles.storageOptionHint}>Feed mein video khud chalne dein</Text>
+              <Text style={styles.storageOptionTitle} translate>Auto-play videos</Text>
+              <Text style={styles.storageOptionHint} translate>Feed mein video khud chalne dein</Text>
             </View>
             {toggle(autoPlayVideos,()=>{const next=!autoPlayVideos;setAutoPlayVideos(next);saveDataStoragePrefs({dataSaver,autoPlayVideos:next});})}
           </View>
         </View>
         <View style={styles.storageCard}>
-          <Text style={styles.storageSectionTitle}>🗂 Storage</Text>
+          <Text style={styles.storageSectionTitle} translate>🗂 Storage</Text>
           <View style={styles.storageOption}>
             <View style={{flex:1}}>
-              <Text style={styles.storageOptionTitle}>Temporary cache</Text>
-              <Text style={styles.storageOptionHint}>App ke temporary files ka istemal</Text>
-            </View>
+              <Text style={styles.storageOptionTitle} translate>Temporary cache</Text>
+              <Text style={styles.storageOptionHint} translate>App ke temporary files ka istemal</Text>            </View>
             <Text style={styles.storageBytes}>{bytes}</Text>
           </View>
           <TouchableOpacity style={styles.clearCacheButton} onPress={clearAppCache} disabled={cacheClearing}>
-            {cacheClearing?<ActivityIndicator color="#fff"/>:<Text style={styles.clearCacheText}>Clear cache</Text>}
+            {cacheClearing?<ActivityIndicator color="#fff"/>:<Text style={styles.clearCacheText} translate>Clear cache</Text>}
           </TouchableOpacity>
-          <Text style={styles.storageFootnote}>Clear cache se account, uploaded videos, likes ya messages delete nahi honge.</Text>
+          <Text style={styles.storageFootnote} translate>Clear cache se account, uploaded videos, likes ya messages delete nahi honge.</Text>
         </View>
       </ScrollView>
     );
@@ -3653,11 +4009,11 @@ export default function App() {
   function renderSettings() {
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
-        <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back to Profile</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>Settings</Text>
+        <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back to Profile</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Settings</Text>
 
         <View style={styles.accountCard}>
-          <View style={styles.settingsAvatar}><Text style={{fontSize:28}}>👤</Text></View>
+          <View style={styles.settingsAvatar}><Text style={{fontSize:28}} translate>👤</Text></View>
           <View style={{flex:1}}>
             <Text style={styles.accountName}>{username}</Text>
             <Text style={styles.accountEmail}>{user?.email}</Text>
@@ -3676,17 +4032,17 @@ export default function App() {
           <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
-              <Text style={styles.settingTitle}>{item[1]}</Text>
+              <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
               {item[1]==="App Language"&&<Text style={styles.smallMuted}>{appLanguage==="auto"?"Automatic (device)":appLanguage}</Text>}
             </View>
-            <Text style={styles.settingArrow}>›</Text>
+            <Text style={styles.settingArrow} translate>›</Text>
           </TouchableOpacity>
         ))}
 
         <TouchableOpacity style={styles.logoutButton} onPress={logout}>
-          <Text style={styles.logoutText}>🚪 Log Out</Text>
+          <Text style={styles.logoutText} translate>🚪 Log Out</Text>
         </TouchableOpacity>
-        <Text style={styles.smallMuted}>Gen Video Live • Version 1.0</Text>
+        <Text style={styles.smallMuted} translate>Gen Video Live • Version 1.0</Text>
       </ScrollView>
     );
   }
@@ -3698,7 +4054,7 @@ export default function App() {
       <Animated.Text style={[styles.introWord,{opacity:introGen,transform:[{translateY:introGen.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introGen.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>GEN</Animated.Text>
       <Animated.Text style={[styles.introWord,{color:"#58cfff",opacity:introVideo,transform:[{translateY:introVideo.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introVideo.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>VIDEO</Animated.Text>
       <Animated.Text style={[styles.introWord,{color:"#d9aaff",opacity:introLive,transform:[{translateY:introLive.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introLive.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>LIVE</Animated.Text>
-      <Text style={styles.launchSubtitle}>WATCH • CREATE • CONNECT</Text>
+      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
     </View>
   );
 
@@ -3706,12 +4062,17 @@ export default function App() {
     <View style={styles.launchScreen}>
       <StatusBar backgroundColor="#100019" barStyle="light-content"/>
       <Image source={require("./assets/icon.png")} style={styles.launchLogo} resizeMode="contain"/>
-      <Text style={styles.launchTitle}>GEN VIDEO LIVE</Text>
-      <Text style={styles.launchSubtitle}>WATCH • CREATE • CONNECT</Text>
+      <Text style={styles.launchTitle} translate>GEN VIDEO LIVE</Text>
+      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
       <ActivityIndicator size="small" color={C.magenta} style={{marginTop:22}}/>
     </View>
   );
 
+  if(!languageReady) return (
+    <View style={styles.launchScreen}><StatusBar backgroundColor={C.bg} barStyle="light-content"/><ActivityIndicator color={C.magenta}/></View>
+  );
+
+  if(!user&&!languageSetupDone) return renderLanguageSelection(true);
   if(!user) return renderLogin();
 
   if(playingPost) return (
@@ -3732,40 +4093,40 @@ export default function App() {
             <View style={styles.commentsSheet}>
               <View style={styles.commentsHeader}>
                 <Text style={styles.commentsTitle}>{comments.length} comments</Text>
-                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
-              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
+              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
                 <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
-                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
+                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
                       <View style={styles.commentBody}>
                         <View style={styles.commentNameRow}>
                           <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
-                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge}>Creator</Text>}
+                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge} translate>Creator</Text>}
                         </View>
-                        {!!comment.text&&<Text style={styles.commentMessage}>{comment.text}</Text>}
+                        {!!comment.text&&<TranslatableText text={comment.text} style={styles.commentMessage}/> }
                         {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
                         <View style={styles.commentActions}>
                           <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
-                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText}>Reply</Text></TouchableOpacity>
-                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText}>Delete</Text></TouchableOpacity>}
+                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText} translate>Reply</Text></TouchableOpacity>
+                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText} translate>Delete</Text></TouchableOpacity>}
                         </View>
                       </View>
                     </View>
                   ))}
-                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}}>💬</Text><Text style={styles.commentsMuted}>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
+                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}} translate>💬</Text><Text style={styles.commentsMuted} translate>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
                 </ScrollView>
               )}
               <View style={styles.commentComposer}>
-                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage}>×</Text></TouchableOpacity></View>}
+                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage} translate>×</Text></TouchableOpacity></View>}
                 <View style={styles.commentInputRow}>
-                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text>👤</Text></View>}
+                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text translate>👤</Text></View>}
                   <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon}>▧</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon}>@</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon} translate>▧</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon} translate>@</Text></TouchableOpacity>
                   <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
-                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText}>↑</Text>}
+                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText} translate>↑</Text>}
                   </TouchableOpacity>
                 </View>
               </View>
@@ -3793,6 +4154,10 @@ export default function App() {
       {page==="HelpSupport"&&renderHelpSupport()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
+      <Modal visible={languagePickerVisible} animationType="slide" onRequestClose={()=>setLanguagePickerVisible(false)}>
+        {renderLanguageSelection(false)}
+      </Modal>
+
       <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={()=>setShareModalVisible(false)}>
         <View style={styles.shareModalRoot}>
           <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
@@ -3807,40 +4172,40 @@ export default function App() {
             <View style={styles.commentsSheet}>
               <View style={styles.commentsHeader}>
                 <Text style={styles.commentsTitle}>{comments.length} comments</Text>
-                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
-              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
+              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
                 <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
-                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
+                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
                       <View style={styles.commentBody}>
                         <View style={styles.commentNameRow}>
                           <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
-                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge}>Creator</Text>}
+                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge} translate>Creator</Text>}
                         </View>
-                        {!!comment.text&&<Text style={styles.commentMessage}>{comment.text}</Text>}
+                        {!!comment.text&&<TranslatableText text={comment.text} style={styles.commentMessage}/> }
                         {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
                         <View style={styles.commentActions}>
                           <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
-                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText}>Reply</Text></TouchableOpacity>
-                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText}>Delete</Text></TouchableOpacity>}
+                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText} translate>Reply</Text></TouchableOpacity>
+                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText} translate>Delete</Text></TouchableOpacity>}
                         </View>
                       </View>
                     </View>
                   ))}
-                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}}>💬</Text><Text style={styles.commentsMuted}>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
+                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}} translate>💬</Text><Text style={styles.commentsMuted} translate>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
                 </ScrollView>
               )}
               <View style={styles.commentComposer}>
-                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage}>×</Text></TouchableOpacity></View>}
+                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage} translate>×</Text></TouchableOpacity></View>}
                 <View style={styles.commentInputRow}>
-                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text>👤</Text></View>}
+                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text translate>👤</Text></View>}
                   <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon}>▧</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon}>@</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon} translate>▧</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon} translate>@</Text></TouchableOpacity>
                   <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
-                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText}>↑</Text>}
+                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText} translate>↑</Text>}
                   </TouchableOpacity>
                 </View>
               </View>
