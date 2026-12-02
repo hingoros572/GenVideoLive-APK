@@ -106,7 +106,7 @@ export default {
     const videoUrl = typeof body.videoUrl === "string" ? body.videoUrl : "";
     let parsed;
     try { parsed = new URL(videoUrl); } catch { return json({ error: "Video URL valid nahi hai." }, 400); }
-    if (parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com") return json({ error: "Sirf Gen Video Live Cloudinary video scan ho sakti hai." }, 400);
+    if (parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com" || !parsed.pathname.startsWith("/esfbp8hc/video/upload/")) return json({ error: "Sirf Gen Video Live ke apne Cloudinary video uploads scan ho sakte hain." }, 400);
     const record = {
       reporterId: account.localId, reporterUsername: account.displayName || "",
       category: "Automatic upload moderation", description: "Video upload pre-publication scan",
