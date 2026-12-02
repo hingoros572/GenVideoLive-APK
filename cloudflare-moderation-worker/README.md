@@ -30,7 +30,7 @@ This is a separate Cloudflare Worker. It does not replace the existing Help Chat
    - `SIGHTENGINE_API_USER` and `SIGHTENGINE_API_SECRET` — Sightengine API credentials.
    - `ACRCLOUD_HOST` — exact host shown in the ACRCloud project, e.g. `identify-eu-west-1.acrcloud.com`.
    - `ACRCLOUD_ACCESS_KEY` and `ACRCLOUD_ACCESS_SECRET` — ACRCloud identification project credentials.
-5. The Firebase database URL is a non-secret Worker variable and is already in `wrangler.toml`.
+5. In Variables and Secrets, also add `FIREBASE_DATABASE_URL` as a **Text** variable with value `https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app`. (If you deploy with Wrangler, this value is already in `wrangler.toml`.)
 6. Deploy again, then open `https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/health`. All four configured flags must be true.
 7. Keep provider keys inside Cloudflare Secrets. Never put them in App.js, GitHub, or a chat message.
 
