@@ -645,6 +645,12 @@ export default function App() {
   const [languagePickerVisible,setLanguagePickerVisible] = useState(false);
   const [languageDraft,setLanguageDraft] = useState("auto");
   const [appearanceTheme,setAppearanceTheme] = useState(0);
+  const [privacySettings,setPrivacySettings] = useState({messages:"Everyone",comments:"Everyone",tagMe:"Everyone",activeStatus:true});
+  const [privacySaving,setPrivacySaving] = useState(false);
+  const [currentPassword,setCurrentPassword] = useState("");
+  const [newPassword,setNewPassword] = useState("");
+  const [confirmNewPassword,setConfirmNewPassword] = useState("");
+  const [passwordChanging,setPasswordChanging] = useState(false);
   const [blockedUsers,setBlockedUsers] = useState([]);
   const [blockedUsersLoading,setBlockedUsersLoading] = useState(false);
   const [blockingUser,setBlockingUser] = useState(false);
@@ -4121,6 +4127,109 @@ export default function App() {
     );
   }
 
+  async function openPrivacySecurity() {
+    setPage("PrivacySecurity");
+    if(!user?.token)return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/privacySettings.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();
+      if(response.ok&&data&&typeof data==="object")setPrivacySettings(old=>({...old,...data}));
+    } catch(error) { console.log("PRIVACY SETTINGS LOAD ERROR:",error.message); }
+  }
+
+  async function savePrivacyChoice(key,value) {
+    const next={...privacySettings,[key]:value};
+    setPrivacySettings(next);
+    if(!user?.token)return;
+    setPrivacySaving(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/privacySettings.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)
+      });
+      if(!response.ok)throw new Error("Privacy setting save nahi hui.");
+    } catch(error) { Alert.alert("Privacy & Security",error.message||"Setting save nahi hui."); }
+    finally { setPrivacySaving(false); }
+  }
+
+  async function changeAccountPassword() {
+    if(!currentPassword||!newPassword||!confirmNewPassword)return Alert.alert("Password","Tamam password fields fill karein.");
+    if(newPassword.length<6)return Alert.alert("Password","Naya password kam az kam 6 characters ka hona chahiye.");
+    if(newPassword!==confirmNewPassword)return Alert.alert("Password","New password aur confirm password match nahi karte.");
+    if(!user?.token)return;
+    setPasswordChanging(true);
+    try {
+      const response=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({idToken:user.token,password:newPassword,returnSecureToken:true})
+      });
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error?.message||"Password change nahi hua.");
+      const updatedUser={...user,token:data.idToken||user.token,refreshToken:data.refreshToken||user.refreshToken};
+      setUser(updatedUser);
+      await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify(updatedUser));
+      setCurrentPassword("");setNewPassword("");setConfirmNewPassword("");
+      setPage("PrivacySecurity");
+      Alert.alert("Password Changed","Aapka password successfully change ho gaya.");
+    } catch(error) { Alert.alert("Password Error",error.message||"Password change nahi hua."); }
+    finally { setPasswordChanging(false); }
+  }
+
+  function renderPrivacySecurity() {
+    const groups=[
+      {key:"messages",title:"Who can message me?",options:["Everyone","Only Me","Friends","Publicly"]},
+      {key:"comments",title:"Who can comment?",options:["Everyone","Only Friends","Followers"]},
+      {key:"tagMe",title:"Who can tag me?",options:["Everyone","Friends","Followers"]}
+    ];
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Privacy & Security</Text>
+        {groups.map(group=>(
+          <View key={group.key} style={{backgroundColor:C.card,borderRadius:14,padding:14,marginBottom:13,borderWidth:1,borderColor:C.card2}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900",marginBottom:12}}>{group.title}</Text>
+            <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+              {group.options.map(option=>(
+                <TouchableOpacity key={option} onPress={()=>savePrivacyChoice(group.key,option)} style={{paddingHorizontal:12,paddingVertical:9,borderRadius:20,backgroundColor:privacySettings[group.key]===option?C.magenta:C.card2,borderWidth:1,borderColor:privacySettings[group.key]===option?C.magenta:"#484257"}}>
+                  <Text style={{color:C.white,fontSize:12,fontWeight:"800"}}>{option}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
+        <View style={{backgroundColor:C.card,borderRadius:14,padding:14,marginBottom:13,borderWidth:1,borderColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+          <View style={{flex:1}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>Active Status</Text>
+            <Text style={{color:C.gray,fontSize:12,marginTop:4}}>Show when you are active</Text>
+          </View>
+          <TouchableOpacity onPress={()=>savePrivacyChoice("activeStatus",!privacySettings.activeStatus)} style={{width:54,height:30,borderRadius:18,padding:3,justifyContent:"center",backgroundColor:privacySettings.activeStatus?C.green:"#555"}}>
+            <View style={{width:24,height:24,borderRadius:12,backgroundColor:"#fff",alignSelf:privacySettings.activeStatus?"flex-end":"flex-start"}}/>
+          </TouchableOpacity>
+          <Text style={{color:C.white,marginLeft:9,fontWeight:"800"}}>{privacySettings.activeStatus?"ON":"OFF"}</Text>
+        </View>
+        <TouchableOpacity onPress={()=>setPage("PasswordChange")} style={{backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+          <Text style={{fontSize:20,marginRight:12}}>🔑</Text><Text style={{color:C.white,fontSize:15,fontWeight:"900",flex:1}}>Change Password</Text><Text style={{color:C.gray,fontSize:22}}>›</Text>
+        </TouchableOpacity>
+        {privacySaving&&<Text style={{color:C.gray,fontSize:11,marginTop:10}}>Saving privacy settings…</Text>}
+      </ScrollView>
+    );
+  }
+
+  function renderPasswordChange() {
+    const fieldStyle={backgroundColor:C.card,borderWidth:1,borderColor:C.card2,borderRadius:12,padding:14,color:C.white,marginBottom:12,fontSize:14};
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+        <TouchableOpacity onPress={()=>setPage("PrivacySecurity")}><Text style={styles.backText} translate>‹ Back to Privacy & Security</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Change Password</Text>
+        <TextInput style={fieldStyle} value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TextInput style={fieldStyle} value={newPassword} onChangeText={setNewPassword} placeholder="New password (minimum 6 characters)" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TextInput style={fieldStyle} value={confirmNewPassword} onChangeText={setConfirmNewPassword} placeholder="Confirm new password" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TouchableOpacity disabled={passwordChanging} onPress={changeAccountPassword} style={{backgroundColor:C.magenta,padding:15,borderRadius:12,alignItems:"center",marginTop:6,opacity:passwordChanging?0.6:1}}>
+          {passwordChanging?<ActivityIndicator color="#fff"/>:<RNText style={{color:"#fff",fontWeight:"900"}}>Update Password</RNText>}
+        </TouchableOpacity>
+      </ScrollView>
+    );
+  }
+
   function renderSettings() {
     return (
       <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
@@ -4128,9 +4237,13 @@ export default function App() {
         <Text style={styles.pageTitle} translate>Settings</Text>
 
         <View style={styles.accountCard}>
-          <View style={styles.settingsAvatar}><Text style={{fontSize:28}} translate>👤</Text></View>
+          <TouchableOpacity style={styles.settingsAvatar} onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Profile");loadMyProfile();loadPosts();loadLikeSave();}}>
+            {profileImage?<Image source={{uri:profileImage}} style={{width:"100%",height:"100%",borderRadius:30}}/>:<Text style={{fontSize:28}} translate>👤</Text>}
+          </TouchableOpacity>
           <View style={{flex:1}}>
-            <Text style={styles.accountName}>{username}</Text>
+            <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Profile");loadMyProfile();loadPosts();loadLikeSave();}}>
+              <Text style={styles.accountName}>{username}</Text>
+            </TouchableOpacity>
             <Text style={styles.accountEmail}>{user?.email}</Text>
           </View>
         </View>
@@ -4144,7 +4257,7 @@ export default function App() {
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -4265,6 +4378,8 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="PrivacySecurity"&&renderPrivacySecurity()}
+      {page==="PasswordChange"&&renderPasswordChange()}
       {page==="Appearance"&&renderAppearance()}
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
