@@ -608,7 +608,7 @@ export default function App() {
   useEffect(()=>{
     let active=true;
     AsyncStorage.getItem("genVideoLive.appearanceTheme.v1").then(value=>{
-      if(active&&value!==null){const index=Number(value);if(Number.isInteger(index)&&index>=0&&index<APPEARANCE_THEMES.length)setAppearanceTheme(index);}
+      if(active&&value!==null){const index=Number(value);if(Number.isInteger(index)&&index>=0&&index<APPEARANCE_THEMES.length){applyAppearancePalette(index);setAppearanceTheme(index);}}
     }).catch(()=>{});
     return ()=>{active=false;};
   },[]);
@@ -2827,7 +2827,14 @@ export default function App() {
     );
   }
 
+  function applyAppearancePalette(index) {
+    const theme=APPEARANCE_THEMES[index]||APPEARANCE_THEMES[0];
+    C.bg=theme.bg; C.card=theme.card; C.card2=theme.card2; C.magenta=theme.accent; C.pink=theme.accent;
+    styles=createStyles();
+  }
+
   async function saveAppearanceTheme(index) {
+    applyAppearancePalette(index);
     setAppearanceTheme(index);
     try { await AsyncStorage.setItem("genVideoLive.appearanceTheme.v1",String(index)); }
     catch(error) { Alert.alert("Theme Error","Theme save nahi ho saki. Dobara koshish karein."); }
@@ -4277,7 +4284,7 @@ export default function App() {
 }
 
 // STYLES
-const styles=StyleSheet.create({
+const createStyles=()=>StyleSheet.create({
   app:{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||24):0,paddingBottom:Platform.OS==="android"?24:0},
   launchScreen:{flex:1,backgroundColor:"#100019",alignItems:"center",justifyContent:"center",padding:24},
   launchLogo:{width:150,height:150,marginBottom:18},
@@ -4646,3 +4653,4 @@ const styles=StyleSheet.create({
   recipientName:{color:C.white,fontSize:14,fontWeight:"700",flex:1},
   recipientSend:{color:C.magenta,fontSize:13,fontWeight:"900"}
 });
+let styles=createStyles();
