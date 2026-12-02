@@ -42,7 +42,7 @@ const C = {
   gold: "#e7b94b"
 };
 
-const APPEARANCE_THEMES = [{"id":0,"name":"Midnight Purple","bg":"#10101a","card":"#1c1c2b","card2":"#25253a","accent":"#ff4fc8"},{"id":1,"name":"Deep Ocean","bg":"#071522","card":"#10283a","card2":"#17384d","accent":"#45c8ff"},{"id":2,"name":"Emerald Night","bg":"#081a16","card":"#102b23","card2":"#194035","accent":"#42e6a4"},{"id":3,"name":"Ruby Night","bg":"#1b0b12","card":"#32121f","card2":"#471a2b","accent":"#ff5b82"},{"id":4,"name":"Royal Blue","bg":"#0b1022","card":"#171f3a","card2":"#222e50","accent":"#7c9cff"},{"id":5,"name":"Dark Teal","bg":"#07191b","card":"#102b2e","card2":"#194044","accent":"#48d8cf"},{"id":6,"name":"Graphite","bg":"#111315","card":"#202428","card2":"#2d3338","accent":"#d2d8df"},{"id":7,"name":"Violet Dream","bg":"#160d22","card":"#281638","card2":"#38204d","accent":"#c78cff"},{"id":8,"name":"Crimson Black","bg":"#170909","card":"#2d1111","card2":"#401919","accent":"#ff6b6b"},{"id":9,"name":"Forest Black","bg":"#0d170b","card":"#1b2b16","card2":"#293d20","accent":"#a6df68"},{"id":10,"name":"Cobalt","bg":"#081326","card":"#10264a","card2":"#1b3766","accent":"#6ca8ff"},{"id":11,"name":"Rose Gold","bg":"#1b1114","card":"#302026","card2":"#453039","accent":"#f0a7a0"},{"id":12,"name":"Cyber Neon","bg":"#090d16","card":"#151d2c","card2":"#202d40","accent":"#42f5e9"},{"id":13,"name":"Warm Charcoal","bg":"#191512","card":"#2b241e","card2":"#3b3028","accent":"#e8b36a"},{"id":14,"name":"Dark Plum","bg":"#1b0c1b","card":"#301631","card2":"#452047","accent":"#f18be8"}];
+const APPEARANCE_THEMES = [{"id":0,"name":"Midnight Purple","bg":"#10101a","card":"#1c1c2b","card2":"#25253a","accent":"#ff4fc8"},{"id":1,"name":"Deep Ocean","bg":"#071522","card":"#10283a","card2":"#17384d","accent":"#45c8ff"},{"id":2,"name":"Emerald Night","bg":"#081a16","card":"#102b23","card2":"#194035","accent":"#42e6a4"},{"id":3,"name":"Ruby Night","bg":"#1b0b12","card":"#32121f","card2":"#471a2b","accent":"#ff5b82"},{"id":4,"name":"Royal Blue","bg":"#0b1022","card":"#171f3a","card2":"#222e50","accent":"#7c9cff"},{"id":5,"name":"Dark Teal","bg":"#07191b","card":"#102b2e","card2":"#194044","accent":"#48d8cf"},{"id":6,"name":"Graphite","bg":"#111315","card":"#202428","card2":"#2d3338","accent":"#d2d8df"},{"id":7,"name":"Violet Dream","bg":"#160d22","card":"#281638","card2":"#38204d","accent":"#c78cff"},{"id":8,"name":"Crimson Black","bg":"#170909","card":"#2d1111","card2":"#401919","accent":"#ff6b6b"},{"id":9,"name":"Forest Black","bg":"#0d170b","card":"#1b2b16","card2":"#293d20","accent":"#a6df68"},{"id":10,"name":"Cobalt","bg":"#081326","card":"#10264a","card2":"#1b3766","accent":"#6ca8ff"},{"id":11,"name":"Rose Gold","bg":"#1b1114","card":"#302026","card2":"#453039","accent":"#f0a7a0"},{"id":12,"name":"Cyber Neon","bg":"#090d16","card":"#151d2c","card2":"#202d40","accent":"#42f5e9"},{"id":13,"name":"Warm Charcoal","bg":"#191512","card":"#2b241e","card2":"#3b3028","accent":"#e8b36a"},{"id":14,"name":"Dark Plum","bg":"#1b0c1b","card":"#301631","card2":"#452047","accent":"#f18be8"},{"id":15,"name":"White Theme","bg":"#f4f5f8","card":"#ffffff","card2":"#e5e7ed","accent":"#d92f69","text":"#171820","muted":"#626675"}];
 
 const SCREEN_HEIGHT = Dimensions.get("window").height;
 
@@ -645,6 +645,9 @@ export default function App() {
   const [languagePickerVisible,setLanguagePickerVisible] = useState(false);
   const [languageDraft,setLanguageDraft] = useState("auto");
   const [appearanceTheme,setAppearanceTheme] = useState(0);
+  const [blockedUsers,setBlockedUsers] = useState([]);
+  const [blockedUsersLoading,setBlockedUsersLoading] = useState(false);
+  const [blockingUser,setBlockingUser] = useState(false);
   const [dataSaver,setDataSaver] = useState(false);
   const [autoPlayVideos,setAutoPlayVideos] = useState(true);
   const [cacheBytes,setCacheBytes] = useState(0);
@@ -2829,7 +2832,7 @@ export default function App() {
 
   function applyAppearancePalette(index) {
     const theme=APPEARANCE_THEMES[index]||APPEARANCE_THEMES[0];
-    C.bg=theme.bg; C.card=theme.card; C.card2=theme.card2; C.magenta=theme.accent; C.pink=theme.accent;
+    C.bg=theme.bg; C.card=theme.card; C.card2=theme.card2; C.magenta=theme.accent; C.pink=theme.accent; C.white=theme.text||"#ffffff"; C.gray=theme.muted||"#aaaabd";
     styles=createStyles();
   }
 
@@ -2845,15 +2848,84 @@ export default function App() {
     return (
       <ScrollView style={[styles.pageScroll,{backgroundColor:selected.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
-        <Text style={[styles.pageTitle,{color:"#ffffff"}]} translate>Appearance / Dark Mode</Text>
-        <Text style={{color:"#b8b8c8",fontSize:13,marginBottom:14}}>Choose one of 15 dark colour themes. Your choice will be saved.</Text>
+        <Text style={[styles.pageTitle,{color:C.white}]} translate>Appearance / Dark Mode</Text>
+        <Text style={{color:C.gray,fontSize:13,marginBottom:14}}>Choose from 15 dark themes or the White Theme. Your choice will be saved.</Text>
         {APPEARANCE_THEMES.map((theme,index)=>(
           <TouchableOpacity key={theme.id} onPress={()=>saveAppearanceTheme(index)} style={{flexDirection:"row",alignItems:"center",padding:13,marginBottom:9,borderRadius:13,backgroundColor:theme.card,borderWidth:2,borderColor:appearanceTheme===index?theme.accent:theme.card2}}>
             <View style={{width:48,height:42,borderRadius:9,backgroundColor:theme.bg,borderWidth:1,borderColor:theme.accent,marginRight:12,alignItems:"center",justifyContent:"center"}}><View style={{width:25,height:20,borderRadius:5,backgroundColor:theme.card2}}/></View>
-            <Text style={{flex:1,color:"#ffffff",fontSize:14,fontWeight:"800"}}>{index+1}. {theme.name}</Text>
+            <Text style={{flex:1,color:theme.text||"#ffffff",fontSize:14,fontWeight:"800"}}>{index+1}. {theme.name}</Text>
             <Text style={{color:theme.accent,fontSize:19,fontWeight:"900"}}>{appearanceTheme===index?"✓":"○"}</Text>
           </TouchableOpacity>
         ))}
+      </ScrollView>
+    );
+  }
+
+  async function loadBlockedUsers() {
+    if(!user?.id||!user?.token)return;
+    setBlockedUsersLoading(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();
+      if(!response.ok)throw new Error(data?.error||"Blocked users load nahi hue.");
+      const list=data&&typeof data==="object"?Object.entries(data).filter(([id,item])=>!!item&&typeof item==="object").map(([id,item])=>({id,...item})).sort((a,b)=>(b.blockedAt||0)-(a.blockedAt||0)):[];
+      setBlockedUsers(list);
+    } catch(error) {
+      Alert.alert("Blocked Users",error.message||"Blocked users load nahi hue.");
+    } finally {setBlockedUsersLoading(false);}
+  }
+
+  async function openBlockedUsers() {
+    setPage("BlockedUsers");
+    await loadBlockedUsers();
+  }
+
+  function blockSelectedUser() {
+    if(!selectedProfileId||selectedProfileId===user?.id||blockingUser)return;
+    Alert.alert("Block User","Kya aap @"+(selectedProfileData?.username||userProfiles[selectedProfileId]?.username||"User")+" ko block karna chahte hain?",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Block",style:"destructive",onPress:async()=>{
+        setBlockingUser(true);
+        try {
+          const profile=selectedProfileData||userProfiles[selectedProfileId]||{};
+          const record={username:profile.username||"User",profileImage:profile.profileImage||"",blockedAt:Date.now()};
+          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(selectedProfileId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+          const result=await response.json();
+          if(!response.ok)throw new Error(result?.error||"User block nahi hua.");
+          setBlockedUsers(old=>[{id:selectedProfileId,...record},...old.filter(item=>item.id!==selectedProfileId)]);
+          Alert.alert("Blocked","User aapki blocked list mein add ho gaya.");
+          setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");
+        } catch(error) {Alert.alert("Block User",error.message||"User block nahi hua.");}
+        finally {setBlockingUser(false);}
+      }}
+    ]);
+  }
+
+  async function unblockUser(item) {
+    if(!item?.id||!user?.token)return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(item.id)}.json?auth=${encodeURIComponent(user.token)}`,{method:"DELETE"});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result?.error||"Unblock nahi hua.");
+      setBlockedUsers(old=>old.filter(entry=>entry.id!==item.id));
+    } catch(error) {Alert.alert("Unblock User",error.message||"User unblock nahi hua.");}
+  }
+
+  function renderBlockedUsers() {
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Blocked Users</Text>
+        <Text style={styles.pageSubtitle}>Yahan aapke block kiye hue users nazar aayenge. Unblock karne ke liye button dabayein.</Text>
+        {blockedUsersLoading?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:28}}/>:
+          blockedUsers.length?blockedUsers.map(item=>(
+            <View key={item.id} style={{flexDirection:"row",alignItems:"center",padding:13,marginBottom:10,borderRadius:13,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+              {item.profileImage?<Image source={{uri:item.profileImage}} style={{width:48,height:48,borderRadius:24,marginRight:12}}/>:<View style={{width:48,height:48,borderRadius:24,marginRight:12,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:22}}>👤</Text></View>}
+              <View style={{flex:1}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>{item.username||"User"}</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>Blocked user</Text></View>
+              <TouchableOpacity onPress={()=>unblockUser(item)} style={{backgroundColor:C.pink,borderRadius:9,paddingHorizontal:13,paddingVertical:10}}><Text style={{color:"#fff",fontWeight:"900"}}>Unblock</Text></TouchableOpacity>
+            </View>
+          )):<View style={{alignItems:"center",paddingVertical:48}}><Text style={{fontSize:42}}>🚫</Text><Text style={{color:C.white,fontSize:16,fontWeight:"800",marginTop:12}}>No blocked users</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Aapne abhi kisi user ko block nahi kiya.</Text></View>
+        }
       </ScrollView>
     );
   }
@@ -3622,6 +3694,7 @@ export default function App() {
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>Message</Text></TouchableOpacity>
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>▶ YouTube</Text></TouchableOpacity>
             </View>
+            <TouchableOpacity disabled={blockingUser} onPress={blockSelectedUser} style={{backgroundColor:"#6b1f2d",borderRadius:11,paddingVertical:12,alignItems:"center",marginBottom:16,opacity:blockingUser?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{blockingUser?"Blocking...":"🚫 Block User"}</Text></TouchableOpacity>
             {!!shownProfile.bio&&<Text style={{color:C.white,fontSize:14,lineHeight:20,marginBottom:10}}>{shownProfile.bio}</Text>}
             {!!shownProfile.location&&<Text style={{color:C.gray,fontSize:12,marginBottom:12}}>📍 {shownProfile.location}</Text>}
           </View>
@@ -4071,7 +4144,7 @@ export default function App() {
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -4182,7 +4255,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{flex:1}}>
     <View style={styles.app}>
-      <StatusBar backgroundColor="#000" barStyle="light-content" hidden={page==="Create"&&createStep==="camera"}/>
+      <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
       {page==="Explore"&&renderExplore()}
@@ -4193,6 +4266,7 @@ export default function App() {
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
       {page==="Appearance"&&renderAppearance()}
+      {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
       {page==="VideoDetails"&&renderVideoDetails()}
