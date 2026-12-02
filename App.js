@@ -42,6 +42,8 @@ const C = {
   gold: "#e7b94b"
 };
 
+const APPEARANCE_THEMES = [{"id":0,"name":"Midnight Purple","bg":"#10101a","card":"#1c1c2b","card2":"#25253a","accent":"#ff4fc8"},{"id":1,"name":"Deep Ocean","bg":"#071522","card":"#10283a","card2":"#17384d","accent":"#45c8ff"},{"id":2,"name":"Emerald Night","bg":"#081a16","card":"#102b23","card2":"#194035","accent":"#42e6a4"},{"id":3,"name":"Ruby Night","bg":"#1b0b12","card":"#32121f","card2":"#471a2b","accent":"#ff5b82"},{"id":4,"name":"Royal Blue","bg":"#0b1022","card":"#171f3a","card2":"#222e50","accent":"#7c9cff"},{"id":5,"name":"Dark Teal","bg":"#07191b","card":"#102b2e","card2":"#194044","accent":"#48d8cf"},{"id":6,"name":"Graphite","bg":"#111315","card":"#202428","card2":"#2d3338","accent":"#d2d8df"},{"id":7,"name":"Violet Dream","bg":"#160d22","card":"#281638","card2":"#38204d","accent":"#c78cff"},{"id":8,"name":"Crimson Black","bg":"#170909","card":"#2d1111","card2":"#401919","accent":"#ff6b6b"},{"id":9,"name":"Forest Black","bg":"#0d170b","card":"#1b2b16","card2":"#293d20","accent":"#a6df68"},{"id":10,"name":"Cobalt","bg":"#081326","card":"#10264a","card2":"#1b3766","accent":"#6ca8ff"},{"id":11,"name":"Rose Gold","bg":"#1b1114","card":"#302026","card2":"#453039","accent":"#f0a7a0"},{"id":12,"name":"Cyber Neon","bg":"#090d16","card":"#151d2c","card2":"#202d40","accent":"#42f5e9"},{"id":13,"name":"Warm Charcoal","bg":"#191512","card":"#2b241e","card2":"#3b3028","accent":"#e8b36a"},{"id":14,"name":"Dark Plum","bg":"#1b0c1b","card":"#301631","card2":"#452047","accent":"#f18be8"}];
+
 const SCREEN_HEIGHT = Dimensions.get("window").height;
 
 // Supported app language choices (50 languages + Sindhi).
@@ -605,6 +607,14 @@ export default function App() {
 
   useEffect(()=>{
     let active=true;
+    AsyncStorage.getItem("genVideoLive.appearanceTheme.v1").then(value=>{
+      if(active&&value!==null){const index=Number(value);if(Number.isInteger(index)&&index>=0&&index<APPEARANCE_THEMES.length)setAppearanceTheme(index);}
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
+
+  useEffect(()=>{
+    let active=true;
     (async()=>{
       try{
         const saved=await AsyncStorage.getItem("genVideoLive.dataStorage.v1");
@@ -634,6 +644,7 @@ export default function App() {
   const [languageReady,setLanguageReady] = useState(false);
   const [languagePickerVisible,setLanguagePickerVisible] = useState(false);
   const [languageDraft,setLanguageDraft] = useState("auto");
+  const [appearanceTheme,setAppearanceTheme] = useState(0);
   const [dataSaver,setDataSaver] = useState(false);
   const [autoPlayVideos,setAutoPlayVideos] = useState(true);
   const [cacheBytes,setCacheBytes] = useState(0);
@@ -2673,7 +2684,7 @@ export default function App() {
   function renderLanguageSelection(isFirstRun=false) {
     const selected=languageDraft||appLanguage;
     return (
-      <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12}}>
+      <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12,paddingBottom:Platform.OS==="android"?36:12}}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
         <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}>
           <Image source={require("./assets/icon.png")} style={{width:76,height:76,alignSelf:"center",marginBottom:10}} resizeMode="contain"/>
@@ -2681,7 +2692,7 @@ export default function App() {
           <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
           <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
         </View>
-        <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:16}} showsVerticalScrollIndicator>
+        <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:36}} showsVerticalScrollIndicator>
           <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{padding:14,borderRadius:12,marginBottom:8,backgroundColor:selected==="auto"?"#3a2440":C.card,borderWidth:1,borderColor:selected==="auto"?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
             <View><Text style={{color:C.white,fontSize:15,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:C.gray,fontSize:12,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
             <Text style={{color:C.magenta,fontSize:20,fontWeight:"900"}}>{selected==="auto"?"✓":"○"}</Text>
@@ -2693,7 +2704,7 @@ export default function App() {
             </TouchableOpacity>
           ))}
         </ScrollView>
-        <View style={{padding:16,backgroundColor:C.bg,borderTopWidth:1,borderTopColor:C.card2}}>
+        <View style={{padding:16,paddingBottom:Platform.OS==="android"?30:16,backgroundColor:C.bg,borderTopWidth:1,borderTopColor:C.card2}}>
           <TouchableOpacity onPress={()=>saveAppLanguage(selected,isFirstRun)} style={{backgroundColor:C.pink,borderRadius:12,paddingVertical:15,alignItems:"center"}}>
             <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>{isFirstRun?"Continue":"Save Language"}</Text>
           </TouchableOpacity>
@@ -2813,6 +2824,30 @@ export default function App() {
         </View>
       </ScrollView>
       </KeyboardAvoidingView>
+    );
+  }
+
+  async function saveAppearanceTheme(index) {
+    setAppearanceTheme(index);
+    try { await AsyncStorage.setItem("genVideoLive.appearanceTheme.v1",String(index)); }
+    catch(error) { Alert.alert("Theme Error","Theme save nahi ho saki. Dobara koshish karein."); }
+  }
+
+  function renderAppearance() {
+    const selected=APPEARANCE_THEMES[appearanceTheme]||APPEARANCE_THEMES[0];
+    return (
+      <ScrollView style={[styles.pageScroll,{backgroundColor:selected.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={[styles.pageTitle,{color:"#ffffff"}]} translate>Appearance / Dark Mode</Text>
+        <Text style={{color:"#b8b8c8",fontSize:13,marginBottom:14}}>Choose one of 15 dark colour themes. Your choice will be saved.</Text>
+        {APPEARANCE_THEMES.map((theme,index)=>(
+          <TouchableOpacity key={theme.id} onPress={()=>saveAppearanceTheme(index)} style={{flexDirection:"row",alignItems:"center",padding:13,marginBottom:9,borderRadius:13,backgroundColor:theme.card,borderWidth:2,borderColor:appearanceTheme===index?theme.accent:theme.card2}}>
+            <View style={{width:48,height:42,borderRadius:9,backgroundColor:theme.bg,borderWidth:1,borderColor:theme.accent,marginRight:12,alignItems:"center",justifyContent:"center"}}><View style={{width:25,height:20,borderRadius:5,backgroundColor:theme.card2}}/></View>
+            <Text style={{flex:1,color:"#ffffff",fontSize:14,fontWeight:"800"}}>{index+1}. {theme.name}</Text>
+            <Text style={{color:theme.accent,fontSize:19,fontWeight:"900"}}>{appearanceTheme===index?"✓":"○"}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
     );
   }
 
@@ -4008,7 +4043,7 @@ export default function App() {
 
   function renderSettings() {
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+      <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
         <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back to Profile</Text></TouchableOpacity>
         <Text style={styles.pageTitle} translate>Settings</Text>
 
@@ -4029,7 +4064,7 @@ export default function App() {
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -4076,7 +4111,7 @@ export default function App() {
   if(!user) return renderLogin();
 
   if(playingPost) return (
-    <View style={styles.app}>
+    <View style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]}>
       <StatusBar backgroundColor="#000" barStyle="light-content" hidden={true}/>
       {renderVideoPlayer()}
       <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setShareModalVisible(false)}>
@@ -4150,11 +4185,12 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="Appearance"&&renderAppearance()}
       {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
-      <Modal visible={languagePickerVisible} animationType="slide" onRequestClose={()=>setLanguagePickerVisible(false)}>
+      <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
         {renderLanguageSelection(false)}
       </Modal>
 
@@ -4214,7 +4250,7 @@ export default function App() {
         </View>
       </Modal>
 
-      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
+      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
@@ -4385,7 +4421,7 @@ const styles=StyleSheet.create({
   createNavWhite:{width:34,height:25,borderRadius:7,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"},
   createNavPlus:{fontSize:25,lineHeight:27,color:"#111111",fontWeight:"500",marginTop:-2},
   pageScroll:{flex:1,backgroundColor:C.bg},
-  pageContent:{padding:16,paddingBottom:35},
+  pageContent:{padding:16,paddingBottom:Platform.OS==="android"?90:45},
   pageTitle:{color:C.white,fontSize:26,fontWeight:"900",marginBottom:7},
   pageSubtitle:{color:C.gray,marginBottom:18},
   card:{backgroundColor:C.card,borderRadius:18,padding:16,marginTop:14,borderWidth:1,borderColor:"#302d43"},
