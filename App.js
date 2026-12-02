@@ -4158,13 +4158,19 @@ export default function App() {
     if(!user?.token)return;
     setPasswordChanging(true);
     try {
+      const signInResponse=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email:user.email,password:currentPassword,returnSecureToken:true})
+      });
+      const signInData=await signInResponse.json();
+      if(!signInResponse.ok)throw new Error(signInData.error?.message||"Current password sahi nahi hai.");
       const response=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({idToken:user.token,password:newPassword,returnSecureToken:true})
+        body:JSON.stringify({idToken:signInData.idToken,password:newPassword,returnSecureToken:true})
       });
       const data=await response.json();
       if(!response.ok)throw new Error(data.error?.message||"Password change nahi hua.");
-      const updatedUser={...user,token:data.idToken||user.token,refreshToken:data.refreshToken||user.refreshToken};
+      const updatedUser={...user,token:data.idToken||signInData.idToken,refreshToken:data.refreshToken||signInData.refreshToken||user.refreshToken};
       setUser(updatedUser);
       await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify(updatedUser));
       setCurrentPassword("");setNewPassword("");setConfirmNewPassword("");
