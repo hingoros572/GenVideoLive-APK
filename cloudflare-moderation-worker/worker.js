@@ -68,6 +68,8 @@ async function acrcloudCheck(videoUrl, env) {
   const response = await fetch("https://" + env.ACRCLOUD_HOST + "/v1/identify", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
   const data = await response.json();
   if (!response.ok) throw new Error("ACRCloud fingerprint request fail hui.");
+  const resultCode = data.status?.code;
+  if (resultCode !== 0 && resultCode !== 1001) throw new Error(data.status?.msg || "ACRCloud ka response confirm nahi hua.");
   const tracks = data.metadata?.music || [];
   return { status: tracks.length ? "match_found" : "no_match", tracks: tracks.slice(0, 5).map(track => ({ title: track.title || "", artists: (track.artists || []).map(a => a.name).slice(0, 5), album: track.album?.name || "", isrc: track.external_ids?.isrc || "" })), code: data.status?.code ?? null };
 }
