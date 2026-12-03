@@ -2177,6 +2177,19 @@ export default function App() {
     if(!caption.trim()) return Alert.alert("Caption required","Apni post ka caption likhein.");
     if(uploading) return;
 
+    // Gallery assets report duration in seconds; tolerate millisecond-based pickers too.
+    const selectedDurationRaw = Number(selectedVideo?.duration || 0);
+    const selectedDurationSeconds = selectedDurationRaw > 1000
+      ? selectedDurationRaw / 1000
+      : selectedDurationRaw;
+    if(selectedVideo?.uri && selectedDurationSeconds > 0 &&
+      (selectedDurationSeconds < 15 || selectedDurationSeconds > 30)) {
+      return Alert.alert(
+        "Video duration not allowed",
+        "Gen Video Live par sirf 15 se 30 seconds tak ki video upload ho sakti hai."
+      );
+    }
+
     setUploading(true);
     setUploadProgress(0);
     setUploadStage(selectedVideo?.uri?"Video aur photos upload shuru ho rahe hain...":"Photos upload shuru ho rahi hain...");
@@ -2222,6 +2235,14 @@ export default function App() {
 
       cloudData=await uploadToCloudinary(formData);
       cloudinaryUploaded=true;
+      const uploadedDuration = Number(cloudData?.duration);
+      if(!Number.isFinite(uploadedDuration) || uploadedDuration < 15 || uploadedDuration > 30) {
+        throw new Error(
+          "Video duration 15 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
+          (Number.isFinite(uploadedDuration) ? uploadedDuration.toFixed(2) + " seconds" : "verify nahi ho saki") +
+          " hai. Video publish nahi hui."
+        );
+      }
       }
 
       const photoUrls=[];
