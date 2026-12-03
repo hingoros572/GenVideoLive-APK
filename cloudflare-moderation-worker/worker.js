@@ -17,7 +17,7 @@ const SAFE_MODELS =
   "nudity-2.1,violence,gore-2.0,weapon,offensive,self-harm,recreational_drug,audio-moderation";
 
 const AUDIO_CATEGORIES =
-  "sexual,insult,discriminatory,inappropriate,email,phone_number,link,extremism,weapon,medical,drug,self_harm,violence,platform_evasion,off_platform_mention,content_trade,money_transaction,minor";
+  "sexual,insult,discriminatory,email,phone_number,link,extremism,weapon,medical,drug,self_harm,violence,platform_evasion,off_platform_mention,content_trade,money_transaction,minor";
 
 const RISK_KEY =
   /(sexual_activity|sexual_display|erotica|violence|gore|weapon|offensive|self.?harm|recreational.?drug|hate|insult|discriminatory)/i;
@@ -106,7 +106,7 @@ async function sightengineCheck(videoUrl, env) {
   }
 
   // Visual results: data.frames
-  const frames = data.data?.frames;
+  const frames = data.data?.frames || data.frames;
 
   if (!Array.isArray(frames)) {
     throw new Error("Sightengine visual scan result confirm nahi hua.");
@@ -123,7 +123,7 @@ async function sightengineCheck(videoUrl, env) {
   );
 
   // Audio results: data.audio
-  const audio = data.data?.audio;
+  const audio = data.data?.audio || data.audio;
 
   if (
     !audio ||
@@ -276,33 +276,79 @@ async function acrcloudCheck(videoUrl, env) {
   };
 }
 
-async function saveQueue(env, token, record) {
-  const base = (env.FIREBASE_DATABASE_URL || "")
-    .replace(/\/$/, "");
+let cachedAdminToken = "";
+let cachedAdminTokenExpiry = 0;
 
-  if (!base) {
-    throw new Error("FIREBASE_DATABASE_URL missing hai.");
+function base64Url(value) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+async function getFirebaseAdminToken(env) {
+  if (cachedAdminToken && Date.now() < cachedAdminTokenExpiry - 60000) return cachedAdminToken;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON secret missing hai.");
+  let service;
+  try { service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON); }
+  catch { throw new Error("Firebase service account JSON parse nahi hua."); }
+  if (!service.client_email || !service.private_key || !service.token_uri) {
+    throw new Error("Firebase service account JSON mein required fields missing hain.");
   }
-
-  const response = await fetch(
-    base + "/contentSafetyQueue.json?auth=" +
-      encodeURIComponent(token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(record)
-    }
-  );
-
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = base64Url(JSON.stringify({alg:"RS256",typ:"JWT"})) + "." +
+    base64Url(JSON.stringify({
+      iss:service.client_email,
+      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database",
+      aud:service.token_uri, iat:now, exp:now+3600
+    }));
+  const pem = service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+  const binary = atob(pem);
+  const keyBytes = new Uint8Array(binary.length);
+  for (let i=0;i<binary.length;i++) keyBytes[i]=binary.charCodeAt(i);
+  const privateKey = await crypto.subtle.importKey("pkcs8",keyBytes,
+    {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",privateKey,new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64Url(new Uint8Array(signature));
+  const form = new URLSearchParams({
+    grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer", assertion
+  });
+  const response = await fetch(service.token_uri,{
+    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
+  });
   const data = await readJson(response);
-
-  if (!response.ok || !data.name) {
-    throw new Error(
-      data?.error ||
-      "Firebase review queue mein record save nahi hua. RTDB rules check karein."
-    );
+  if (!response.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || "Firebase Admin access token nahi mila.");
   }
+  cachedAdminToken=data.access_token;
+  cachedAdminTokenExpiry=Date.now()+Number(data.expires_in||3600)*1000;
+  return cachedAdminToken;
+}
 
+async function firebaseRequest(env,path,method,value) {
+  const base=(env.FIREBASE_DATABASE_URL||"").replace(/\/$/,"");
+  if(!base) throw new Error("FIREBASE_DATABASE_URL missing hai.");
+  const token=await getFirebaseAdminToken(env);
+  const response=await fetch(base+"/"+path+".json",{
+    method,
+    headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+    body:value===undefined?undefined:JSON.stringify(value)
+  });
+  const data=await readJson(response);
+  if(!response.ok) throw new Error(data?.error||"Firebase Admin database request fail hui.");
+  return data;
+}
+async function saveQueue(env,record) {
+  const data=await firebaseRequest(env,"contentSafetyQueue","POST",record);
+  if(!data?.name) throw new Error("Firebase review queue mein record save nahi hua.");
+  return data.name;
+}
+async function updateQueue(env,queueId,patch) {
+  await firebaseRequest(env,"contentSafetyQueue/"+queueId,"PATCH",patch);
+}
+async function publishPost(env,postData) {
+  const data=await firebaseRequest(env,"posts","POST",postData);
+  if(!data?.name) throw new Error("Approved video Firebase posts mein publish nahi hui.");
   return data.name;
 }
 
@@ -324,7 +370,8 @@ export default {
         configured: {
           firebase:
             !!env.FIREBASE_API_KEY &&
-            !!env.FIREBASE_DATABASE_URL,
+            !!env.FIREBASE_DATABASE_URL &&
+            !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
           sightengine:
             !!env.SIGHTENGINE_API_USER &&
             !!env.SIGHTENGINE_API_SECRET,
@@ -370,138 +417,84 @@ export default {
       }, 401);
     }
 
-    const videoUrl =
-      typeof body.videoUrl === "string"
-        ? body.videoUrl
-        : "";
-
+    const postData = body.postData && typeof body.postData === "object" ? body.postData : null;
+    if (!postData || typeof postData.videoUrl !== "string") return json({error:"postData.videoUrl missing hai."},400);
+    if (String(postData.ownerId || postData.userId || "") !== account.localId) {
+      return json({error:"Post owner aur login account match nahi karte."},403);
+    }
+    const videoUrl=postData.videoUrl;
     let parsed;
-
-    try {
-      parsed = new URL(videoUrl);
-    } catch {
-      return json({
-        error: "Video URL valid nahi hai."
-      }, 400);
+    try { parsed=new URL(videoUrl); } catch { return json({error:"Video URL valid nahi hai."},400); }
+    if(parsed.protocol!=="https:" || parsed.hostname!=="res.cloudinary.com" ||
+      !parsed.pathname.startsWith("/esfbp8hc/video/upload/")) {
+      return json({error:"Sirf Gen Video Live ke apne Cloudinary video uploads scan ho sakte hain."},400);
     }
 
-    if (
-      parsed.protocol !== "https:" ||
-      parsed.hostname !== "res.cloudinary.com" ||
-      !parsed.pathname.startsWith(
-        "/esfbp8hc/video/upload/"
-      )
-    ) {
-      return json({
-        error: "Sirf Gen Video Live ke apne Cloudinary video uploads scan ho sakte hain."
-      }, 400);
-    }
-
-    const record = {
-      reporterId: account.localId,
-      reporterUsername: account.displayName || "",
-      category: "Automatic upload moderation",
-      description: "Video upload pre-publication scan",
-      targetUrl: videoUrl,
-      createdAt: Date.now(),
-      status: "pending_review",
-      engine: "cloudflare-moderation-v2",
-      moderationStatus: "pending_review",
-      providerResults: {},
-      decisionReasons: []
+    const record={
+      reporterId:account.localId,
+      reporterUsername:account.displayName||String(postData.creator||"User"),
+      category:"Automatic upload moderation",
+      description:"Video upload pre-publication scan",
+      targetUrl:videoUrl,
+      createdAt:Date.now(),
+      status:"pending_review",
+      moderationStatus:"pending_review",
+      engine:"cloudflare-moderation-v3",
+      providerResults:{},
+      decisionReasons:[],
+      postData
     };
-
     try {
-      const [safety, copyright] = await Promise.allSettled([
-        sightengineCheck(videoUrl, env),
-        acrcloudCheck(videoUrl, env)
+      const [safety,copyright]=await Promise.allSettled([
+        sightengineCheck(videoUrl,env), acrcloudCheck(videoUrl,env)
       ]);
+      if(safety.status==="fulfilled") record.providerResults.sightengine=safety.value;
+      else record.decisionReasons.push("AI safety scan: "+safeMessage(safety.reason));
+      if(copyright.status==="fulfilled") record.providerResults.acrcloud=copyright.value;
+      else record.decisionReasons.push("Copyright scan: "+safeMessage(copyright.reason));
 
-      if (safety.status === "fulfilled") {
-        record.providerResults.sightengine = safety.value;
-      } else {
-        record.decisionReasons.push(
-          "AI safety scan: " + safeMessage(safety.reason)
-        );
+      const unsafe=safety.status==="fulfilled"&&safety.value.status==="flagged";
+      const copyrightMatch=copyright.status==="fulfilled"&&copyright.value.status==="match_found";
+      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&
+        copyright.status==="fulfilled"&&copyright.value.status==="no_match";
+      if(unsafe) record.decisionReasons.push("Unsafe content indicators mile; manual review zaroori hai.");
+      if(copyrightMatch) record.decisionReasons.push("Music fingerprint match mila; rights verification manual review mein hogi.");
+      record.moderationStatus=passed?"approved":"pending_review";
+      record.status=record.moderationStatus;
+
+      const queueId=await saveQueue(env,record);
+      if(record.moderationStatus==="approved") {
+        try {
+          const publishedPost={...postData,moderationStatus:"approved",
+            moderationEngine:"cloudflare-moderation-v3",moderatedAt:Date.now()};
+          const postId=await publishPost(env,publishedPost);
+          await updateQueue(env,queueId,{postId,publishedAt:Date.now(),
+            moderationStatus:"approved",status:"approved"});
+          return json({ok:true,decision:"approved",queueId,postId,
+            safety:"passed",copyright:"no_match",reasons:[]});
+        } catch(publishError) {
+          record.moderationStatus="pending_review";
+          record.status="pending_review";
+          record.decisionReasons.push("Automatic publish fail hui: "+safeMessage(publishError));
+          await updateQueue(env,queueId,{moderationStatus:"pending_review",
+            status:"pending_review",decisionReasons:record.decisionReasons});
+        }
       }
-
-      if (copyright.status === "fulfilled") {
-        record.providerResults.acrcloud = copyright.value;
-      } else {
-        record.decisionReasons.push(
-          "Copyright scan: " + safeMessage(copyright.reason)
-        );
-      }
-
-      const unsafe =
-        safety.status === "fulfilled" &&
-        safety.value.status === "flagged";
-
-      const copyrightMatch =
-        copyright.status === "fulfilled" &&
-        copyright.value.status === "match_found";
-
-      const bothChecksPassed =
-        safety.status === "fulfilled" &&
-        safety.value.status === "passed" &&
-        copyright.status === "fulfilled" &&
-        copyright.value.status === "no_match";
-
-      if (unsafe) {
-        record.decisionReasons.push(
-          "Unsafe content indicators mile; manual review zaroori hai."
-        );
-      }
-
-      if (copyrightMatch) {
-        record.decisionReasons.push(
-          "Music fingerprint match mila; rights verification manual review mein hogi."
-        );
-      }
-
-      record.moderationStatus = bothChecksPassed
-        ? "approved"
-        : "pending_review";
-
-      record.status = record.moderationStatus;
-
-      const queueId = await saveQueue(env, token, record);
-
-      return json({
-        ok: true,
-        decision: record.moderationStatus,
-        queueId,
-        safety:
-          record.providerResults.sightengine?.status ||
-          "pending_review",
-        copyright:
-          record.providerResults.acrcloud?.status ||
-          "pending_review",
-        reasons: record.decisionReasons
-      });
-    } catch (error) {
+      return json({ok:true,decision:"pending_review",queueId,
+        safety:record.providerResults.sightengine?.status||"pending_review",
+        copyright:record.providerResults.acrcloud?.status||"pending_review",
+        reasons:record.decisionReasons});
+    } catch(error) {
       record.decisionReasons.push(safeMessage(error));
-
       try {
-        const queueId = await saveQueue(env, token, record);
-
-        return json({
-          ok: true,
-          decision: "pending_review",
-          queueId,
-          safety:
-            record.providerResults.sightengine?.status ||
-            "pending_review",
-          copyright:
-            record.providerResults.acrcloud?.status ||
-            "pending_review",
-          reasons: record.decisionReasons
-        });
-      } catch (queueError) {
-        return json({
-          error: "Moderation complete nahi hui aur review queue save nahi ho saki.",
-          details: safeMessage(queueError)
-        }, 503);
+        const queueId=await saveQueue(env,record);
+        return json({ok:true,decision:"pending_review",queueId,
+          safety:record.providerResults.sightengine?.status||"pending_review",
+          copyright:record.providerResults.acrcloud?.status||"pending_review",
+          reasons:record.decisionReasons});
+      } catch(queueError) {
+        return json({error:"Moderation complete nahi hui aur review queue save nahi ho saki.",
+          details:safeMessage(queueError)},503);
       }
     }
   }
