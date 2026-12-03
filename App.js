@@ -774,6 +774,10 @@ export default function App() {
   const [microphonePermissionGranted,setMicrophonePermissionGranted] = useState(false);
   const [cameraFacing,setCameraFacing] = useState("back");
   const [isRecording,setIsRecording] = useState(false);
+  const [recordingDurationLimit,setRecordingDurationLimit] = useState(10);
+  const [recordingSeconds,setRecordingSeconds] = useState(0);
+  const [cameraCaptureMode,setCameraCaptureMode] = useState("video");
+  const recordingTimerRef = useRef(null);
   const [torchEnabled,setTorchEnabled] = useState(false);
   const [cameraFilter,setCameraFilter] = useState("clear");
   const [activeCameraFilterCategory,setActiveCameraFilterCategory] = useState("Life / Daily");
@@ -1894,8 +1898,14 @@ export default function App() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
+      setRecordingSeconds(0);
       setIsRecording(true);
-      const result=await cameraRef.current.recordAsync({maxDuration:180});
+      const recordingStartedAt=Date.now();
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=setInterval(()=>setRecordingSeconds(Math.min(recordingDurationLimit,Math.floor((Date.now()-recordingStartedAt)/1000))),250);
+      const result=await cameraRef.current.recordAsync({maxDuration:recordingDurationLimit});
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=null;
       setIsRecording(false);
       if(result?.uri) {
         const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4"};
@@ -1904,12 +1914,32 @@ export default function App() {
         setCreateStep("selected");
       }
     } catch(error) {
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=null;
       setIsRecording(false);
       Alert.alert("Recording Error",error.message||"Video record nahi ho saki.");
     }
   }
 
+  async function captureCameraPhoto() {
+    if(isRecording) return Alert.alert("Recording","Pehle video recording stop karein.");
+    if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai.");
+    try {
+      const photo=await cameraRef.current.takePictureAsync({quality:0.9,skipProcessing:false});
+      if(!photo?.uri) throw new Error("Photo capture nahi hui.");
+      const captured={uri:photo.uri,type:"image",mimeType:"image/jpeg",fileName:"gen-live-photo-"+Date.now()+".jpg"};
+      setCreatePhotos(old=>[captured,...old.filter(item=>item.uri!==captured.uri)]);
+      setSelectedCreateMedia(old=>[captured,...old.filter(item=>item.uri!==captured.uri)].slice(0,15));
+      setSelectedVideo(null);
+      setCreateStep("post");
+    } catch(error) {
+      Alert.alert("Photo Error",error?.message||"Photo capture nahi ho saki.");
+    }
+  }
+
   function stopCameraRecording() {
+    if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    recordingTimerRef.current=null;
     try { cameraRef.current?.stopRecording(); }
     catch(error) { Alert.alert("Recording Error",error.message||"Recording stop nahi hui."); }
   }
@@ -2183,10 +2213,10 @@ export default function App() {
       ? selectedDurationRaw / 1000
       : selectedDurationRaw;
     if(selectedVideo?.uri && selectedDurationSeconds > 0 &&
-      (selectedDurationSeconds < 15 || selectedDurationSeconds > 30)) {
+      (selectedDurationSeconds < 10 || selectedDurationSeconds > 30)) {
       return Alert.alert(
         "Video duration not allowed",
-        "Gen Video Live par sirf 15 se 30 seconds tak ki video upload ho sakti hai."
+        "Gen Video Live par sirf 10 se 30 seconds tak ki video upload ho sakti hai."
       );
     }
 
@@ -2236,9 +2266,9 @@ export default function App() {
       cloudData=await uploadToCloudinary(formData);
       cloudinaryUploaded=true;
       const uploadedDuration = Number(cloudData?.duration);
-      if(!Number.isFinite(uploadedDuration) || uploadedDuration < 15 || uploadedDuration > 30) {
+      if(!Number.isFinite(uploadedDuration) || uploadedDuration < 10 || uploadedDuration > 30) {
         throw new Error(
-          "Video duration 15 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
+          "Video duration 10 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
           (Number.isFinite(uploadedDuration) ? uploadedDuration.toFixed(2) + " seconds" : "verify nahi ho saki") +
           " hai. Video publish nahi hui."
         );
@@ -3453,7 +3483,7 @@ export default function App() {
       return (
         <View style={{flex:1,backgroundColor:"#000"}}>
           {cameraPermissionGranted ? (
-            <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode="video" enableTorch={torchEnabled&&cameraFacing==="back"}>
+            <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"}>
               <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
                 <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
@@ -3475,6 +3505,8 @@ export default function App() {
                   </View>
                 </View>
                 <View style={{alignItems:"center",paddingBottom:7}}>
+                  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,marginBottom:8,backgroundColor:"#0009",padding:5,borderRadius:20}}>{["video","photo"].map(mode=><TouchableOpacity key={mode} onPress={()=>{if(!isRecording)setCameraCaptureMode(mode);}} style={{paddingHorizontal:18,paddingVertical:7,borderRadius:16,backgroundColor:cameraCaptureMode===mode?C.pink:"transparent"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{mode==="video"?"VIDEO":"PHOTO"}</Text></TouchableOpacity>)}</View>
+                  {cameraCaptureMode==="video"&&!isRecording&&<View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7,marginBottom:7}}>{[10,15,20,25,30].map(seconds=><TouchableOpacity key={seconds} onPress={()=>setRecordingDurationLimit(seconds)} style={{paddingHorizontal:10,paddingVertical:6,borderRadius:14,backgroundColor:recordingDurationLimit===seconds?C.pink:"#0009",borderWidth:1,borderColor:recordingDurationLimit===seconds?"#fff":"#ffffff66"}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{seconds}s</Text></TouchableOpacity>)}</View>}
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingHorizontal:10,paddingTop:5}}>{cameraFilterCategories.map(category=><TouchableOpacity key={category.category} onPress={()=>{setActiveCameraFilterCategory(category.category);setCameraFilter(category.filters[0]?.slug||"clear");}} style={{paddingHorizontal:12,paddingVertical:5,borderRadius:14,backgroundColor:activeCameraFilterCategory===category.category?C.pink:"#0009"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{category.category.toUpperCase()}</Text></TouchableOpacity>)}</ScrollView>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{alignItems:"center",gap:15,paddingHorizontal:12,paddingVertical:9}}>
                     {cameraFilters.filter(item=>cameraFilterCategories.find(category=>category.category===activeCameraFilterCategory)?.filters.some(filter=>filter.slug===item.slug)).map(item=><TouchableOpacity key={item.slug} onPress={()=>setCameraFilter(item.slug)} style={{alignItems:"center",width:58}}>
@@ -3486,11 +3518,11 @@ export default function App() {
                     </TouchableOpacity>)}
                   </ScrollView>
                   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",width:"100%",paddingTop:3}}>
-                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{isRecording?"● REC":"VIDEO"}</Text></View>
-                    <TouchableOpacity onPress={isRecording?stopCameraRecording:recordVideo} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
-                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{(cameraFilters.find(x=>x.slug===cameraFilter)?.name||"CLEAR").toUpperCase()}</Text></View>
+                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="photo"?"PHOTO":isRecording?"● REC":"VIDEO"}</Text></View>
+                    <TouchableOpacity onPress={()=>cameraCaptureMode==="photo"?captureCameraPhoto():(isRecording?stopCameraRecording():recordVideo())} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
+                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="video"&&!isRecording?`${recordingDurationLimit}s MAX`:(cameraFilters.find(x=>x.slug===cameraFilter)?.name||"CLEAR").toUpperCase()}</Text></View>
                   </View>
-                  {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}} translate>● RECORDING</Text>}
+                  {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}}>{`● REC  00:${String(Math.max(0,recordingDurationLimit-recordingSeconds)).padStart(2,"0")} LEFT`}</Text>}
                 </View>
                 <View style={{height:66,backgroundColor:"#050505",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:3}}>
                   <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}} translate>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}} translate>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
