@@ -430,6 +430,14 @@ export default {
       return json({error:"Sirf Gen Video Live ke apne Cloudinary video uploads scan ho sakte hain."},400);
     }
 
+    // Enforce the same duration rule on the server; never trust the app's local check alone.
+    const videoDuration = Number(postData.duration);
+    if(!Number.isFinite(videoDuration) || videoDuration < 15 || videoDuration > 30) {
+      return json({
+        error:"Video duration 15 se 30 seconds ke darmiyan honi chahiye. Video publish nahi ho sakti."
+      },400);
+    }
+
     const record={
       reporterId:account.localId,
       reporterUsername:account.displayName||String(postData.creator||"User"),
