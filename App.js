@@ -790,6 +790,9 @@ export default function App() {
   const [galleryUseLayout,setGalleryUseLayout] = useState(false);
   const [galleryAssets,setGalleryAssets] = useState([]);
   const [galleryLoading,setGalleryLoading] = useState(false);
+  const [galleryLoadingMore,setGalleryLoadingMore] = useState(false);
+  const [galleryNextCursor,setGalleryNextCursor] = useState(null);
+  const [galleryHasNextPage,setGalleryHasNextPage] = useState(false);
   const [gallerySelectedIds,setGallerySelectedIds] = useState([]);
   const [drafts,setDrafts] = useState([]);
   const [soundReturnPage,setSoundReturnPage] = useState("Home");
@@ -1788,16 +1791,44 @@ export default function App() {
     setAddingToTimeline(!!addToTimeline);
     try {
       setGalleryLoading(true);
+      setGalleryNextCursor(null);
+      setGalleryHasNextPage(false);
+      setGalleryAssets([]);
       setGallerySelectedIds(selectedCreateMedia.map(item=>item.id||item.uri));
       setCreateStep("gallery");
       const permission=await MediaLibrary.requestPermissionsAsync(false,["photo","video"]);
       if(!permission.granted) { setCreateStep("camera"); return Alert.alert("Permission","Gallery access allow karein."); }
       const result=await MediaLibrary.getAssetsAsync({first:150,mediaType:["photo","video"],sortBy:[["creationTime",false]]});
       setGalleryAssets(result.assets||[]);
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
     } catch(error) {
       setCreateStep("camera");
       Alert.alert("Gallery Error",error.message||"Gallery load nahi ho saki.");
     } finally { setGalleryLoading(false); }
+  }
+
+  async function loadMoreGalleryAssets() {
+    if(galleryLoadingMore||!galleryHasNextPage||!galleryNextCursor) return;
+    try {
+      setGalleryLoadingMore(true);
+      const result=await MediaLibrary.getAssetsAsync({
+        first:150,
+        after:galleryNextCursor,
+        mediaType:["photo","video"],
+        sortBy:[["creationTime",false]]
+      });
+      setGalleryAssets(old=>{
+        const seen=new Set(old.map(item=>item.id||item.uri));
+        return [...old,...(result.assets||[]).filter(item=>!seen.has(item.id||item.uri))];
+      });
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
+    } catch(error) {
+      Alert.alert("Gallery Error",error?.message||"Mazeed photos/videos load nahi ho sakin.");
+    } finally {
+      setGalleryLoadingMore(false);
+    }
   }
 
   function toggleGalleryAsset(asset) {
@@ -3451,6 +3482,10 @@ export default function App() {
               {row.length<3&&Array.from({length:3-row.length}).map((_,i)=><View key={"empty"+i} style={{width:"33.05%",aspectRatio:1}}/>)}
             </View>)}
             {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<Text style={{textAlign:"center",color:"#777",marginTop:40}} translate>Is category mein media nahi mila.</Text>}
+            {galleryTab!=="AI Gallery"&&galleryHasNextPage&&<TouchableOpacity onPress={loadMoreGalleryAssets} disabled={galleryLoadingMore} style={{margin:16,height:46,borderRadius:24,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center"}}>
+              {galleryLoadingMore?<ActivityIndicator color={C.pink}/>:<Text style={{color:"#222",fontWeight:"900"}} translate>Load More Photos & Videos</Text>}
+            </TouchableOpacity>}
+            {galleryTab!=="AI Gallery"&&!galleryHasNextPage&&galleryAssets.length>0&&<Text style={{textAlign:"center",color:"#999",fontSize:11,marginVertical:12}} translate>All available gallery media loaded</Text>}
           </ScrollView>}
           <View style={{backgroundColor:"#fff",borderTopWidth:1,borderTopColor:"#eee",paddingTop:7,paddingBottom:Platform.OS==="android"?42:10}}> 
             <TouchableOpacity onPress={()=>setGalleryUseLayout(v=>!v)} style={{height:28,flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:7}}>
