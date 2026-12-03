@@ -432,9 +432,9 @@ export default {
 
     // Enforce the same duration rule on the server; never trust the app's local check alone.
     const videoDuration = Number(postData.duration);
-    if(!Number.isFinite(videoDuration) || videoDuration < 15 || videoDuration > 30) {
+    if(!Number.isFinite(videoDuration) || videoDuration < 10 || videoDuration > 30) {
       return json({
-        error:"Video duration 15 se 30 seconds ke darmiyan honi chahiye. Video publish nahi ho sakti."
+        error:"Video duration 10 se 30 seconds ke darmiyan honi chahiye. Video publish nahi ho sakti."
       },400);
     }
 
