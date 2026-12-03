@@ -24,6 +24,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
+const MODERATION_WORKER_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev/moderate";
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
@@ -2272,22 +2273,68 @@ export default function App() {
         createdAt:Date.now()
       };
 
-      const firebaseResponse=await fetch(
-        `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(user.token)}`,
-        {
+      let newPost=null;
+
+      if(cloudData?.secure_url) {
+        setUploadStage("Video AI safety aur copyright scan ke liye bheji ja rahi hai...");
+        const moderationResponse=await fetch(MODERATION_WORKER_URL,{
           method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify(postData)
+          headers:{
+            "Authorization":"Bearer "+user.token,
+            "Content-Type":"application/json"
+          },
+          body:JSON.stringify({postData})
+        });
+        const moderationData=await moderationResponse.json().catch(()=>({}));
+        if(!moderationResponse.ok||!moderationData.ok) {
+          throw new Error(moderationData?.error||"Video moderation service se response nahi mila.");
         }
-      );
 
-      const firebaseData=await firebaseResponse.json();
+        if(moderationData.decision!=="approved") {
+          setSelectedVideo(null);
+          setSelectedCreateMedia([]);
+          setGallerySelectedIds([]);
+          setCaption("");
+          setPostTitle("");
+          setPrivacy("Public");
+          setCreateStep("gallery");
+          setCreatePhotos([]);
+          setAudioPrecheck(null);
+          setVideoPrecheck(null);
+          setPostCoverImage(null); setPostHashtags(""); setPostMention(""); setPostLocation(""); setPostLink("");
+          setSelectedSound("");
+          setSoundSourceVideoUrl("");
+          setSoundSourcePostId("");
+          setSelectedSoundVolume(70);
+          setOriginalVideoVolume(70);
+          setUploadProgress(100);
+          setUploadStage("Video review queue mein submit ho gayi.");
+          Alert.alert(
+            "Video Submitted for Review",
+            "Aapki video safety aur copyright review ke liye bhej di gayi hai. Approval se pehle video public feed mein nazar nahi aayegi.\n\nReview ID: "+(moderationData.queueId||"Saved")
+          );
+          return;
+        }
 
-      if(!firebaseResponse.ok||!firebaseData.name) {
-        throw new Error(firebaseData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+        if(!moderationData.postId) {
+          throw new Error("Moderation approved hui lekin Firebase post ID nahi mili.");
+        }
+        newPost={id:moderationData.postId,...postData,moderationStatus:"approved"};
+      } else {
+        const firebaseResponse=await fetch(
+          `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(user.token)}`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(postData)
+          }
+        );
+        const firebaseData=await firebaseResponse.json();
+        if(!firebaseResponse.ok||!firebaseData.name) {
+          throw new Error(firebaseData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+        }
+        newPost={id:firebaseData.name,...postData};
       }
-
-      const newPost={id:firebaseData.name,...postData};
 
       setPosts(old=>[newPost,...old.filter(post=>post.id!==newPost.id)]);
 
