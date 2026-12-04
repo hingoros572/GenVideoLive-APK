@@ -3411,7 +3411,7 @@ export default function App() {
           {friendReels.map((reel,index)=>(
             <View
               key={reel.id}
-              style={styles.friendReelCard}
+              style={[styles.friendReelCard,{height:reelHeight,width:"100%",marginHorizontal:0,marginTop:0,borderRadius:0}]}
               onLayout={event=>{friendReelLayoutsRef.current[index]={y:event.nativeEvent.layout.y,height:event.nativeEvent.layout.height};}}
             >
               <ReelCard
