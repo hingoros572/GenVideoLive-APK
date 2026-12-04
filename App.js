@@ -703,6 +703,7 @@ export default function App() {
   const [userChats,setUserChats] = useState({});
   const [messageRequests,setMessageRequests] = useState({});
   const [inboxFilter,setInboxFilter] = useState("Main");
+  const [inboxNotifications,setInboxNotifications] = useState({});
   const [inboxSearchOpen,setInboxSearchOpen] = useState(false);
   const [inboxSearch,setInboxSearch] = useState("");
   const [shareModalVisible,setShareModalVisible] = useState(false);
@@ -1306,11 +1307,11 @@ export default function App() {
   async function loadSocialRecords() {
     if(!user?.token) return;
     try {
-      const paths=["reposts.json","shares.json",`userReposts/${user.id}.json`,`userChats/${user.id}.json`,`messageRequests/${user.id}.json`];
+      const paths=["reposts.json","shares.json",`userReposts/${user.id}.json`,`userChats/${user.id}.json`,`messageRequests/${user.id}.json`,`notifications/${user.id}.json`];
       const responses=await Promise.all(paths.map(path=>fetch(`${DATABASE_URL}/${path}?auth=${encodeURIComponent(user.token)}`)));
       const data=await Promise.all(responses.map(response=>response.json()));
       if(responses.some(response=>!response.ok)) throw new Error("Social records load nahi hue. Firebase Rules update required.");
-      const [repostsData,sharesData,myRepostsData,chatsData,requestsData]=data;
+      const [repostsData,sharesData,myRepostsData,chatsData,requestsData,notificationsData]=data;
       const nextRepostCounts={},nextShareCounts={};
       Object.entries(repostsData||{}).forEach(([id,items])=>nextRepostCounts[id]=items&&typeof items==="object"?Object.keys(items).length:0);
       Object.entries(sharesData||{}).forEach(([id,items])=>nextShareCounts[id]=items&&typeof items==="object"?Object.keys(items).length:0);
@@ -1319,7 +1320,40 @@ export default function App() {
       setRepostCounts(nextRepostCounts);setShareCounts(nextShareCounts);
       setUserChats(chatsData&&typeof chatsData==="object"?chatsData:{});
       setMessageRequests(requestsData&&typeof requestsData==="object"?requestsData:{});
+      setInboxNotifications(notificationsData&&typeof notificationsData==="object"?notificationsData:{});
     } catch(error){console.log("SOCIAL RECORDS LOAD ERROR:",error.message);}
+  }
+
+  async function createInboxNotification(recipientId,type,details={}) {
+    if(!user?.token||!recipientId||recipientId===user.id) return;
+    const record={type,actorId:user.id,actorUsername:username||user.email?.split("@")[0]||"User",actorProfileImage:profileImage||"",text:details.text||"",targetPostId:details.targetPostId||"",targetChatId:details.targetChatId||"",createdAt:Date.now(),read:false};
+    try {
+      const response=await fetch(`${DATABASE_URL}/notifications/${encodeURIComponent(recipientId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+      if(!response.ok) console.log("NOTIFICATION SAVE ERROR:",await response.text());
+    } catch(error) { console.log("NOTIFICATION SAVE ERROR:",error.message); }
+  }
+
+  async function markInboxNotificationRead(notificationId) {
+    if(!user?.token||!notificationId) return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/notifications/${encodeURIComponent(user.id)}/${encodeURIComponent(notificationId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({read:true})});
+      if(response.ok) setInboxNotifications(old=>({...old,[notificationId]:{...old[notificationId],read:true}}));
+    } catch(error) { console.log("NOTIFICATION READ ERROR:",error.message); }
+  }
+
+  async function openInboxNotification(notification) {
+    if(!notification) return;
+    if(notification.id) await markInboxNotificationRead(notification.id);
+    if(notification.type==="message"&&notification.targetChatId) {
+      const chat=Object.entries(userChats).map(([chatId,item])=>({chatId,...item})).find(item=>item.chatId===notification.targetChatId);
+      if(chat) { setInboxFilter("Main"); await openInboxConversation(chat); return; }
+      setPage("Inbox"); loadSocialRecords(); return;
+    }
+    if(notification.targetPostId) {
+      const post=allReels.find(item=>item.id===notification.targetPostId);
+      if(post) { setPlayingPost(post); setPage("Home"); return; }
+    }
+    if(notification.actorId) openUserProfile(notification.actorId);
   }
 
   async function searchMessageRecipients(value) {
@@ -1720,6 +1754,7 @@ export default function App() {
         method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)
       });
       if(!response.ok) throw new Error("Like save nahi hua.");
+      if(nextValue) { const post=posts.find(item=>item.id===id); if(post?.ownerId) await createInboxNotification(post.ownerId,"like",{targetPostId:id,text:"Aapki video pasand ki."}); }
     } catch(error) {
       setLiked(old=>({...old,[id]:wasLiked}));
       setLikeCounts(old=>({...old,[id]:Math.max(0,(old[id]||0)+(wasLiked?1:-1))}));
@@ -1794,6 +1829,7 @@ export default function App() {
 
         if(!a.ok||!b.ok) throw new Error("Follow failed");
         setFollowing(old=>({...old,[creatorId]:record}));
+        await createInboxNotification(creatorId,"follow",{text:"Aapko follow karna shuru kiya."});
       }
 
       await loadFollowerCount();
@@ -2778,6 +2814,7 @@ export default function App() {
       if(!response.ok||!result?.name) throw new Error(result?.error||"Comment post nahi hua.");
       setComments(old=>[...old,{id:result.name,...commentData}]);
       setCommentCounts(old=>({...old,[commentPost.id]:(old[commentPost.id]||0)+1}));
+      if(commentPost.ownerId) await createInboxNotification(commentPost.ownerId,"comment",{targetPostId:commentPost.id,text:textValue||"Aapki video par comment kiya."});
       setCommentText(""); setCommentImage(null);
     } catch(error) { Alert.alert("Comment error",error.message||"Comment post nahi hua."); }
     finally { setCommentSending(false); }
@@ -3524,10 +3561,10 @@ export default function App() {
           </ScrollView>
         </View>
         <View style={styles.inboxFilters}>
-          {["Main","Requests","Unread"].map(tab=><TouchableOpacity key={tab} onPress={()=>setInboxFilter(tab)} style={[styles.inboxFilterChip,inboxFilter===tab&&styles.inboxFilterActive]}><Text style={[styles.inboxFilterText,inboxFilter===tab&&styles.inboxFilterTextActive]}>{tab}</Text></TouchableOpacity>)}
+          {["Main","Requests","Unread","Notifications"].map(tab=><TouchableOpacity key={tab} onPress={()=>setInboxFilter(tab)} style={[styles.inboxFilterChip,inboxFilter===tab&&styles.inboxFilterActive]}><Text style={[styles.inboxFilterText,inboxFilter===tab&&styles.inboxFilterTextActive]}>{tab}{tab==="Notifications"&&Object.values(inboxNotifications).some(item=>!item?.read)?` (${Object.values(inboxNotifications).filter(item=>!item?.read).length})`:""}</Text></TouchableOpacity>)}
           <TouchableOpacity style={styles.inboxFilterIcon} onPress={loadSocialRecords}><Text style={styles.inboxFilterIconText} translate>☷</Text></TouchableOpacity>
         </View>
-        {inboxFilter==="Requests"?<>{Object.entries(messageRequests).map(([senderId,request])=><View key={senderId} style={styles.inboxRequestRow}>
+        {inboxFilter==="Notifications"?<>{Object.entries(inboxNotifications).sort((a,b)=>(b[1]?.createdAt||0)-(a[1]?.createdAt||0)).map(([id,item])=><TouchableOpacity key={id} style={[styles.inboxChatRow,!item?.read&&{backgroundColor:"#241d35"}]} onPress={()=>openInboxNotification({...item,id})}><View style={styles.inboxAvatar}>{item?.actorProfileImage?<Image source={{uri:item.actorProfileImage}} style={styles.inboxAvatarImage}/>:<Text translate>🔔</Text>}</View><View style={{flex:1}}><Text style={styles.inboxChatName}>@{item?.actorUsername||"Gen Video Live"}</Text><Text numberOfLines={2} style={styles.inboxPreview}>{item?.type==="follow"?"Aapko follow kiya.":item?.type==="like"?"Aapki video like ki.":item?.type==="comment"?"Aapki video par comment kiya.":item?.type==="message"?"Aapko message bheja.":item?.text||"Nayi notification"}</Text><Text style={styles.inboxTime}>{item?.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>{!item?.read&&<View style={styles.inboxUnreadDot}/>}</TouchableOpacity>)}{!Object.keys(inboxNotifications).length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>🔔</Text><Text style={styles.inboxEmptyTitle}>Notifications</Text><Text style={styles.inboxEmptyText}>Follow, likes, comments aur messages ki notifications yahan nazar aayengi.</Text></View>}</>:inboxFilter==="Requests"?<>{Object.entries(messageRequests).map(([senderId,request])=><View key={senderId} style={styles.inboxRequestRow}>
           <View style={styles.inboxAvatar}><Text translate>👤</Text></View>
           <View style={{flex:1}}><Text style={styles.inboxChatName}>{request.requesterUsername||"User"}</Text><Text numberOfLines={2} style={styles.inboxPreview}>{request.type==="video"?"🎬 Video message request":request.text||"Wants to message you"}</Text>
           <View style={styles.inboxRequestActions}><TouchableOpacity style={styles.inboxAcceptButton} onPress={()=>acceptMessageRequest(request)}><Text style={styles.inboxAcceptText} translate>Accept</Text></TouchableOpacity><TouchableOpacity style={styles.inboxIgnoreButton} onPress={()=>ignoreMessageRequest(request)}><Text style={styles.inboxIgnoreText} translate>Ignore</Text></TouchableOpacity></View></View>
@@ -3902,7 +3939,7 @@ export default function App() {
 
   async function sendDirectMessage() {
     const text=messageDraft.trim();if(!text||!selectedChat||messageSendingText)return;setMessageSendingText(true);
-    try{const now=Date.now(),message={type:"text",senderId:user.id,senderUsername:username||"User",recipientId:selectedChat.otherUserId,recipientUsername:selectedChat.otherUsername||"User",text,createdAt:now,seen:false};const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});const result=await r.json();if(!r.ok||!result?.name)throw new Error(result?.error||"Message send nahi hua.");const updated={...selectedChat,lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id};await Promise.all([fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})}),fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})})]);setConversationMessages(old=>[...old,{id:result.name,...message}]);setSelectedChat(updated);setUserChats(old=>({...old,[updated.chatId]:updated}));setMessageDraft("");}catch(error){Alert.alert("Message",error.message||"Message send nahi hua.");}finally{setMessageSendingText(false);}
+    try{const now=Date.now(),message={type:"text",senderId:user.id,senderUsername:username||"User",recipientId:selectedChat.otherUserId,recipientUsername:selectedChat.otherUsername||"User",text,createdAt:now,seen:false};const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});const result=await r.json();if(!r.ok||!result?.name)throw new Error(result?.error||"Message send nahi hua.");const updated={...selectedChat,lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id};await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:text.slice(0,120)});await Promise.all([fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})}),fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})})]);setConversationMessages(old=>[...old,{id:result.name,...message}]);setSelectedChat(updated);setUserChats(old=>({...old,[updated.chatId]:updated}));setMessageDraft("");}catch(error){Alert.alert("Message",error.message||"Message send nahi hua.");}finally{setMessageSendingText(false);}
   }
 
   function renderProfile() {
