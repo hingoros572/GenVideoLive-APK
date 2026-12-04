@@ -2402,11 +2402,39 @@ export default function App() {
       let newPost=null;
 
       if(cloudData?.secure_url) {
+        setUploadStage("Login token refresh aur video verification taiyar ho rahi hai...");
+        if(!user.refreshToken) {
+          throw new Error("Aapka login session purana hai. Logout karke dobara login karein, phir video upload karein.");
+        }
+        const tokenRefreshResponse=await fetch(
+          "https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(API_KEY),
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(user.refreshToken)
+          }
+        );
+        const tokenRefreshData=await tokenRefreshResponse.json().catch(()=>({}));
+        if(!tokenRefreshResponse.ok||!tokenRefreshData.id_token) {
+          const refreshError=tokenRefreshData?.error?.message||"Firebase login token refresh nahi ho saka.";
+          throw new Error(refreshError.includes("TOKEN_EXPIRED")||refreshError.includes("INVALID_REFRESH_TOKEN")
+            ? "Aapka login session expire ho gaya hai. Logout karke dobara login karein, phir video upload karein."
+            : refreshError);
+        }
+        const freshUser={
+          ...user,
+          token:tokenRefreshData.id_token,
+          refreshToken:tokenRefreshData.refresh_token||user.refreshToken
+        };
+        setUser(freshUser);
+        await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
+          ...freshUser,username:username||user.email?.split("@")[0]||"User"
+        }));
         setUploadStage("Video AI safety aur copyright scan ke liye bheji ja rahi hai...");
         const moderationResponse=await fetch(MODERATION_WORKER_URL,{
           method:"POST",
           headers:{
-            "Authorization":"Bearer "+user.token,
+            "Authorization":"Bearer "+freshUser.token,
             "Content-Type":"application/json"
           },
           body:JSON.stringify({postData})
