@@ -687,6 +687,8 @@ export default function App() {
   const [posts,setPosts] = useState([]);
   const [following,setFollowing] = useState({});
   const [mutualFriends,setMutualFriends] = useState([]);
+  const [activeFriendReelIndex,setActiveFriendReelIndex] = useState(0);
+  const friendReelLayoutsRef = useRef({});
   const [refreshing,setRefreshing] = useState(false);
   const [followerCount,setFollowerCount] = useState(0);
   const [liked,setLiked] = useState({});
@@ -1479,10 +1481,20 @@ export default function App() {
       if(!response.ok) throw new Error("Friends list load nahi hui.");
       const followers=data&&typeof data==="object"?data:{};
       const mutualIds=Object.keys(followingData).filter(id=>!!followers[id]&&id!==user.id);
+      const profilePairs=await Promise.all(mutualIds.map(async id=>{
+        if(userProfiles[id]?.profileImage) return [id,userProfiles[id]];
+        try {
+          const profileResponse=await fetch(`${DATABASE_URL}/users/${id}.json?auth=${encodeURIComponent(user.token)}`);
+          const profileData=await profileResponse.json();
+          return [id,profileResponse.ok&&profileData&&typeof profileData==="object"?profileData:{}];
+        } catch(error) { return [id,{}]; }
+      }));
+      const fetchedProfiles=Object.fromEntries(profilePairs);
+      setUserProfiles(old=>({...old,...fetchedProfiles}));
       const list=mutualIds.map(id=>({
         id,
-        username:userProfiles[id]?.username||followingData[id]?.username||followers[id]?.username||"Friend",
-        profileImage:userProfiles[id]?.profileImage||"",
+        username:fetchedProfiles[id]?.username||userProfiles[id]?.username||followingData[id]?.username||followers[id]?.username||"Friend",
+        profileImage:fetchedProfiles[id]?.profileImage||userProfiles[id]?.profileImage||"",
       }));
       setMutualFriends(list);
     } catch(error) {
@@ -3368,6 +3380,18 @@ export default function App() {
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
+          onScroll={event=>{
+            const y=event.nativeEvent.contentOffset.y;
+            const center=y+event.nativeEvent.layoutMeasurement.height*0.52;
+            const entries=Object.entries(friendReelLayoutsRef.current);
+            let next=0,best=Number.POSITIVE_INFINITY;
+            for(const [key,layout] of entries){
+              const distance=center<layout.y?layout.y-center:center>layout.y+layout.height?center-(layout.y+layout.height):0;
+              if(distance<best){best=distance;next=Number(key);}
+            }
+            setActiveFriendReelIndex(current=>current===next?current:next);
+          }}
+          scrollEventThrottle={100}
         >
           <Text style={styles.friendsSectionTitle} translate>Friends</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
@@ -3385,11 +3409,15 @@ export default function App() {
           </ScrollView>
           <Text style={styles.friendsSectionTitle} translate>Friends' Reels</Text>
           {friendReels.map((reel,index)=>(
-            <View key={reel.id} style={styles.friendReelCard}>
+            <View
+              key={reel.id}
+              style={styles.friendReelCard}
+              onLayout={event=>{friendReelLayoutsRef.current[index]={y:event.nativeEvent.layout.y,height:event.nativeEvent.layout.height};}}
+            >
               <ReelCard
-                reel={reel}
+                reel={{...reel,avatarUrl:userProfiles[reel.ownerId]?.profileImage||reel.avatarUrl||""}}
                 height={560}
-                isActive={page==="Explore"}
+                isActive={page==="Explore"&&activeFriendReelIndex===index}
                 autoplayEnabled={!dataSaver&&autoPlayVideos}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
@@ -3407,6 +3435,8 @@ export default function App() {
                 onShare={()=>shareReel(reel)}
                 onRepost={()=>toggleRepost(reel)}
                 onSound={()=>openSound(reel)}
+                onOpenProfile={openUserProfile}
+                isOwner={reel.ownerId===user?.id}
               />
             </View>
           ))}
