@@ -2,6 +2,7 @@ name = "gen-video-live-moderation"
 main = "worker.js"
 compatibility_date = "2026-11-30"
 workers_dev = true
+previews = {}
 
 [vars]
 FIREBASE_DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app"
