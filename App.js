@@ -3521,7 +3521,7 @@ export default function App() {
       return (
         <View style={{flex:1,backgroundColor:"#000"}}>
           {cameraPermissionGranted ? (
-            <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={async()=>{if(!cameraFilterThumbUri){try{const snap=await cameraRef.current?.takePictureAsync({quality:0.25,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}catch(e){}}}}>
+            <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={()=>{setTimeout(async()=>{try{if(!cameraFilterThumbUri&&cameraRef.current){const snap=await cameraRef.current.takePictureAsync({quality:0.35,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}}catch(e){console.log("Filter thumbnail capture:",e?.message||e);}},700)}}>
               <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
                 <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
@@ -3563,8 +3563,8 @@ export default function App() {
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingHorizontal:10,paddingBottom:9}}>
                       {cameraFilters.filter(item=>cameraFilterCategories.find(category=>category.category===activeCameraFilterCategory)?.filters.some(filter=>filter.slug===item.slug)).map(item=><TouchableOpacity key={item.slug} activeOpacity={0.85} onPress={()=>setCameraFilter(item.slug)} style={{width:94,borderRadius:13,overflow:"hidden",borderWidth:cameraFilter===item.slug?3:1,borderColor:cameraFilter===item.slug?"#d94cff":"#69627e",backgroundColor:"#29283d"}}>
                         <View style={{height:76,backgroundColor:"#36364b",overflow:"hidden"}}>
-                          {cameraFilterThumbUri?<Image source={{uri:cameraFilterThumbUri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,backgroundColor:"#425a80"}}/>}
-                          <View pointerEvents="none" style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:item.tint||"rgba(255,255,255,0.05)"}}/>
+                          {cameraFilterThumbUri?<Image source={{uri:cameraFilterThumbUri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,backgroundColor:"#425a80",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}}>◉</Text></View>}
+                          <View pointerEvents="none" style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:item.tint||"rgba(255,255,255,0.03)"}}/>
                           {cameraFilter===item.slug&&<View style={{position:"absolute",right:5,top:5,width:22,height:22,borderRadius:11,backgroundColor:"#a800ef",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>✓</Text></View>}
                         </View>
                         <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:11,textAlign:"center",paddingVertical:5}}>{item.label}</Text>
