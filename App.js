@@ -1812,6 +1812,34 @@ export default function App() {
     } finally { setGalleryLoading(false); }
   }
 
+  async function refreshGalleryAccess() {
+    try {
+      setGalleryLoading(true);
+      let permission=await MediaLibrary.getPermissionsAsync(false,["photo","video"]);
+      if(!permission.granted || permission.accessPrivileges==="limited") {
+        permission=await MediaLibrary.requestPermissionsAsync(false,["photo","video"]);
+      }
+      if(permission.accessPrivileges==="limited" && typeof MediaLibrary.presentPermissionsPickerAsync==="function") {
+        await MediaLibrary.presentPermissionsPickerAsync(["photo","video"]);
+      }
+      const result=await MediaLibrary.getAssetsAsync({
+        first:150,
+        mediaType:["photo","video"],
+        sortBy:[["creationTime",false]]
+      });
+      setGalleryAssets(result.assets||[]);
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
+      if(!(result.assets||[]).length) {
+        Alert.alert("Gallery access","Phone ki gallery mein abhi app ko koi media nazar nahi aa raha. Android Settings > Apps > Gen Video Live > Permissions mein Photos and videos ko Allow all karein.");
+      }
+    } catch(error) {
+      Alert.alert("Gallery Error",error?.message||"Gallery access update nahi ho saka.");
+    } finally {
+      setGalleryLoading(false);
+    }
+  }
+
   async function loadMoreGalleryAssets() {
     if(galleryLoadingMore||!galleryHasNextPage||!galleryNextCursor) return;
     try {
@@ -3485,7 +3513,15 @@ export default function App() {
               </TouchableOpacity>;})}
               {row.length<3&&Array.from({length:3-row.length}).map((_,i)=><View key={"empty"+i} style={{width:"33.05%",aspectRatio:1}}/>)}
             </View>)}
-            {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<Text style={{textAlign:"center",color:"#777",marginTop:40}} translate>Is category mein media nahi mila.</Text>}
+            {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<View style={{alignItems:"center",paddingHorizontal:24,paddingTop:40}}>
+              <Text style={{textAlign:"center",color:"#777",marginBottom:16}} translate>Is category mein media nahi mila.</Text>
+              <TouchableOpacity onPress={refreshGalleryAccess} style={{paddingHorizontal:20,paddingVertical:12,borderRadius:24,backgroundColor:C.pink}}>
+                <Text style={{color:"#fff",fontWeight:"900"}} translate>Allow All Photos & Videos / Refresh</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={openSystemFileManager} style={{paddingHorizontal:20,paddingVertical:12,marginTop:8}}>
+                <Text style={{color:C.pink,fontWeight:"800"}} translate>Browse phone folders</Text>
+              </TouchableOpacity>
+            </View>}
             {galleryTab!=="AI Gallery"&&galleryHasNextPage&&<TouchableOpacity onPress={loadMoreGalleryAssets} disabled={galleryLoadingMore} style={{margin:16,height:46,borderRadius:24,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center"}}>
               {galleryLoadingMore?<ActivityIndicator color={C.pink}/>:<Text style={{color:"#222",fontWeight:"900"}} translate>Load More Photos & Videos</Text>}
             </TouchableOpacity>}
