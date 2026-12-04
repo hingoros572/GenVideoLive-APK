@@ -1882,8 +1882,8 @@ export default function App() {
       const picked=result.assets.map((asset,index)=>{
         const name=String(asset.name||"").toLowerCase();
         const mime=String(asset.mimeType||"").toLowerCase();
-        const isVideo=mime.startsWith("video/")||/\\.(mp4|mov|m4v|webm|3gp|mkv)$/.test(name);
-        const isImage=mime.startsWith("image/")||/\\.(jpg|jpeg|png|webp|gif|heic|heif)$/.test(name);
+        const isVideo=mime.startsWith("video/")||/\.(mp4|mov|m4v|webm|3gp|mkv)$/.test(name);
+        const isImage=mime.startsWith("image/")||/\.(jpg|jpeg|png|webp|gif|heic|heif)$/.test(name);
         if(!isVideo&&!isImage) return null;
         return {
           id:(asset.name||"media")+"-"+index+"-"+Date.now(),
