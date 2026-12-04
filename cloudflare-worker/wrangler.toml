@@ -1,6 +1,7 @@
 name = "gen-video-live-help-chat"
 main = "worker.js"
 compatibility_date = "2026-11-29"
+previews = {}
 
 [ai]
 binding = "AI"
