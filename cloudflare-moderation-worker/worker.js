@@ -35,23 +35,31 @@ async function readJson(response) {
 }
 
 async function verifyFirebaseToken(token, apiKey) {
-  const response = await fetch(
-    "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" +
-      encodeURIComponent(apiKey),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken: token })
-    }
-  );
+  // The Firebase Web API key is public client configuration. Try the Worker
+  // secret first, then the exact key used by the Android app if the secret
+  // was accidentally configured with a different project's key.
+  const appApiKey = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
+  const keys = [...new Set([apiKey, appApiKey].filter(Boolean))];
+  let lastCode = "UNKNOWN";
 
-  const data = await readJson(response);
-
-  if (!response.ok || !data.users?.[0]?.localId) {
-    throw new Error("Firebase login token verify nahi hua.");
+  for (const key of keys) {
+    const response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" +
+        encodeURIComponent(key),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: token })
+      }
+    );
+    const data = await readJson(response);
+    if (response.ok && data.users?.[0]?.localId) return data.users[0];
+    lastCode = data.error?.message || "HTTP_" + response.status;
+    // A different key can fix API_KEY_INVALID; token errors won't improve
+    // by trying another key, but keep the response diagnostic precise.
+    if (!String(lastCode).includes("API_KEY_INVALID")) break;
   }
-
-  return data.users[0];
+  throw new Error("Firebase token verify failed: " + lastCode);
 }
 
 function collectVisualRiskScores(value, output = [], path = "") {
