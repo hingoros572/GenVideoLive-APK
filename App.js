@@ -2432,8 +2432,20 @@ export default function App() {
         allowReuse,
         videoLanguage,
         aiGenerated,
+        copyrightCheckEnabled:!!audioCopyrightCheckEnabled,
+        videoQualityCheckEnabled:!!videoQualityCheckEnabled,
+        videoQualityCheckResult:videoQualityCheckEnabled?{
+          status:videoPrecheck?.status||"not_run",
+          score:videoPrecheck?.score??null,
+          width:videoPrecheck?.width??Number(selectedVideo?.width||0),
+          height:videoPrecheck?.height??Number(selectedVideo?.height||0)
+        }:null,
         createdAt:Date.now()
       };
+
+      if(selectedVideo?.uri && videoQualityCheckEnabled && videoPrecheck?.status!=="passed") {
+        throw new Error("Video quality check ON hai. More options mein 'Run enabled checks' chala kar dobara Post karein.");
+      }
 
       let newPost=null;
 
@@ -2466,21 +2478,44 @@ export default function App() {
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...freshUser,username:username||user.email?.split("@")[0]||"User"
         }));
-        setUploadStage("Video AI safety aur copyright scan ke liye bheji ja rahi hai...");
-        const moderationResponse=await fetch(MODERATION_WORKER_URL,{
-          method:"POST",
-          headers:{
-            "Authorization":"Bearer "+freshUser.token,
-            "Content-Type":"application/json"
-          },
-          body:JSON.stringify({postData})
-        });
-        const moderationData=await moderationResponse.json().catch(()=>({}));
-        if(!moderationResponse.ok||!moderationData.ok) {
-          throw new Error(moderationData?.error||"Video moderation service se response nahi mila.");
-        }
+        const checksEnabled=!!audioCopyrightCheckEnabled||!!videoQualityCheckEnabled;
+        if(!checksEnabled) {
+          setUploadStage("Checks OFF hain — video seedha Firebase mein publish ho rahi hai...");
+          const directResponse=await fetch(
+            `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(freshUser.token)}`,
+            {
+              method:"POST",
+              headers:{"Content-Type":"application/json"},
+              body:JSON.stringify(postData)
+            }
+          );
+          const directData=await directResponse.json().catch(()=>({}));
+          if(!directResponse.ok||!directData.name) {
+            throw new Error(directData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+          }
+          newPost={id:directData.name,...postData};
+        } else {
+          setUploadStage("Aapke ON kiye hue checks chal rahe hain...");
+          const moderationResponse=await fetch(MODERATION_WORKER_URL,{
+            method:"POST",
+            headers:{
+              "Authorization":"Bearer "+freshUser.token,
+              "Content-Type":"application/json"
+            },
+            body:JSON.stringify({
+              postData,
+              checks:{
+                copyright:!!audioCopyrightCheckEnabled,
+                videoQuality:!!videoQualityCheckEnabled
+              }
+            })
+          });
+          const moderationData=await moderationResponse.json().catch(()=>({}));
+          if(!moderationResponse.ok||!moderationData.ok) {
+            throw new Error(moderationData?.error||"Video moderation service se response nahi mila.");
+          }
 
-        if(moderationData.decision!=="approved") {
+          if(moderationData.decision!=="approved") {
           setSelectedVideo(null);
           setSelectedCreateMedia([]);
           setGallerySelectedIds([]);
@@ -2509,7 +2544,8 @@ export default function App() {
         if(!moderationData.postId) {
           throw new Error("Moderation approved hui lekin Firebase post ID nahi mili.");
         }
-        newPost={id:moderationData.postId,...postData,moderationStatus:"approved"};
+          newPost={id:moderationData.postId,...postData,moderationStatus:"approved"};
+        }
       } else {
         const firebaseResponse=await fetch(
           `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(user.token)}`,
