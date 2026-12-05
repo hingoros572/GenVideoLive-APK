@@ -469,7 +469,17 @@ export default {
               {role:"system",content:"You are Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu. Give accurate app help, ask one clear question if needed, never claim to change account data or access private records. For account-specific or safety complaints, direct the user to Help Support for a human agent. Be concise and respectful."},
               ...recent
             ]});
-            aiReply=String(result?.response||result?.result?.response||"Maazrat, abhi jawab tayyar nahi ho saka. Help Support par message bhej dein.").slice(0,4000);
+            const rawReply =
+              result?.response ??
+              result?.result?.response ??
+              result?.choices?.[0]?.message?.content ??
+              result?.result?.choices?.[0]?.message?.content ??
+              result?.output_text ??
+              result?.result?.output_text;
+            if(typeof rawReply!=="string" || !rawReply.trim()) {
+              throw new Error("AI model ne pehchanne wala text response nahi diya.");
+            }
+            aiReply=rawReply.trim().slice(0,4000);
             const aiRecord={text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()};
             await firebaseRequest(env,"users/"+uid+"/"+path,"POST",aiRecord);
           } catch(aiFailure) {
