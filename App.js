@@ -3828,7 +3828,8 @@ export default function App() {
         </View>
       );
       const runEnabledChecks=()=>{
-        if(!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled) return Alert.alert("Checks off","Audio aur video dono checks OFF hain.");
+        if(!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled) return Alert.alert("Checks OFF","Dono checks OFF hain. Post karne par video seedha publish hogi.");
+        if(!videoQualityCheckEnabled&&audioCopyrightCheckEnabled) return Alert.alert("Copyright check","Copyright fingerprint check video upload ke baad automatically chalega.");
         runUploadPrechecks();
       };
       const checkStatus=(result,label)=>{
@@ -3872,7 +3873,7 @@ export default function App() {
             {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
               <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>AI checks before publishing</Text>
               {toggleRow("Video quality check",videoQualityCheckEnabled,setVideoQualityCheckEnabled)}
-              {toggleRow("Audio / copyright check",audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled)}
+              {toggleRow("Copyright check",audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled)}
               <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
               {toggleRow("Allow comments",allowComments,setAllowComments)}
               {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
