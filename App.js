@@ -16,6 +16,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video, ResizeMode, Audio } from "expo-av";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Speech from "expo-speech";
+import * as Notifications from "expo-notifications";
 import { onTranslateTask } from "expo-translate-text";
 import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
@@ -30,6 +31,45 @@ const UPLOAD_PRESET = "gen_video_live_upload";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
 // Existing accounts without a saved username timestamp use the project policy start date: 20 Nov 2026 (Pakistan time).
 const LEGACY_USERNAME_BASELINE = 1795114800000;
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false
+  })
+});
+
+let activeUploadNotificationId = null;
+let lastUploadNoticeBucket = -1;
+
+async function updateUploadNotification(title, body) {
+  try {
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("uploads", {
+        name: "Video uploads",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        vibrationPattern: [0, 120],
+        lightColor: "#ff315f"
+      });
+    }
+    let permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== "granted") permission = await Notifications.requestPermissionsAsync();
+    if (permission.status !== "granted") return false;
+    if (activeUploadNotificationId) {
+      await Notifications.dismissNotificationAsync(activeUploadNotificationId).catch(() => {});
+    }
+    activeUploadNotificationId = await Notifications.scheduleNotificationAsync({
+      content: { title, body, sound: false, channelId: "uploads" },
+      trigger: null
+    });
+    return true;
+  } catch (error) {
+    console.log("UPLOAD NOTIFICATION ERROR:", error?.message || error);
+    return false;
+  }
+}
 
 const C = {
   bg: "#10101a",
@@ -2211,6 +2251,11 @@ export default function App() {
         if(event.lengthComputable) {
           const percent=Math.round((event.loaded/event.total)*100);
           setUploadProgress(percent);
+          const bucket=Math.floor(percent/10);
+          if(bucket>lastUploadNoticeBucket||percent===100) {
+            lastUploadNoticeBucket=bucket;
+            updateUploadNotification("Gen Video Live upload","Video upload ho rahi hai: "+percent+"%");
+          }
         }
       };
 
@@ -2338,6 +2383,8 @@ export default function App() {
     let cloudinaryUploaded=false;
 
     try {
+      lastUploadNoticeBucket=-1;
+      await updateUploadNotification("Gen Video Live upload shuru","Video upload ho rahi hai: 0%");
       let cloudData=null;
       if(selectedVideo?.uri) {
       const formData=new FormData();
@@ -2591,11 +2638,13 @@ export default function App() {
       setFeedTab("For You");
       setActiveReelIndex(0);
       setPage("Home");
+      await updateUploadNotification("Gen Video Live: Upload complete","Aapki video post publish ho gayi hai.");
       Alert.alert("🎉 Upload Successful!","Aapki photo/video post publish ho gayi hai. Aap seedha Home page par aa gaye hain.");
 
 
     } catch(error) {
       console.log("UPLOAD ERROR:",error);
+      await updateUploadNotification("Gen Video Live: Upload failed",error.message||"Upload complete nahi ho saki.");
 
       const extra=cloudinaryUploaded
         ? "\n\nVideo Cloudinary par upload ho chuki hai, lekin Firebase mein post save nahi hui. Database rules aur login token check karein."
