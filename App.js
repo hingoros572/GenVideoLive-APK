@@ -4884,8 +4884,8 @@ export default function App() {
       {page==="Appearance"&&renderAppearance()}
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
-      {page==="HelpSupport"&&renderHelpSupport()
-       {page==="HelpSupportChat"&&renderHelpChat()}}
+      {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpSupportChat"&&renderHelpChat()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
       <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
