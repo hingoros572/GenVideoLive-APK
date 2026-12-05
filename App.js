@@ -879,6 +879,7 @@ export default function App() {
   const [helpChatType,setHelpChatType] = useState("support");
   const [helpChatMessages,setHelpChatMessages] = useState([]);
   const [helpChatDraft,setHelpChatDraft] = useState("");
+  const [helpChatImageDraft,setHelpChatImageDraft] = useState(null);
   const [helpChatLoading,setHelpChatLoading] = useState(false);
   const [helpChatSending,setHelpChatSending] = useState(false);
 
@@ -3159,7 +3160,7 @@ export default function App() {
 
   async function openHelpChat(type) {
     if(!user?.id||!user?.token)return Alert.alert("Login required","Chat use karne ke liye login karein.");
-    setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatLoading(true);setPage("HelpSupportChat");
+    setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatImageDraft(null);setHelpChatLoading(true);setPage("HelpSupportChat");
     try {
       const response=await fetch(`${HELP_CHAT_API_URL}/help/history?type=${encodeURIComponent(type)}`,{headers:{"Authorization":`Bearer ${user.token}`}});
       const data=await response.json();if(!response.ok)throw new Error(data?.error||"Chat history load nahi hui.");
@@ -3168,16 +3169,29 @@ export default function App() {
     }catch(error){Alert.alert("Chat",error.message||"Chat history load nahi hui.");}finally{setHelpChatLoading(false);}
   }
 
+  async function chooseHelpChatImage() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted) return Alert.alert("Permission required","Screenshot select karne ke liye gallery permission allow karein.");
+      const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:true,quality:0.82});
+      if(!result.canceled&&result.assets?.length) setHelpChatImageDraft(result.assets[0]);
+    } catch(error) {
+      Alert.alert("Image picker",error.message||"Screenshot select nahi ho saka.");
+    }
+  }
+
   async function sendHelpChatMessage() {
     const message=String(helpChatDraft||"").trim();
-    if(!message||helpChatSending)return;
+    if((!message&&!helpChatImageDraft)||helpChatSending)return;
     if(!user?.id||!user?.token){Alert.alert("Login required","Chat use karne ke liye dobara login karein.");return;}
     setHelpChatSending(true);
     try {
+      let imageUrl="";
+      if(helpChatImageDraft?.uri) imageUrl=await uploadImageToCloudinary(helpChatImageDraft.uri,"help-screenshot");
       const response=await fetch(`${HELP_CHAT_API_URL}/help/chat`,{
         method:"POST",
         headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json","Accept":"application/json"},
-        body:JSON.stringify({type:helpChatType==="ai"?"ai":"support",message,senderName:username||"User"})
+        body:JSON.stringify({type:helpChatType==="ai"?"ai":"support",message,imageUrl,senderName:username||"User"})
       });
       const raw=await response.text();
       let result={};
@@ -3185,10 +3199,11 @@ export default function App() {
       // AI reply fail ho tab bhi server par save hua user message chat mein dikhna chahiye.
       if(result?.saved) {
         const now=Date.now();
-        const localRecord={text:message,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
+        const localRecord={text:message,imageUrl,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
         setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(now),...localRecord}]);
         if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
         setHelpChatDraft("");
+        setHelpChatImageDraft(null);
       }
       if(!response.ok||!result?.saved) throw new Error(result?.error||"Message server par save nahi hua. Dobara try karein.");
       if(helpChatType==="support") Alert.alert("Message sent","Aapka message Support Team ko mil gaya hai.");
@@ -3208,11 +3223,17 @@ export default function App() {
         </View>
         <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"AI aapke sawalon ka jawab dega. Agar AI service temporarily unavailable ho to Help Support par human team se rabta karein.":"Aapka message secure Support Inbox mein jayega. Support Team Admin Panel se jawab de sakti hai."}</Text></View>
         <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
-          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal neeche likhein.":"Apna masla ya sawal neeche likhein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}><Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message||""}</Text><Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>)}
+          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal ya screenshot neeche bhejein.":"Apna masla ya screenshot neeche bhejein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
+            {!!item.imageUrl&&<Image source={{uri:item.imageUrl}} style={{width:220,height:180,borderRadius:10,marginBottom:item.text?8:0}} resizeMode="contain"/>}
+            {!!(item.text||item.message)&&<Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message}</Text>}
+            <Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text>
+          </View>)}
         </ScrollView>
+        {!!helpChatImageDraft?.uri&&<View style={{paddingHorizontal:12,paddingTop:8,flexDirection:"row",alignItems:"center",gap:10}}><Image source={{uri:helpChatImageDraft.uri}} style={{width:66,height:66,borderRadius:9}}/><Text style={{color:C.gray,flex:1,fontSize:12}}>Screenshot attached</Text><TouchableOpacity onPress={()=>setHelpChatImageDraft(null)} disabled={helpChatSending}><Text style={{color:C.pink,fontSize:20,fontWeight:"900"}}>×</Text></TouchableOpacity></View>}
         <View style={{flexDirection:"row",alignItems:"center",padding:10,borderTopWidth:1,borderTopColor:C.card2,gap:8}}>
+          <TouchableOpacity onPress={chooseHelpChatImage} disabled={helpChatSending} style={{width:42,height:44,alignItems:"center",justifyContent:"center",backgroundColor:C.card2,borderRadius:22}}><Text style={{fontSize:20}}>📎</Text></TouchableOpacity>
           <TextInput style={{flex:1,minHeight:44,maxHeight:110,backgroundColor:C.card,borderRadius:22,paddingHorizontal:15,paddingVertical:10,color:C.white}} value={helpChatDraft} onChangeText={setHelpChatDraft} placeholder="Message likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
-          <TouchableOpacity onPress={sendHelpChatMessage} disabled={helpChatSending||!helpChatDraft.trim()} style={{backgroundColor:C.pink,borderRadius:22,paddingHorizontal:17,paddingVertical:13,opacity:helpChatSending||!helpChatDraft.trim()?0.5:1}}>{helpChatSending?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send</Text>}</TouchableOpacity>
+          <TouchableOpacity onPress={sendHelpChatMessage} disabled={helpChatSending||(!helpChatDraft.trim()&&!helpChatImageDraft)} style={{backgroundColor:C.pink,borderRadius:22,paddingHorizontal:17,paddingVertical:13,opacity:helpChatSending||(!helpChatDraft.trim()&&!helpChatImageDraft)?0.5:1}}>{helpChatSending?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send</Text>}</TouchableOpacity>
         </View>
       </View>
     </KeyboardAvoidingView>;
