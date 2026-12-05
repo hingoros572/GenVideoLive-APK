@@ -4655,6 +4655,20 @@ export default function App() {
           </TouchableOpacity>
         ))}
 
+        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={()=>Linking.openURL("https://gen-video-live-moderation.sijawalk333.workers.dev/admin").catch(()=>RNAlert.alert("Admin Panel","Admin Page open nahi ho saka."))}
+          >
+            <Text style={styles.settingIcon}>🛡️</Text>
+            <View style={{flex:1}}>
+              <Text style={styles.settingTitle} translate>Admin Panel</Text>
+              <Text style={styles.smallMuted}>Gen Video Live Admin Review</Text>
+            </View>
+            <Text style={styles.settingArrow} translate>›</Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.logoutButton} onPress={logout}>
           <Text style={styles.logoutText} translate>🚪 Log Out</Text>
         </TouchableOpacity>
