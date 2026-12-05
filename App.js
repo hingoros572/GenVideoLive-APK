@@ -1,20 +1,77 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, Alert, Image, Animated, RefreshControl,
+  View, TextInput, TouchableOpacity, ScrollView,
+  StyleSheet, StatusBar, Alert as RNAlert, Text as RNText, I18nManager, Image, Animated, RefreshControl,
   KeyboardAvoidingView, Platform, ActivityIndicator, Modal,
-  Share, Dimensions
+  Share, Dimensions, Linking
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as Clipboard from "expo-clipboard";
+import * as VideoThumbnails from "expo-video-thumbnails";
+import { CameraView, Camera } from "expo-camera";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video, ResizeMode, Audio } from "expo-av";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Speech from "expo-speech";
+import * as Notifications from "expo-notifications";
+import { onTranslateTask } from "expo-translate-text";
+import MediaEngine from "@projectyoked/expo-media-engine";
+import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
+// Preview playback uses expo-av; MediaEngine handles final native composition.
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { WebView } from "react-native-webview";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
+const MODERATION_WORKER_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev/moderate";
+const HELP_CHAT_API_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev";
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
+// Existing accounts without a saved username timestamp use the project policy start date: 20 Nov 2026 (Pakistan time).
+const LEGACY_USERNAME_BASELINE = 1795114800000;
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false
+  })
+});
+
+let activeUploadNotificationId = null;
+let lastUploadNoticeBucket = -1;
+
+async function updateUploadNotification(title, body) {
+  try {
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("uploads", {
+        name: "Video uploads",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        vibrationPattern: [0, 120],
+        lightColor: "#ff315f"
+      });
+    }
+    let permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== "granted") permission = await Notifications.requestPermissionsAsync();
+    if (permission.status !== "granted") return false;
+    if (activeUploadNotificationId) {
+      await Notifications.dismissNotificationAsync(activeUploadNotificationId).catch(() => {});
+    }
+    activeUploadNotificationId = await Notifications.scheduleNotificationAsync({
+      content: { title, body, sound: false, channelId: "uploads" },
+      trigger: null
+    });
+    return true;
+  } catch (error) {
+    console.log("UPLOAD NOTIFICATION ERROR:", error?.message || error);
+    return false;
+  }
+}
 
 const C = {
   bg: "#10101a",
@@ -28,18 +85,277 @@ const C = {
   gold: "#e7b94b"
 };
 
+const APPEARANCE_THEMES = [{"id":0,"name":"Midnight Purple","bg":"#10101a","card":"#1c1c2b","card2":"#25253a","accent":"#ff4fc8"},{"id":1,"name":"Deep Ocean","bg":"#071522","card":"#10283a","card2":"#17384d","accent":"#45c8ff"},{"id":2,"name":"Emerald Night","bg":"#081a16","card":"#102b23","card2":"#194035","accent":"#42e6a4"},{"id":3,"name":"Ruby Night","bg":"#1b0b12","card":"#32121f","card2":"#471a2b","accent":"#ff5b82"},{"id":4,"name":"Royal Blue","bg":"#0b1022","card":"#171f3a","card2":"#222e50","accent":"#7c9cff"},{"id":5,"name":"Dark Teal","bg":"#07191b","card":"#102b2e","card2":"#194044","accent":"#48d8cf"},{"id":6,"name":"Graphite","bg":"#111315","card":"#202428","card2":"#2d3338","accent":"#d2d8df"},{"id":7,"name":"Violet Dream","bg":"#160d22","card":"#281638","card2":"#38204d","accent":"#c78cff"},{"id":8,"name":"Crimson Black","bg":"#170909","card":"#2d1111","card2":"#401919","accent":"#ff6b6b"},{"id":9,"name":"Forest Black","bg":"#0d170b","card":"#1b2b16","card2":"#293d20","accent":"#a6df68"},{"id":10,"name":"Cobalt","bg":"#081326","card":"#10264a","card2":"#1b3766","accent":"#6ca8ff"},{"id":11,"name":"Rose Gold","bg":"#1b1114","card":"#302026","card2":"#453039","accent":"#f0a7a0"},{"id":12,"name":"Cyber Neon","bg":"#090d16","card":"#151d2c","card2":"#202d40","accent":"#42f5e9"},{"id":13,"name":"Warm Charcoal","bg":"#191512","card":"#2b241e","card2":"#3b3028","accent":"#e8b36a"},{"id":14,"name":"Dark Plum","bg":"#1b0c1b","card":"#301631","card2":"#452047","accent":"#f18be8"},{"id":15,"name":"White Theme","bg":"#f4f5f8","card":"#ffffff","card2":"#e5e7ed","accent":"#d92f69","text":"#171820","muted":"#626675"}];
+
 const SCREEN_HEIGHT = Dimensions.get("window").height;
+
+// Supported app language choices (50 languages + Sindhi).
+const APP_LANGUAGES = [
+  "English", "Urdu", "Sindhi", "Arabic", "Hindi", "Bengali", "Punjabi", "Pashto", "Persian", "Turkish",
+  "Chinese (Simplified)", "Chinese (Traditional)", "Japanese", "Korean", "Thai", "Vietnamese", "Indonesian", "Malay", "Filipino", "Tamil",
+  "Telugu", "Marathi", "Gujarati", "Kannada", "Malayalam", "Nepali", "Sinhala", "French", "Spanish", "Portuguese",
+  "German", "Italian", "Dutch", "Russian", "Ukrainian", "Polish", "Romanian", "Greek", "Swedish", "Norwegian",
+  "Danish", "Finnish", "Czech", "Slovak", "Hungarian", "Hebrew", "Swahili", "Amharic", "Hausa", "Yoruba", "Zulu"
+];
+
+// Offline UI translations. User-generated captions, comments, names and messages
+// remain unchanged because only exact, curated interface strings are translated.
+const UI_TRANSLATIONS = {
+  "Urdu": {
+    "Home":"ہوم","Following":"فالو کر رہے ہیں","For You":"آپ کے لیے","Profile":"پروفائل","Settings":"ترتیبات","Search":"تلاش","Create":"بنائیں","Upload":"اپ لوڈ","Inbox":"ان باکس","Messages":"پیغامات","Comments":"تبصرے","Likes":"پسندیدگیاں","Followers":"فالوورز","Message":"پیغام","Edit Profile":"پروفائل میں ترمیم","Save":"محفوظ کریں","Cancel":"منسوخ","Continue":"جاری رکھیں","Back":"واپس","Next":"اگلا","Post":"پوسٹ","Caption":"کیپشن","Public":"عوامی","Private":"نجی","Notifications":"اطلاعات","Help & Support":"مدد اور سپورٹ","Log Out":"لاگ آؤٹ","App Language":"ایپ کی زبان","Choose Your Language":"اپنی زبان منتخب کریں","Select the language you want Gen Video Live to use.":"Gen Video Live کے لیے اپنی پسند کی زبان منتخب کریں۔","Automatic (Device)":"خودکار (ڈیوائس)","Save Language":"زبان محفوظ کریں"},
+  "Sindhi": {
+    "Home":"گهر","Following":"فالو ڪري رهيا آهيو","For You":"توهان لاءِ","Profile":"پروفائل","Settings":"سيٽنگون","Search":"ڳولا","Create":"ٺاهيو","Upload":"اپلوڊ","Inbox":"انباڪس","Messages":"پيغام","Comments":"تبصرا","Likes":"پسند","Followers":"فالوورز","Message":"پيغام","Edit Profile":"پروفائل تبديل ڪريو","Save":"محفوظ ڪريو","Cancel":"رد ڪريو","Continue":"جاري رکو","Back":"واپس","Next":"اڳيون","Post":"پوسٽ","Caption":"ڪيپشن","Public":"عوامي","Private":"خانگي","Notifications":"اطلاع","Help & Support":"مدد ۽ سپورٽ","Log Out":"لاگ آئوٽ","App Language":"ايپ جي ٻولي","Choose Your Language":"پنهنجي ٻولي چونڊيو","Select the language you want Gen Video Live to use.":"Gen Video Live لاءِ پنهنجي پسند جي ٻولي چونڊيو.","Automatic (Device)":"خودڪار (ڊيوائس)","Save Language":"ٻولي محفوظ ڪريو"},
+  "Arabic": {
+    "Home":"الرئيسية","Following":"المتابَعون","For You":"لك","Profile":"الملف الشخصي","Settings":"الإعدادات","Search":"بحث","Create":"إنشاء","Upload":"رفع","Inbox":"الوارد","Messages":"الرسائل","Comments":"التعليقات","Likes":"الإعجابات","Followers":"المتابعون","Message":"رسالة","Edit Profile":"تعديل الملف الشخصي","Save":"حفظ","Cancel":"إلغاء","Continue":"متابعة","Back":"رجوع","Next":"التالي","Post":"منشور","Caption":"الوصف","Public":"عام","Private":"خاص","Notifications":"الإشعارات","Help & Support":"المساعدة والدعم","Log Out":"تسجيل الخروج","App Language":"لغة التطبيق","Choose Your Language":"اختر لغتك","Select the language you want Gen Video Live to use.":"اختر اللغة التي تريد أن يستخدمها Gen Video Live.","Automatic (Device)":"تلقائي (الجهاز)","Save Language":"حفظ اللغة"},
+  "Hindi": {
+    "Home":"होम","Following":"फ़ॉलो कर रहे हैं","For You":"आपके लिए","Profile":"प्रोफ़ाइल","Settings":"सेटिंग्स","Search":"खोजें","Create":"बनाएँ","Upload":"अपलोड","Inbox":"इनबॉक्स","Messages":"संदेश","Comments":"टिप्पणियाँ","Likes":"पसंद","Followers":"फ़ॉलोअर्स","Message":"संदेश","Edit Profile":"प्रोफ़ाइल संपादित करें","Save":"सेव करें","Cancel":"रद्द करें","Continue":"जारी रखें","Back":"वापस","Next":"अगला","Post":"पोस्ट","Caption":"कैप्शन","Public":"सार्वजनिक","Private":"निजी","Notifications":"सूचनाएँ","Help & Support":"मदद और सहायता","Log Out":"लॉग आउट","App Language":"ऐप की भाषा","Choose Your Language":"अपनी भाषा चुनें","Select the language you want Gen Video Live to use.":"Gen Video Live के लिए अपनी पसंद की भाषा चुनें।","Automatic (Device)":"स्वचालित (डिवाइस)","Save Language":"भाषा सेव करें"},
+  "Bengali": {
+    "Home":"হোম","Following":"যাদের অনুসরণ করছেন","For You":"আপনার জন্য","Profile":"প্রোফাইল","Settings":"সেটিংস","Search":"খুঁজুন","Create":"তৈরি করুন","Upload":"আপলোড","Inbox":"ইনবক্স","Messages":"বার্তা","Comments":"মন্তব্য","Likes":"লাইক","Followers":"অনুসারী","Message":"বার্তা","Edit Profile":"প্রোফাইল সম্পাদনা","Save":"সংরক্ষণ","Cancel":"বাতিল","Continue":"চালিয়ে যান","Back":"ফিরে যান","Next":"পরবর্তী","Post":"পোস্ট","Caption":"ক্যাপশন","Public":"সর্বজনীন","Private":"ব্যক্তিগত","Notifications":"বিজ্ঞপ্তি","Help & Support":"সহায়তা ও সমর্থন","Log Out":"লগ আউট","App Language":"অ্যাপের ভাষা","Choose Your Language":"আপনার ভাষা বেছে নিন","Select the language you want Gen Video Live to use.":"Gen Video Live-এর জন্য আপনার পছন্দের ভাষা বেছে নিন।","Automatic (Device)":"স্বয়ংক্রিয় (ডিভাইস)","Save Language":"ভাষা সংরক্ষণ"},
+  "Punjabi": {
+    "Home":"ਘਰ","Following":"ਫਾਲੋ ਕਰ ਰਹੇ ਹੋ","For You":"ਤੁਹਾਡੇ ਲਈ","Profile":"ਪ੍ਰੋਫ਼ਾਈਲ","Settings":"ਸੈਟਿੰਗਾਂ","Search":"ਖੋਜੋ","Create":"ਬਣਾਓ","Upload":"ਅੱਪਲੋਡ","Inbox":"ਇਨਬਾਕਸ","Messages":"ਸੁਨੇਹੇ","Comments":"ਟਿੱਪਣੀਆਂ","Likes":"ਪਸੰਦ","Followers":"ਫਾਲੋਅਰਜ਼","Message":"ਸੁਨੇਹਾ","Edit Profile":"ਪ੍ਰੋਫ਼ਾਈਲ ਸੋਧੋ","Save":"ਸੇਵ ਕਰੋ","Cancel":"ਰੱਦ ਕਰੋ","Continue":"ਜਾਰੀ ਰੱਖੋ","Back":"ਵਾਪਸ","Next":"ਅੱਗੇ","Post":"ਪੋਸਟ","Caption":"ਕੈਪਸ਼ਨ","Public":"ਜਨਤਕ","Private":"ਨਿੱਜੀ","Notifications":"ਸੂਚਨਾਵਾਂ","Help & Support":"ਮਦਦ ਅਤੇ ਸਹਾਇਤਾ","Log Out":"ਲਾਗ ਆਉਟ","App Language":"ਐਪ ਦੀ ਭਾਸ਼ਾ","Choose Your Language":"ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ","Select the language you want Gen Video Live to use.":"Gen Video Live ਲਈ ਆਪਣੀ ਪਸੰਦ ਦੀ ਭਾਸ਼ਾ ਚੁਣੋ।","Automatic (Device)":"ਆਟੋਮੈਟਿਕ (ਡਿਵਾਈਸ)","Save Language":"ਭਾਸ਼ਾ ਸੇਵ ਕਰੋ"},
+  "Pashto": {
+    "Home":"کور","Following":"تعقیب شوي","For You":"ستاسو لپاره","Profile":"پروفایل","Settings":"امستنې","Search":"لټون","Create":"جوړول","Upload":"پورته کول","Inbox":"ان‌باکس","Messages":"پیغامونه","Comments":"تبصرې","Likes":"خوښونې","Followers":"تعقیبوونکي","Message":"پیغام","Edit Profile":"پروفایل سمول","Save":"خوندي کول","Cancel":"لغوه کول","Continue":"دوام ورکړئ","Back":"شاته","Next":"بل","Post":"پوسټ","Caption":"سرلیک","Public":"عام","Private":"شخصي","Notifications":"خبرتیاوې","Help & Support":"مرسته او ملاتړ","Log Out":"وتل","App Language":"د اپ ژبه","Choose Your Language":"خپله ژبه وټاکئ","Select the language you want Gen Video Live to use.":"د Gen Video Live لپاره خپله خوښه ژبه وټاکئ.","Automatic (Device)":"اتومات (وسیله)","Save Language":"ژبه خوندي کړئ"},
+  "Persian": {
+    "Home":"خانه","Following":"دنبال‌شده‌ها","For You":"برای شما","Profile":"نمایه","Settings":"تنظیمات","Search":"جستجو","Create":"ایجاد","Upload":"بارگذاری","Inbox":"صندوق ورودی","Messages":"پیام‌ها","Comments":"دیدگاه‌ها","Likes":"پسندها","Followers":"دنبال‌کنندگان","Message":"پیام","Edit Profile":"ویرایش نمایه","Save":"ذخیره","Cancel":"لغو","Continue":"ادامه","Back":"بازگشت","Next":"بعدی","Post":"پست","Caption":"توضیح","Public":"عمومی","Private":"خصوصی","Notifications":"اعلان‌ها","Help & Support":"راهنما و پشتیبانی","Log Out":"خروج","App Language":"زبان برنامه","Choose Your Language":"زبان خود را انتخاب کنید","Select the language you want Gen Video Live to use.":"زبان موردنظر برای Gen Video Live را انتخاب کنید.","Automatic (Device)":"خودکار (دستگاه)","Save Language":"ذخیره زبان"},
+  "Turkish": {
+    "Home":"Ana Sayfa","Following":"Takip Edilenler","For You":"Sana Özel","Profile":"Profil","Settings":"Ayarlar","Search":"Ara","Create":"Oluştur","Upload":"Yükle","Inbox":"Gelen Kutusu","Messages":"Mesajlar","Comments":"Yorumlar","Likes":"Beğeniler","Followers":"Takipçiler","Message":"Mesaj","Edit Profile":"Profili Düzenle","Save":"Kaydet","Cancel":"İptal","Continue":"Devam Et","Back":"Geri","Next":"İleri","Post":"Gönderi","Caption":"Açıklama","Public":"Herkese Açık","Private":"Özel","Notifications":"Bildirimler","Help & Support":"Yardım ve Destek","Log Out":"Çıkış Yap","App Language":"Uygulama Dili","Choose Your Language":"Dilinizi Seçin","Select the language you want Gen Video Live to use.":"Gen Video Live uygulamasının kullanacağı dili seçin.","Automatic (Device)":"Otomatik (Cihaz)","Save Language":"Dili Kaydet"},
+  "French": {
+    "Home":"Accueil","Following":"Abonnements","For You":"Pour vous","Profile":"Profil","Settings":"Paramètres","Search":"Rechercher","Create":"Créer","Upload":"Importer","Inbox":"Boîte de réception","Messages":"Messages","Comments":"Commentaires","Likes":"J’aime","Followers":"Abonnés","Message":"Message","Edit Profile":"Modifier le profil","Save":"Enregistrer","Cancel":"Annuler","Continue":"Continuer","Back":"Retour","Next":"Suivant","Post":"Publication","Caption":"Légende","Public":"Public","Private":"Privé","Notifications":"Notifications","Help & Support":"Aide et assistance","Log Out":"Se déconnecter","App Language":"Langue de l’application","Choose Your Language":"Choisissez votre langue","Select the language you want Gen Video Live to use.":"Choisissez la langue à utiliser dans Gen Video Live.","Automatic (Device)":"Automatique (appareil)","Save Language":"Enregistrer la langue"},
+  "Spanish": {
+    "Home":"Inicio","Following":"Siguiendo","For You":"Para ti","Profile":"Perfil","Settings":"Configuración","Search":"Buscar","Create":"Crear","Upload":"Subir","Inbox":"Bandeja de entrada","Messages":"Mensajes","Comments":"Comentarios","Likes":"Me gusta","Followers":"Seguidores","Message":"Mensaje","Edit Profile":"Editar perfil","Save":"Guardar","Cancel":"Cancelar","Continue":"Continuar","Back":"Atrás","Next":"Siguiente","Post":"Publicación","Caption":"Descripción","Public":"Público","Private":"Privado","Notifications":"Notificaciones","Help & Support":"Ayuda y soporte","Log Out":"Cerrar sesión","App Language":"Idioma de la aplicación","Choose Your Language":"Elige tu idioma","Select the language you want Gen Video Live to use.":"Selecciona el idioma que usará Gen Video Live.","Automatic (Device)":"Automático (dispositivo)","Save Language":"Guardar idioma"},
+  "Portuguese": {
+    "Home":"Início","Following":"Seguindo","For You":"Para você","Profile":"Perfil","Settings":"Configurações","Search":"Pesquisar","Create":"Criar","Upload":"Enviar","Inbox":"Caixa de entrada","Messages":"Mensagens","Comments":"Comentários","Likes":"Curtidas","Followers":"Seguidores","Message":"Mensagem","Edit Profile":"Editar perfil","Save":"Salvar","Cancel":"Cancelar","Continue":"Continuar","Back":"Voltar","Next":"Próximo","Post":"Publicação","Caption":"Legenda","Public":"Público","Private":"Privado","Notifications":"Notificações","Help & Support":"Ajuda e suporte","Log Out":"Sair","App Language":"Idioma do aplicativo","Choose Your Language":"Escolha seu idioma","Select the language you want Gen Video Live to use.":"Selecione o idioma que o Gen Video Live deve usar.","Automatic (Device)":"Automático (dispositivo)","Save Language":"Salvar idioma"},
+  "German": {
+    "Home":"Startseite","Following":"Folge ich","For You":"Für dich","Profile":"Profil","Settings":"Einstellungen","Search":"Suchen","Create":"Erstellen","Upload":"Hochladen","Inbox":"Posteingang","Messages":"Nachrichten","Comments":"Kommentare","Likes":"Gefällt mir","Followers":"Follower","Message":"Nachricht","Edit Profile":"Profil bearbeiten","Save":"Speichern","Cancel":"Abbrechen","Continue":"Weiter","Back":"Zurück","Next":"Weiter","Post":"Beitrag","Caption":"Bildunterschrift","Public":"Öffentlich","Private":"Privat","Notifications":"Mitteilungen","Help & Support":"Hilfe und Support","Log Out":"Abmelden","App Language":"App-Sprache","Choose Your Language":"Sprache auswählen","Select the language you want Gen Video Live to use.":"Wähle die Sprache für Gen Video Live aus.","Automatic (Device)":"Automatisch (Gerät)","Save Language":"Sprache speichern"},
+  "Italian": {
+    "Home":"Home","Following":"Seguiti","For You":"Per te","Profile":"Profilo","Settings":"Impostazioni","Search":"Cerca","Create":"Crea","Upload":"Carica","Inbox":"Posta in arrivo","Messages":"Messaggi","Comments":"Commenti","Likes":"Mi piace","Followers":"Follower","Message":"Messaggio","Edit Profile":"Modifica profilo","Save":"Salva","Cancel":"Annulla","Continue":"Continua","Back":"Indietro","Next":"Avanti","Post":"Post","Caption":"Didascalia","Public":"Pubblico","Private":"Privato","Notifications":"Notifiche","Help & Support":"Aiuto e supporto","Log Out":"Esci","App Language":"Lingua dell’app","Choose Your Language":"Scegli la tua lingua","Select the language you want Gen Video Live to use.":"Seleziona la lingua da usare in Gen Video Live.","Automatic (Device)":"Automatico (dispositivo)","Save Language":"Salva lingua"},
+  "Indonesian": {
+    "Home":"Beranda","Following":"Mengikuti","For You":"Untuk Anda","Profile":"Profil","Settings":"Pengaturan","Search":"Cari","Create":"Buat","Upload":"Unggah","Inbox":"Kotak Masuk","Messages":"Pesan","Comments":"Komentar","Likes":"Suka","Followers":"Pengikut","Message":"Pesan","Edit Profile":"Edit Profil","Save":"Simpan","Cancel":"Batal","Continue":"Lanjutkan","Back":"Kembali","Next":"Berikutnya","Post":"Postingan","Caption":"Keterangan","Public":"Publik","Private":"Pribadi","Notifications":"Notifikasi","Help & Support":"Bantuan & Dukungan","Log Out":"Keluar","App Language":"Bahasa Aplikasi","Choose Your Language":"Pilih Bahasa Anda","Select the language you want Gen Video Live to use.":"Pilih bahasa yang akan digunakan Gen Video Live.","Automatic (Device)":"Otomatis (Perangkat)","Save Language":"Simpan Bahasa"},
+  "Chinese (Simplified)": {
+    "Home":"首页","Following":"关注","For You":"为你推荐","Profile":"个人资料","Settings":"设置","Search":"搜索","Create":"创建","Upload":"上传","Inbox":"收件箱","Messages":"消息","Comments":"评论","Likes":"点赞","Followers":"粉丝","Message":"消息","Edit Profile":"编辑个人资料","Save":"保存","Cancel":"取消","Continue":"继续","Back":"返回","Next":"下一步","Post":"帖子","Caption":"说明","Public":"公开","Private":"私密","Notifications":"通知","Help & Support":"帮助与支持","Log Out":"退出登录","App Language":"应用语言","Choose Your Language":"选择语言","Select the language you want Gen Video Live to use.":"选择 Gen Video Live 使用的语言。","Automatic (Device)":"自动（设备）","Save Language":"保存语言"},
+  "Japanese": {
+    "Home":"ホーム","Following":"フォロー中","For You":"おすすめ","Profile":"プロフィール","Settings":"設定","Search":"検索","Create":"作成","Upload":"アップロード","Inbox":"受信箱","Messages":"メッセージ","Comments":"コメント","Likes":"いいね","Followers":"フォロワー","Message":"メッセージ","Edit Profile":"プロフィールを編集","Save":"保存","Cancel":"キャンセル","Continue":"続行","Back":"戻る","Next":"次へ","Post":"投稿","Caption":"キャプション","Public":"公開","Private":"非公開","Notifications":"通知","Help & Support":"ヘルプとサポート","Log Out":"ログアウト","App Language":"アプリの言語","Choose Your Language":"言語を選択","Select the language you want Gen Video Live to use.":"Gen Video Liveで使用する言語を選択してください。","Automatic (Device)":"自動（端末）","Save Language":"言語を保存"},
+  "Korean": {
+    "Home":"홈","Following":"팔로잉","For You":"추천","Profile":"프로필","Settings":"설정","Search":"검색","Create":"만들기","Upload":"업로드","Inbox":"받은 편지함","Messages":"메시지","Comments":"댓글","Likes":"좋아요","Followers":"팔로워","Message":"메시지","Edit Profile":"프로필 수정","Save":"저장","Cancel":"취소","Continue":"계속","Back":"뒤로","Next":"다음","Post":"게시물","Caption":"설명","Public":"공개","Private":"비공개","Notifications":"알림","Help & Support":"도움말 및 지원","Log Out":"로그아웃","App Language":"앱 언어","Choose Your Language":"언어 선택","Select the language you want Gen Video Live to use.":"Gen Video Live에서 사용할 언어를 선택하세요.","Automatic (Device)":"자동(기기)","Save Language":"언어 저장"}
+ };
+const CORE_TRANSLATION_KEYS = ["Home","Following","For You","Profile","Settings","Search","Create","Upload","Inbox","Messages","Comments","Likes","Followers","Save","Cancel","Continue","Back","Next","Post","Public","Private","Notifications","Log Out","App Language","Choose Your Language","Save Language"];
+const EXTRA_CORE_TRANSLATIONS = {
+  "Malay":["Laman Utama","Mengikuti","Untuk Anda","Profil","Tetapan","Cari","Cipta","Muat Naik","Peti Masuk","Mesej","Komen","Suka","Pengikut","Simpan","Batal","Teruskan","Kembali","Seterusnya","Siaran","Awam","Peribadi","Pemberitahuan","Log Keluar","Bahasa Aplikasi","Pilih Bahasa Anda","Simpan Bahasa"],
+  "Filipino":["Home","Sinusundan","Para sa Iyo","Profile","Mga Setting","Maghanap","Gumawa","Mag-upload","Inbox","Mga Mensahe","Mga Komento","Mga Like","Mga Tagasubaybay","I-save","Kanselahin","Magpatuloy","Bumalik","Susunod","Post","Pampubliko","Pribado","Mga Notification","Mag-log out","Wika ng App","Piliin ang Iyong Wika","I-save ang Wika"],
+  "Thai":["หน้าหลัก","กำลังติดตาม","สำหรับคุณ","โปรไฟล์","การตั้งค่า","ค้นหา","สร้าง","อัปโหลด","กล่องข้อความ","ข้อความ","ความคิดเห็น","ถูกใจ","ผู้ติดตาม","บันทึก","ยกเลิก","ดำเนินการต่อ","ย้อนกลับ","ถัดไป","โพสต์","สาธารณะ","ส่วนตัว","การแจ้งเตือน","ออกจากระบบ","ภาษาของแอป","เลือกภาษาของคุณ","บันทึกภาษา"],
+  "Vietnamese":["Trang chủ","Đang theo dõi","Dành cho bạn","Hồ sơ","Cài đặt","Tìm kiếm","Tạo","Tải lên","Hộp thư","Tin nhắn","Bình luận","Lượt thích","Người theo dõi","Lưu","Hủy","Tiếp tục","Quay lại","Tiếp theo","Bài đăng","Công khai","Riêng tư","Thông báo","Đăng xuất","Ngôn ngữ ứng dụng","Chọn ngôn ngữ của bạn","Lưu ngôn ngữ"],
+  "Dutch":["Home","Volgend","Voor jou","Profiel","Instellingen","Zoeken","Maken","Uploaden","Inbox","Berichten","Reacties","Vind-ik-leuks","Volgers","Opslaan","Annuleren","Doorgaan","Terug","Volgende","Bericht","Openbaar","Privé","Meldingen","Uitloggen","App-taal","Kies je taal","Taal opslaan"],
+  "Russian":["Главная","Подписки","Для вас","Профиль","Настройки","Поиск","Создать","Загрузить","Входящие","Сообщения","Комментарии","Нравится","Подписчики","Сохранить","Отмена","Продолжить","Назад","Далее","Публикация","Публичный","Приватный","Уведомления","Выйти","Язык приложения","Выберите язык","Сохранить язык"],
+  "Ukrainian":["Головна","Підписки","Для вас","Профіль","Налаштування","Пошук","Створити","Завантажити","Вхідні","Повідомлення","Коментарі","Подобається","Підписники","Зберегти","Скасувати","Продовжити","Назад","Далі","Допиc","Публічний","Приватний","Сповіщення","Вийти","Мова застосунку","Оберіть мову","Зберегти мову"],
+  "Polish":["Strona główna","Obserwowani","Dla Ciebie","Profil","Ustawienia","Szukaj","Utwórz","Prześlij","Skrzynka odbiorcza","Wiadomości","Komentarze","Polubienia","Obserwujący","Zapisz","Anuluj","Kontynuuj","Wstecz","Dalej","Post","Publiczny","Prywatny","Powiadomienia","Wyloguj","Język aplikacji","Wybierz język","Zapisz język"],
+  "Romanian":["Acasă","Urmărești","Pentru tine","Profil","Setări","Caută","Creează","Încarcă","Mesaje primite","Mesaje","Comentarii","Aprecieri","Urmăritori","Salvează","Anulează","Continuă","Înapoi","Următorul","Postare","Public","Privat","Notificări","Deconectare","Limba aplicației","Alege limba","Salvează limba"],
+  "Greek":["Αρχική","Ακολουθείτε","Για εσάς","Προφίλ","Ρυθμίσεις","Αναζήτηση","Δημιουργία","Μεταφόρτωση","Εισερχόμενα","Μηνύματα","Σχόλια","Μου αρέσει","Ακόλουθοι","Αποθήκευση","Ακύρωση","Συνέχεια","Πίσω","Επόμενο","Ανάρτηση","Δημόσιο","Ιδιωτικό","Ειδοποιήσεις","Αποσύνδεση","Γλώσσα εφαρμογής","Επιλέξτε γλώσσα","Αποθήκευση γλώσσας"],
+  "Swedish":["Hem","Följer","För dig","Profil","Inställningar","Sök","Skapa","Ladda upp","Inkorg","Meddelanden","Kommentarer","Gilla-markeringar","Följare","Spara","Avbryt","Fortsätt","Tillbaka","Nästa","Inlägg","Offentlig","Privat","Aviseringar","Logga ut","Appspråk","Välj språk","Spara språk"],
+  "Norwegian":["Hjem","Følger","For deg","Profil","Innstillinger","Søk","Opprett","Last opp","Innboks","Meldinger","Kommentarer","Liker","Følgere","Lagre","Avbryt","Fortsett","Tilbake","Neste","Innlegg","Offentlig","Privat","Varsler","Logg ut","Appspråk","Velg språk","Lagre språk"],
+  "Danish":["Hjem","Følger","Til dig","Profil","Indstillinger","Søg","Opret","Upload","Indbakke","Beskeder","Kommentarer","Synes godt om","Følgere","Gem","Annuller","Fortsæt","Tilbage","Næste","Opslag","Offentlig","Privat","Meddelelser","Log ud","App-sprog","Vælg sprog","Gem sprog"],
+  "Finnish":["Etusivu","Seurataan","Sinulle","Profiili","Asetukset","Haku","Luo","Lataa","Saapuneet","Viestit","Kommentit","Tykkäykset","Seuraajat","Tallenna","Peruuta","Jatka","Takaisin","Seuraava","Julkaisu","Julkinen","Yksityinen","Ilmoitukset","Kirjaudu ulos","Sovelluksen kieli","Valitse kieli","Tallenna kieli"],
+  "Czech":["Domů","Sleduji","Pro tebe","Profil","Nastavení","Hledat","Vytvořit","Nahrát","Doručená pošta","Zprávy","Komentáře","To se mi líbí","Sledující","Uložit","Zrušit","Pokračovat","Zpět","Další","Příspěvek","Veřejné","Soukromé","Oznámení","Odhlásit se","Jazyk aplikace","Vyberte jazyk","Uložit jazyk"],
+  "Slovak":["Domov","Sledované","Pre teba","Profil","Nastavenia","Hľadať","Vytvoriť","Nahrať","Doručená pošta","Správy","Komentáre","Páči sa mi","Sledovatelia","Uložiť","Zrušiť","Pokračovať","Späť","Ďalej","Príspevok","Verejné","Súkromné","Upozornenia","Odhlásiť sa","Jazyk aplikácie","Vyberte jazyk","Uložiť jazyk"],
+  "Hungarian":["Kezdőlap","Követed","Neked","Profil","Beállítások","Keresés","Létrehozás","Feltöltés","Beérkező üzenetek","Üzenetek","Hozzászólások","Kedvelések","Követők","Mentés","Mégse","Folytatás","Vissza","Következő","Bejegyzés","Nyilvános","Privát","Értesítések","Kijelentkezés","Alkalmazás nyelve","Válassz nyelvet","Nyelv mentése"],
+  "Hebrew":["בית","במעקב","בשבילך","פרופיל","הגדרות","חיפוש","יצירה","העלאה","תיבת דואר","הודעות","תגובות","לייקים","עוקבים","שמירה","ביטול","המשך","חזרה","הבא","פוסט","ציבורי","פרטי","התראות","התנתקות","שפת האפליקציה","בחרו שפה","שמירת שפה"],
+  "Swahili":["Nyumbani","Unafuata","Kwa Ajili Yako","Wasifu","Mipangilio","Tafuta","Unda","Pakia","Kikasha","Ujumbe","Maoni","Vipendwa","Wafuasi","Hifadhi","Ghairi","Endelea","Rudi","Inayofuata","Chapisho","Hadharani","Binafsi","Arifa","Toka","Lugha ya Programu","Chagua Lugha Yako","Hifadhi Lugha"],
+  "Nepali":["गृहपृष्ठ","फलो गरिएका","तपाईंका लागि","प्रोफाइल","सेटिङहरू","खोज्नुहोस्","बनाउनुहोस्","अपलोड","इनबक्स","सन्देशहरू","टिप्पणीहरू","मन परेका","फलोअरहरू","सेभ गर्नुहोस्","रद्द गर्नुहोस्","जारी राख्नुहोस्","पछाडि","अर्को","पोस्ट","सार्वजनिक","निजी","सूचनाहरू","लग आउट","एपको भाषा","आफ्नो भाषा छान्नुहोस्","भाषा सेभ गर्नुहोस्"],
+  "Sinhala":["මුල් පිටුව","අනුගමනය කරනවා","ඔබ සඳහා","පැතිකඩ","සැකසුම්","සොයන්න","සාදන්න","උඩුගත කරන්න","එන ලිපි","පණිවිඩ","අදහස්","කැමැත්ත","අනුගාමිකයන්","සුරකින්න","අවලංගු කරන්න","ඉදිරියට යන්න","ආපසු","ඊළඟ","පළ කිරීම","පොදු","පෞද්ගලික","දැනුම්දීම්","ඉවත් වන්න","යෙදුමේ භාෂාව","ඔබේ භාෂාව තෝරන්න","භාෂාව සුරකින්න"],
+  "Tamil":["முகப்பு","பின்தொடர்பவை","உங்களுக்காக","சுயவிவரம்","அமைப்புகள்","தேடல்","உருவாக்கு","பதிவேற்று","உள்பெட்டி","செய்திகள்","கருத்துகள்","விருப்பங்கள்","பின்தொடர்பவர்கள்","சேமி","ரத்து செய்","தொடரவும்","பின்செல்","அடுத்து","பதிவு","பொது","தனிப்பட்ட","அறிவிப்புகள்","வெளியேறு","செயலி மொழி","உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்","மொழியைச் சேமி"],
+  "Telugu":["హోమ్","ఫాలో అవుతున్నవి","మీ కోసం","ప్రొఫైల్","సెట్టింగ్‌లు","వెతకండి","సృష్టించండి","అప్‌లోడ్","ఇన్‌బాక్స్","సందేశాలు","వ్యాఖ్యలు","లైక్‌లు","ఫాలోవర్లు","సేవ్ చేయండి","రద్దు చేయండి","కొనసాగించండి","వెనక్కి","తర్వాత","పోస్ట్","పబ్లిక్","ప్రైవేట్","నోటిఫికేషన్‌లు","లాగ్ అవుట్","యాప్ భాష","మీ భాషను ఎంచుకోండి","భాషను సేవ్ చేయండి"],
+  "Marathi":["मुख्यपृष्ठ","फॉलो करत आहात","तुमच्यासाठी","प्रोफाइल","सेटिंग्ज","शोधा","तयार करा","अपलोड","इनबॉक्स","संदेश","टिप्पण्या","आवडी","फॉलोअर्स","जतन करा","रद्द करा","पुढे जा","मागे","पुढील","पोस्ट","सार्वजनिक","खाजगी","सूचना","लॉग आउट","अॅपची भाषा","तुमची भाषा निवडा","भाषा जतन करा"],
+  "Gujarati":["હોમ","ફોલો કરી રહ્યા છો","તમારા માટે","પ્રોફાઇલ","સેટિંગ્સ","શોધો","બનાવો","અપલોડ","ઇનબોક્સ","સંદેશા","ટિપ્પણીઓ","લાઇક્સ","ફોલોઅર્સ","સાચવો","રદ કરો","ચાલુ રાખો","પાછા","આગળ","પોસ્ટ","જાહેર","ખાનગી","સૂચનાઓ","લૉગ આઉટ","એપની ભાષા","તમારી ભાષા પસંદ કરો","ભાષા સાચવો"],
+  "Kannada":["ಮುಖಪುಟ","ಅನುಸರಿಸುತ್ತಿರುವವರು","ನಿಮಗಾಗಿ","ಪ್ರೊಫೈಲ್","ಸೆಟ್ಟಿಂಗ್‌ಗಳು","ಹುಡುಕಿ","ರಚಿಸಿ","ಅಪ್‌ಲೋಡ್","ಇನ್‌ಬಾಕ್ಸ್","ಸಂದೇಶಗಳು","ಕಾಮೆಂಟ್‌ಗಳು","ಇಷ್ಟಗಳು","ಅನುಯಾಯಿಗಳು","ಉಳಿಸಿ","ರದ್ದುಮಾಡಿ","ಮುಂದುವರಿಸಿ","ಹಿಂದೆ","ಮುಂದೆ","ಪೋಸ್ಟ್","ಸಾರ್ವಜನಿಕ","ಖಾಸಗಿ","ಅಧಿಸೂಚನೆಗಳು","ಲಾಗ್ ಔಟ್","ಆ್ಯಪ್ ಭಾಷೆ","ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ","ಭಾಷೆಯನ್ನು ಉಳಿಸಿ"],
+  "Malayalam":["ഹോം","ഫോളോ ചെയ്യുന്നത്","നിങ്ങൾക്കായി","പ്രൊഫൈൽ","ക്രമീകരണങ്ങൾ","തിരയുക","സൃഷ്ടിക്കുക","അപ്‌ലോഡ്","ഇൻബോക്സ്","സന്ദേശങ്ങൾ","അഭിപ്രായങ്ങൾ","ലൈക്കുകൾ","ഫോളോവേഴ്സ്","സേവ് ചെയ്യുക","റദ്ദാക്കുക","തുടരുക","തിരികെ","അടുത്തത്","പോസ്റ്റ്","പൊതു","സ്വകാര്യം","അറിയിപ്പുകൾ","ലോഗ് ഔട്ട്","ആപ്പിന്റെ ഭാഷ","നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക","ഭാഷ സേവ് ചെയ്യുക"],
+  "Amharic":["መነሻ","የሚከተሉት","ለእርስዎ","መገለጫ","ቅንብሮች","ፈልግ","ፍጠር","ስቀል","ገቢ መልዕክቶች","መልዕክቶች","አስተያየቶች","የተወደዱ","ተከታዮች","አስቀምጥ","ሰርዝ","ቀጥል","ተመለስ","ቀጣይ","ልጥፍ","ይፋዊ","የግል","ማሳወቂያዎች","ውጣ","የመተግበሪያ ቋንቋ","ቋንቋዎን ይምረጡ","ቋንቋን አስቀምጥ"],
+  "Hausa":["Gida","Ana bi","Domin ku","Bayani","Saituna","Bincika","Ƙirƙira","Loda","Akwatin saƙo","Saƙonni","Sharhi","Abubuwan so","Masu bi","Ajiye","Soke","Ci gaba","Komawa","Na gaba","Wallafa","Na jama'a","Na sirri","Sanarwa","Fita","Harshen manhaja","Zaɓi harshenka","Ajiye harshe"],
+  "Yoruba":["Ilé","Àwọn tí o ń tẹ̀lé","Fún ẹ","Àkọọ́lẹ̀","Ètò","Wá","Ṣẹ̀dá","Gbé sókè","Àpótí ìfiranṣẹ́","Ìfiranṣẹ́","Àwọn ọ̀rọ̀ asọyé","Àwọn ìfẹ́","Àwọn ọmọlẹ́yìn","Fipamọ́","Fagilé","Tẹ̀síwájú","Padà","Tó kàn","Ìfìwéránṣẹ́","Fẹ́ gbogbo ènìyàn","Ìkọ̀kọ̀","Àwọn ìfitónilétí","Jáde","Èdè ìṣàfilọ́lẹ̀","Yan èdè rẹ","Fipamọ́ èdè"],
+  "Zulu":["Ikhaya","Abalandelwayo","Okwakho","Iphrofayela","Izilungiselelo","Sesha","Dala","Layisha","Ibhokisi lokungenayo","Imilayezo","Amazwana","Okuthandwayo","Abalandeli","Londoloza","Khansela","Qhubeka","Emuva","Okulandelayo","Okuthunyelwe","Esidlangalaleni","Okuyimfihlo","Izaziso","Phuma","Ulimi lohlelo lokusebenza","Khetha ulimi lwakho","Londoloza ulimi"],
+  "Chinese (Traditional)":["首頁","追蹤中","為你推薦","個人資料","設定","搜尋","建立","上傳","收件匣","訊息","留言","讚","追蹤者","儲存","取消","繼續","返回","下一步","貼文","公開","私人","通知","登出","應用程式語言","選擇你的語言","儲存語言"]
+};
+for (const [language, values] of Object.entries(EXTRA_CORE_TRANSLATIONS)) {
+  UI_TRANSLATIONS[language] = {...(UI_TRANSLATIONS[language]||{}), ...Object.fromEntries(CORE_TRANSLATION_KEYS.map((key,index)=>[key,values[index]]))};
+}
+let ACTIVE_APP_LANGUAGE = "English";
+const RTL_LANGUAGES = ["Urdu","Sindhi","Arabic","Persian","Pashto","Hebrew"];
+function translateUI(value) {
+  if (typeof value !== "string") return value;
+  const dictionary = UI_TRANSLATIONS[ACTIVE_APP_LANGUAGE];
+  if (!dictionary) return value;
+  const trimmed = value.trim();
+  const translated = dictionary[trimmed];
+  if (!translated) return value;
+  const start = value.indexOf(trimmed);
+  return value.slice(0,start) + translated + value.slice(start+trimmed.length);
+}
+function Text({children, style, translate=false, ...props}) {
+  const originalText=typeof children==="string"?children:null;
+  const dictionaryText=translate&&originalText!==null?translateUI(originalText):null;
+  const targetLangCode=TRANSLATION_TARGET_CODES[ACTIVE_APP_LANGUAGE]||null;
+  const shouldAutoTranslate=!!(translate&&originalText&&dictionaryText===originalText&&targetLangCode&&ACTIVE_APP_LANGUAGE!=="English");
+  const [runtimeTranslation,setRuntimeTranslation]=useState("");
+  useEffect(()=>{
+    let active=true;
+    setRuntimeTranslation("");
+    if(shouldAutoTranslate) {
+      queueUITranslation(originalText,targetLangCode).then(value=>{if(active)setRuntimeTranslation(value);}).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  },[shouldAutoTranslate,originalText,targetLangCode]);
+  const translatedChildren = translate ? React.Children.map(children, child =>
+    typeof child === "string" ? (dictionaryText!==null?dictionaryText:(runtimeTranslation||child)) : child
+  ) : children;
+  const rtl = RTL_LANGUAGES.includes(ACTIVE_APP_LANGUAGE);
+  const rtlStyle = rtl ? {writingDirection:"rtl"} : null;
+  return <RNText {...props} style={rtlStyle ? [style,rtlStyle] : style}>{translatedChildren}</RNText>;
+}
+const Alert = {
+  alert: (title, message, buttons, options) => RNAlert.alert(
+    translateUI(title), translateUI(message),
+    Array.isArray(buttons) ? buttons.map(button => ({...button,text:translateUI(button.text)})) : buttons,
+    options
+  )
+};
+
+// User-generated messages, comments and video descriptions are translated only
+// when the viewer taps Translate. Original Firebase content is never changed.
+const TRANSLATION_ACTION_LABELS = {
+  "Urdu": {translate:"ترجمہ کریں", original:"اصل دکھائیں"},
+  "Sindhi": {translate:"ترجمو ڪريو", original:"اصل ڏيکاريو"},
+  "Arabic": {translate:"ترجمة", original:"عرض الأصل"},
+  "Hindi": {translate:"अनुवाद करें", original:"मूल दिखाएँ"},
+  "Bengali": {translate:"অনুবাদ করুন", original:"মূল দেখান"},
+  "Punjabi": {translate:"ਅਨੁਵਾਦ ਕਰੋ", original:"ਅਸਲ ਦਿਖਾਓ"},
+  "Pashto": {translate:"ژباړه", original:"اصلي وښایاست"},
+  "Persian": {translate:"ترجمه", original:"نمایش متن اصلی"},
+  "Turkish": {translate:"Çevir", original:"Orijinali göster"},
+  "Chinese (Simplified)": {translate:"翻译", original:"显示原文"},
+  "Chinese (Traditional)": {translate:"翻譯", original:"顯示原文"},
+  "Japanese": {translate:"翻訳", original:"原文を表示"},
+  "Korean": {translate:"번역", original:"원문 보기"},
+  "French": {translate:"Traduire", original:"Afficher l’original"},
+  "Spanish": {translate:"Traducir", original:"Mostrar original"},
+  "Portuguese": {translate:"Traduzir", original:"Mostrar original"},
+  "German": {translate:"Übersetzen", original:"Original anzeigen"},
+  "Italian": {translate:"Traduci", original:"Mostra originale"},
+  "Indonesian": {translate:"Terjemahkan", original:"Tampilkan asli"},
+  "Russian": {translate:"Перевести", original:"Показать оригинал"},
+  "English": {translate:"Translate", original:"Show original"}
+};
+
+const TRANSLATION_TARGET_CODES = {
+  "English":"en", "Urdu":"ur", "Arabic":"ar", "Hindi":"hi",
+  "Bengali":"bn", "Persian":"fa", "Turkish":"tr",
+  "Chinese (Simplified)":"zh", "Chinese (Traditional)":"zh",
+  "Japanese":"ja", "Korean":"ko", "Thai":"th", "Vietnamese":"vi",
+  "Indonesian":"id", "Malay":"ms", "Filipino":"tl", "Tamil":"ta",
+  "Telugu":"te", "Marathi":"mr", "Gujarati":"gu", "Kannada":"kn",
+  "French":"fr", "Spanish":"es", "Portuguese":"pt", "German":"de",
+  "Italian":"it", "Dutch":"nl", "Russian":"ru", "Ukrainian":"uk",
+  "Polish":"pl", "Romanian":"ro", "Greek":"el", "Swedish":"sv",
+  "Norwegian":"no", "Danish":"da", "Finnish":"fi", "Czech":"cs",
+  "Slovak":"sk", "Hungarian":"hu", "Hebrew":"he", "Swahili":"sw"
+};
+
+const UI_TRANSLATION_CACHE = new Map();
+const UI_TRANSLATION_PENDING = new Map();
+let UI_TRANSLATION_QUEUE = [];
+let UI_TRANSLATION_FLUSH_TIMER = null;
+function queueUITranslation(text,targetLangCode) {
+  const key=targetLangCode+"::"+text;
+  if(UI_TRANSLATION_CACHE.has(key)) return Promise.resolve(UI_TRANSLATION_CACHE.get(key));
+  if(UI_TRANSLATION_PENDING.has(key)) return UI_TRANSLATION_PENDING.get(key);
+  let resolveTask,rejectTask;
+  const promise=new Promise((resolve,reject)=>{resolveTask=resolve;rejectTask=reject;});
+  UI_TRANSLATION_PENDING.set(key,promise);
+  UI_TRANSLATION_QUEUE.push({key,text,targetLangCode,resolveTask,rejectTask});
+  if(!UI_TRANSLATION_FLUSH_TIMER) UI_TRANSLATION_FLUSH_TIMER=setTimeout(flushUITranslationQueue,90);
+  return promise;
+}
+async function flushUITranslationQueue() {
+  UI_TRANSLATION_FLUSH_TIMER=null;
+  const batch=UI_TRANSLATION_QUEUE.splice(0);
+  const groups=new Map();
+  batch.forEach(item=>{
+    if(!groups.has(item.targetLangCode)) groups.set(item.targetLangCode,[]);
+    groups.get(item.targetLangCode).push(item);
+  });
+  for(const [targetLangCode,items] of groups.entries()) {
+    try {
+      const result=await onTranslateTask({input:items.map(item=>item.text),targetLangCode,requiresWifi:false});
+      const values=Array.isArray(result?.translatedTexts)?result.translatedTexts:[];
+      items.forEach((item,index)=>{
+        const translated=String(values[index]||item.text);
+        UI_TRANSLATION_CACHE.set(item.key,translated);
+        UI_TRANSLATION_PENDING.delete(item.key);
+        item.resolveTask(translated);
+      });
+    } catch(error) {
+      items.forEach(item=>{UI_TRANSLATION_PENDING.delete(item.key);item.rejectTask(error);});
+    }
+  }
+  if(UI_TRANSLATION_QUEUE.length&&!UI_TRANSLATION_FLUSH_TIMER) UI_TRANSLATION_FLUSH_TIMER=setTimeout(flushUITranslationQueue,90);
+}
+
+async function translateUserGeneratedText(value) {
+  const input=String(value||"").trim();
+  if(!input) throw new Error("There is no text to translate.");
+  const targetLangCode=TRANSLATION_TARGET_CODES[ACTIVE_APP_LANGUAGE];
+  if(!targetLangCode) {
+    throw new Error("On-device translation is not available for "+ACTIVE_APP_LANGUAGE+" yet. Choose a supported app language in Settings.");
+  }
+  // Source language is intentionally omitted so ML Kit can identify it automatically.
+  // Missing language models are downloaded over Wi-Fi; later translations work offline.
+  const result=await onTranslateTask({input,targetLangCode,requiresWifi:false});
+  const translated=typeof result?.translatedTexts==="string"?result.translatedTexts:"";
+  if(!translated.trim()) throw new Error("Translation returned no text. Please try again.");
+  return translated;
+}
+
+function TranslatableText({text,style,numberOfLines,onLongPress}) {
+  const [translatedText,setTranslatedText]=useState("");
+  const [showTranslated,setShowTranslated]=useState(false);
+  const [translating,setTranslating]=useState(false);
+  async function handleTranslate() {
+    if(showTranslated) {setShowTranslated(false);return;}
+    if(translatedText) {setShowTranslated(true);return;}
+    if(translating) return;
+    setTranslating(true);
+    try {
+      const translated=await translateUserGeneratedText(text);
+      setTranslatedText(translated);
+      setShowTranslated(true);
+    } catch(error) {
+      const message=String(error?.message||"Translation failed.");
+      const modelDownloadFailed=error?.code==="MODEL_DOWNLOAD_FAILED"||message.toLowerCase().includes("model download");
+      Alert.alert("Translation",modelDownloadFailed?"Connect to Wi-Fi to download the language model. After the first download, translation can work offline.":message);
+    } finally {setTranslating(false);}
+  }
+  return (
+    <View style={{alignSelf:"stretch"}}>
+      <Text style={style} numberOfLines={numberOfLines} onLongPress={onLongPress}>{showTranslated?translatedText:String(text||"")}</Text>
+      {!!String(text||"").trim()&&<TouchableOpacity onPress={handleTranslate} disabled={translating} activeOpacity={0.75} style={{alignSelf:"flex-start",paddingVertical:3}}>
+        <Text style={{color:C.magenta,fontSize:11,fontWeight:"800"}}>{translating?"Translating...":(TRANSLATION_ACTION_LABELS[ACTIVE_APP_LANGUAGE]?.[showTranslated?"original":"translate"]||(showTranslated?"Show original":"Translate"))}</Text>
+      </TouchableOpacity>}
+    </View>
+  );
+}
 
 // Profile/feed mein sirf asli playable video posts dikhayein.
 function isRealVideoPost(post) {
-  return !!(post && typeof post.videoUrl === "string" && /^https?:\/\//i.test(post.videoUrl));
+  const hasVideo=!!(post && typeof post.videoUrl === "string" && /^https?:\/\//i.test(post.videoUrl));
+  const hasPhotos=!!(post && Array.isArray(post.photoUrls) && post.photoUrls.some(url=>typeof url==="string"&&/^https?:\/\//i.test(url)));
+  return hasVideo||hasPhotos;
 }
 
 // Profile grid thumbnail is generated from the exact uploaded video URL.
 // Do not use manually selected cover images or demo/sample artwork here.
 function getVideoThumbnail(post) {
   const url = post?.videoUrl || "";
-  if (!/^https?:\/\//i.test(url)) return "";
+  if (!/^https?:\/\//i.test(url)) {
+    const photo=Array.isArray(post?.photoUrls)?post.photoUrls.find(item=>typeof item==="string"&&/^https?:\/\//i.test(item)):"";
+    return photo||"";
+  }
   if (!url.includes("res.cloudinary.com") || !url.includes("/video/upload/")) return "";
   return url
     .replace("/video/upload/", "/video/upload/so_0,w_480,h_720,c_fill/")
@@ -54,7 +370,7 @@ function Button({ title, onPress, secondary, disabled, style }) {
       activeOpacity={0.8}
       style={[styles.button, secondary && styles.secondaryButton, disabled && {opacity:0.5}, style]}
     >
-      <Text style={styles.buttonText}>{title}</Text>
+      <Text translate style={styles.buttonText}>{translateUI(title)}</Text>
     </TouchableOpacity>
   );
 }
@@ -68,7 +384,7 @@ function NavItem({ icon, label, active, onPress }) {
           <View style={styles.createNavBlue}/>
           <View style={styles.createNavPink}/>
           <View style={styles.createNavWhite}>
-            <Text style={styles.createNavPlus}>+</Text>
+            <Text style={styles.createNavPlus} translate>+</Text>
           </View>
         </View>
       ) : icon === "home" ? (
@@ -95,15 +411,20 @@ function NavItem({ icon, label, active, onPress }) {
           <View style={[styles.navProfileShoulders,{borderColor:iconColor}]}/>
         </View>
       )}
-      <Text style={[styles.navLabel,{color:active?C.pink:C.gray}]}>{label}</Text>
+      <Text style={[styles.navLabel,{color:active?C.pink:C.gray}]}>{translateUI(label)}</Text>
     </TouchableOpacity>
   );
 }
 
-function SpinningDisc({ avatarUrl }) {
+function SpinningDisc({ avatarUrl, isPlaying=true }) {
   const spin = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if(!isPlaying) {
+      spin.stopAnimation();
+      spin.setValue(0);
+      return;
+    }
     const animation = Animated.loop(
       Animated.timing(spin,{
         toValue:1,duration:5000,useNativeDriver:true
@@ -111,7 +432,7 @@ function SpinningDisc({ avatarUrl }) {
     );
     animation.start();
     return () => animation.stop();
-  },[spin]);
+  },[spin,isPlaying]);
 
   const rotate = spin.interpolate({
     inputRange:[0,1],
@@ -124,7 +445,7 @@ function SpinningDisc({ avatarUrl }) {
         {avatarUrl ? (
           <Image source={{uri:avatarUrl}} style={styles.discAvatar}/>
         ) : (
-          <Text>👑</Text>
+          <Text translate>👑</Text>
         )}
       </View>
     </Animated.View>
@@ -133,8 +454,8 @@ function SpinningDisc({ avatarUrl }) {
 
 // REEL CARD
 function ReelCard({
-  reel,height,liked,saved,following,isActive,showViews=true,likeCount,commentCount=0,saveCount=0,
-  onLike,onDoubleLike,onSave,onFollow,onComment,onCommentLongPress,onQuickReaction,onShare,onSound,isOwner,onDelete
+  reel,height,liked,saved,following,isActive,autoplayEnabled=true,showViews=true,likeCount,commentCount=0,saveCount=0,shareCount=0,repostCount=0,reposted=false,
+  onLike,onDoubleLike,onSave,onFollow,onComment,onCommentLongPress,onQuickReaction,onShare,onRepost,onSound,onOpenProfile,isOwner,onDelete
 }) {
   const lastTapRef = useRef(0);
   const touchStartRef = useRef(null);
@@ -179,16 +500,18 @@ function ReelCard({
           source={{uri:reel.videoUrl}}
           style={styles.reelVideo}
           resizeMode={ResizeMode.COVER}
-          shouldPlay={!!isActive}
-          isMuted={!isActive}
-          volume={isActive?1:0}
+          shouldPlay={!!isActive&&autoplayEnabled}
+          isMuted={!isActive||!autoplayEnabled}
+          volume={isActive&&autoplayEnabled?1:0}
           isLooping
           useNativeControls={false}
         />
+      ) : reel.photoUrls?.length ? (
+        <Image source={{uri:reel.photoUrls[0]}} style={styles.reelVideo} resizeMode="contain"/>
       ) : (
         <View style={styles.reelCenter}>
           <Text style={styles.reelEmoji}>{reel.emoji||"🎬"}</Text>
-          <Text style={styles.demoLabel}>Sample Reel</Text>
+          <Text style={styles.demoLabel} translate>Sample Reel</Text>
         </View>
       )}
 
@@ -214,27 +537,37 @@ function ReelCard({
       )}
 
       <View style={styles.reelBottom}>
-        <Text style={styles.creatorName}>@{reel.creator||"Creator"}</Text>
-        <Text style={styles.caption}>{reel.caption||""}</Text>
+        {!!reel.repostedByUsername&&<Text style={styles.repostAttribution}>↻ Reposted by @{reel.repostedByUsername}</Text>}
+        <TouchableOpacity onPress={()=>onOpenProfile?.(reel.ownerId)} disabled={!reel.ownerId}><Text style={styles.creatorName}>@{reel.creator||"Creator"}</Text></TouchableOpacity>
+        <TranslatableText text={reel.caption||""} style={styles.caption}/>
+        <TouchableOpacity style={styles.audioLine} onPress={onSound} activeOpacity={0.85}>
+          <Text style={styles.musicNote} translate>♫</Text>
+          <Text style={styles.music} numberOfLines={1}>
+            {reel.music&&reel.music!=="Original Sound"?reel.music:`Original Sound · ${reel.soundCreator||reel.creator||"Creator"}`}
+          </Text>
+          <Text style={styles.audioArrow} translate>›</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.actionStack}>
         <View style={styles.creatorFollow}>
-          <View style={styles.creatorAvatarRing}>
+          <TouchableOpacity style={styles.creatorAvatarRing} onPress={()=>onOpenProfile?.(reel.ownerId)} disabled={!reel.ownerId}>
             {reel.avatarUrl ? (
               <Image source={{uri:reel.avatarUrl}} style={styles.creatorAvatarImage}/>
             ) : (
               <View style={styles.creatorAvatarFallback}>
-                <Text style={styles.avatarEmoji}>👤</Text>
+                <Text style={styles.avatarEmoji} translate>👤</Text>
               </View>
             )}
-          </View>
-          <TouchableOpacity
-            style={[styles.followPlus,following&&styles.followedButton]}
-            onPress={onFollow}
-          >
-            <Text style={styles.followPlusText}>{following?"✓":"+"}</Text>
           </TouchableOpacity>
+          {!isOwner&&(
+            <TouchableOpacity
+              style={[styles.followPlus,following&&styles.followedButton]}
+              onPress={onFollow}
+            >
+              <Text style={styles.followPlusText}>{following?"✓":"+"}</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <TouchableOpacity style={styles.actionButton} onPress={onLike}>
@@ -250,7 +583,7 @@ function ReelCard({
           onLongPress={()=>setShowReactionPicker(true)}
           delayLongPress={450}
         >
-          <Text style={styles.actionIcon}>💬</Text>
+          <Text style={styles.actionIcon} translate>💬</Text>
           <Text style={styles.actionCount}>{Number(commentCount||0).toLocaleString()}</Text>
         </TouchableOpacity>
         {showReactionPicker&&(
@@ -275,17 +608,21 @@ function ReelCard({
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionButton} onPress={onShare}>
-          <Text style={styles.actionIcon}>↗️</Text>
-          <Text style={styles.actionCount}>Share</Text>
+          <Text style={styles.actionIcon} translate>↗️</Text>
+          <Text style={styles.actionCount}>{Number(shareCount||0).toLocaleString()}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.actionButton} onPress={onRepost}>
+          <Text style={[styles.actionIcon,{color:reposted?C.magenta:C.white}]} translate>🔁</Text>
+          <Text style={styles.actionCount}>{Number(repostCount||0).toLocaleString()}</Text>
         </TouchableOpacity>
         {isOwner&&(
           <TouchableOpacity style={styles.postMoreButton} onPress={onDelete} accessibilityRole="button" accessibilityLabel="Delete your post">
-            <Text style={styles.postMoreText}>•••</Text>
+            <Text style={styles.postMoreText} translate>•••</Text>
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity style={styles.discButton} onPress={onSound}>
-          <SpinningDisc avatarUrl={reel.avatarUrl}/>
+        <TouchableOpacity style={styles.audioDiscButton} onPress={onSound} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Open sound details">
+          <SpinningDisc avatarUrl={reel.avatarUrl} isPlaying={!!isActive}/>
         </TouchableOpacity>
       </View>
     </View>
@@ -293,26 +630,107 @@ function ReelCard({
 }
 
 export default function App() {
+  const [showIntro,setShowIntro] = useState(true);
+  const introGen = useRef(new Animated.Value(0)).current;
+  const introVideo = useRef(new Animated.Value(0)).current;
+  const introLive = useRef(new Animated.Value(0)).current;
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
+  const [authPage,setAuthPage] = useState("welcome");
+  const [recoveryEmail,setRecoveryEmail] = useState("");
+  const [recoveryCode,setRecoveryCode] = useState("");
+  const [recoveryPassword,setRecoveryPassword] = useState("");
+  const [recoveryConfirmPassword,setRecoveryConfirmPassword] = useState("");
   const [loading,setLoading] = useState(false);
 
   const [user,setUser] = useState(null);
   const [sessionLoading,setSessionLoading] = useState(true);
+
+  useEffect(()=>{
+    let active=true;
+    AsyncStorage.getItem("genVideoLive.appearanceTheme.v1").then(value=>{
+      if(active&&value!==null){const index=Number(value);if(Number.isInteger(index)&&index>=0&&index<APPEARANCE_THEMES.length){applyAppearancePalette(index);setAppearanceTheme(index);}}
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
+
+  useEffect(()=>{
+    let active=true;
+    (async()=>{
+      try{
+        const saved=await AsyncStorage.getItem("genVideoLive.dataStorage.v1");
+        if(saved&&active){const prefs=JSON.parse(saved);setDataSaver(!!prefs.dataSaver);setAutoPlayVideos(prefs.autoPlayVideos!==false);}
+      }catch(e){}
+      try{if(active)setCacheBytes(await measureCacheBytes(FileSystem.cacheDirectory));}catch(e){}
+    })();
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    const sequence=Animated.stagger(620,[introGen,introVideo,introLive].map(value =>
+      Animated.spring(value,{toValue:1,useNativeDriver:true,speed:3,bounciness:9})
+    ));
+    sequence.start();
+    const voiceTimer=setTimeout(()=>Speech.speak("Welcome Gen Video Live",{language:"en-US",rate:0.88,pitch:1.0}),2300);
+    const finishTimer=setTimeout(()=>setShowIntro(false),5700);
+    return ()=>{
+      clearTimeout(voiceTimer);
+      clearTimeout(finishTimer);
+      sequence.stop();
+      Speech.stop();
+    };
+  },[]);
   const [username,setUsername] = useState("");
+  const [appLanguage,setAppLanguage] = useState("auto");
+  const [languageSetupDone,setLanguageSetupDone] = useState(false);
+  const [languageReady,setLanguageReady] = useState(false);
+  const [languagePickerVisible,setLanguagePickerVisible] = useState(false);
+  const [languageDraft,setLanguageDraft] = useState("auto");
+  const [appearanceTheme,setAppearanceTheme] = useState(0);
+  const [privacySettings,setPrivacySettings] = useState({messages:"Everyone",comments:"Everyone",tagMe:"Everyone",activeStatus:true});
+  const [privacySaving,setPrivacySaving] = useState(false);
+  const [currentPassword,setCurrentPassword] = useState("");
+  const [newPassword,setNewPassword] = useState("");
+  const [confirmNewPassword,setConfirmNewPassword] = useState("");
+  const [passwordChanging,setPasswordChanging] = useState(false);
+  const [blockedUsers,setBlockedUsers] = useState([]);
+  const [blockedByUsers,setBlockedByUsers] = useState({});
+  const [blockedUsersLoading,setBlockedUsersLoading] = useState(false);
+  const [blockingUser,setBlockingUser] = useState(false);
+  const [dataSaver,setDataSaver] = useState(false);
+  const [autoPlayVideos,setAutoPlayVideos] = useState(true);
+  const [cacheBytes,setCacheBytes] = useState(0);
+  const [cacheClearing,setCacheClearing] = useState(false);
   const [bio,setBio] = useState("Welcome to my Gen Video Live profile! 👑");
   const [location,setLocation] = useState("");
   const [profileImage,setProfileImage] = useState("");
   const [coverImage,setCoverImage] = useState("");
   const [editUsername,setEditUsername] = useState("");
+  const [usernameLastChangedAt,setUsernameLastChangedAt] = useState(0);
   const [editBio,setEditBio] = useState("");
   const [editLocation,setEditLocation] = useState("");
   const [editProfileImage,setEditProfileImage] = useState("");
   const [editCoverImage,setEditCoverImage] = useState("");
+  const [youtubeLink,setYoutubeLink] = useState("");
+  const [editYoutubeLink,setEditYoutubeLink] = useState("");
   const [userProfiles,setUserProfiles] = useState({});
+  const [selectedProfileId,setSelectedProfileId] = useState(null);
+  const [selectedProfileData,setSelectedProfileData] = useState(null);
+  const [selectedProfileFollowerCount,setSelectedProfileFollowerCount] = useState(0);
+  const [messageDraft,setMessageDraft] = useState("");
+  const [inboxMediaDraft,setInboxMediaDraft] = useState(null);
+  const [inboxMediaBusy,setInboxMediaBusy] = useState(false);
+  const [chatInputFocused,setChatInputFocused] = useState(false);
+  const messageScrollRef = useRef(null);
+  const [messageSendingText,setMessageSendingText] = useState(false);
 
+  const [adminSupportThreads,setAdminSupportThreads] = useState([]);
+  const [adminPanelReload,setAdminPanelReload] = useState(0);
+  const [adminSupportLoading,setAdminSupportLoading] = useState(false);
+  const [adminSupportError,setAdminSupportError] = useState("");
+  const [adminSupportReplies,setAdminSupportReplies] = useState({});
+  const [adminSupportSending,setAdminSupportSending] = useState({});
   const [page,setPage] = useState("Home");
   const [feedTab,setFeedTab] = useState("For You");
   const [profileTab,setProfileTab] = useState("Videos");
@@ -320,6 +738,8 @@ export default function App() {
   const [posts,setPosts] = useState([]);
   const [following,setFollowing] = useState({});
   const [mutualFriends,setMutualFriends] = useState([]);
+  const [activeFriendReelIndex,setActiveFriendReelIndex] = useState(0);
+  const friendReelLayoutsRef = useRef({});
   const [refreshing,setRefreshing] = useState(false);
   const [followerCount,setFollowerCount] = useState(0);
   const [liked,setLiked] = useState({});
@@ -327,6 +747,26 @@ export default function App() {
   const [likeCounts,setLikeCounts] = useState({});
   const [commentCounts,setCommentCounts] = useState({});
   const [saveCounts,setSaveCounts] = useState({});
+  const [shareCounts,setShareCounts] = useState({});
+  const [repostCounts,setRepostCounts] = useState({});
+  const [reposts,setReposts] = useState({});
+  const [myReposts,setMyReposts] = useState({});
+  const [userChats,setUserChats] = useState({});
+  const [messageRequests,setMessageRequests] = useState({});
+  const [inboxFilter,setInboxFilter] = useState("Main");
+  const [inboxNotifications,setInboxNotifications] = useState({});
+  const [inboxSearchOpen,setInboxSearchOpen] = useState(false);
+  const [inboxSearch,setInboxSearch] = useState("");
+  const [shareModalVisible,setShareModalVisible] = useState(false);
+  const [shareTargetPost,setShareTargetPost] = useState(null);
+  const [recipientQuery,setRecipientQuery] = useState("");
+  const [recipientResults,setRecipientResults] = useState([]);
+  const [recipientLoading,setRecipientLoading] = useState(false);
+  const [selectedChat,setSelectedChat] = useState(null);
+  const [conversationMessages,setConversationMessages] = useState([]);
+  const [conversationLoading,setConversationLoading] = useState(false);
+  const [messageText,setMessageText] = useState("");
+  const [messageSending,setMessageSending] = useState(false);
   const [commentsVisible,setCommentsVisible] = useState(false);
   const [commentPost,setCommentPost] = useState(null);
   const [comments,setComments] = useState([]);
@@ -337,15 +777,83 @@ export default function App() {
   const commentInputRef = useRef(null);
 
   const [selectedVideo,setSelectedVideo] = useState(null);
+  const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
+  const [postTitle,setPostTitle] = useState("");
+  const [videoQualityCheckEnabled,setVideoQualityCheckEnabled] = useState(false);
+  const [audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled] = useState(false);
   const [privacy,setPrivacy] = useState("Public");
   const [uploading,setUploading] = useState(false);
   const [uploadProgress,setUploadProgress] = useState(0);
   const [uploadStage,setUploadStage] = useState("");
+  const [uploadToastMessage,setUploadToastMessage] = useState("");
+  const uploadToastTimerRef = useRef(null);
   // Create/upload workflow pages and post metadata
   const [createStep,setCreateStep] = useState("camera");
   const [createPhotos,setCreatePhotos] = useState([]);
+  const [selectedCreateMedia,setSelectedCreateMedia] = useState([]);
+  const [selectedTimelineIndex,setSelectedTimelineIndex] = useState(0);
+  const [trimRanges,setTrimRanges] = useState({});
+  const [timelineWidth,setTimelineWidth] = useState(220);
+  const [trimDragSide,setTrimDragSide] = useState(null);
+  const trimGestureRef = useRef(null);
+  const [timelineThumbs,setTimelineThumbs] = useState({});
+  const [editorPlaybackSeconds,setEditorPlaybackSeconds] = useState(0);
+  const [editorIsPlaying,setEditorIsPlaying] = useState(true);
+  const editorVideoRef = useRef(null);
+  const timelineScrollRef = useRef(null);
+  const [clipMuteStates,setClipMuteStates] = useState({});
+  const [previewBoxVisible,setPreviewBoxVisible] = useState(false);
+  const [previewScale,setPreviewScale] = useState(1);
+  const [previewShift,setPreviewShift] = useState({x:0,y:0});
+  const previewGestureRef = useRef({x:0,y:0,scale:1,shiftX:0,shiftY:0,mode:"move"});
+  const [addingToTimeline,setAddingToTimeline] = useState(false);
+  useEffect(()=>{
+    let cancelled=false;
+    async function buildTimelineThumbs(){
+      const entries=await Promise.all((selectedCreateMedia||[]).map(async item=>{
+        if(!item?.uri)return null;
+        if(item.type==="image"||item.mimeType?.startsWith("image/"))return [item.uri,item.uri];
+        try{
+          const result=await VideoThumbnails.getThumbnailAsync(item.uri,{time:500});
+          return [item.uri,result.uri];
+        }catch(error){return [item.uri,item.uri];}
+      }));
+      if(!cancelled)setTimelineThumbs(Object.fromEntries(entries.filter(Boolean)));
+    }
+    buildTimelineThumbs();
+    return ()=>{cancelled=true;};
+  },[selectedCreateMedia]);
+
+  const cameraRef = useRef(null);
+  const [cameraPermissionGranted,setCameraPermissionGranted] = useState(false);
+  const [microphonePermissionGranted,setMicrophonePermissionGranted] = useState(false);
+  const [cameraFacing,setCameraFacing] = useState("back");
+  const [isRecording,setIsRecording] = useState(false);
+  const [recordingDurationLimit,setRecordingDurationLimit] = useState(10);
+  const [recordingSeconds,setRecordingSeconds] = useState(0);
+  const [cameraCaptureMode,setCameraCaptureMode] = useState("video");
+  const recordingTimerRef = useRef(null);
+  const [torchEnabled,setTorchEnabled] = useState(false);
+  const [cameraFilter,setCameraFilter] = useState("clear");
+  const [activeCameraFilterCategory,setActiveCameraFilterCategory] = useState("Life / Daily");
+  const [cameraBrightness,setCameraBrightness] = useState(0);
+  const [showBrightnessControl,setShowBrightnessControl] = useState(false);
+  const [showCameraTools,setShowCameraTools] = useState(true);
+  const [showCameraFilters,setShowCameraFilters] = useState(true);
+  const [cameraFilterThumbUri,setCameraFilterThumbUri] = useState(null);
+  const [cameraQuality,setCameraQuality] = useState("HD");
+  const cameraFilterCategories=[{"category":"Life / Daily","slug":"life-daily","filters":[{"id":1,"name":"Clear","slug":"clear","tint":null,"engineFilter":"warm"},{"id":2,"name":"Warm","slug":"warm","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":3,"name":"Fresh","slug":"fresh","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":4,"name":"Natural","slug":"natural","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":5,"name":"Bright","slug":"bright","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":6,"name":"Daily","slug":"daily","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":7,"name":"Cozy","slug":"cozy","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":8,"name":"Sunlight","slug":"sunlight","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":9,"name":"Morning","slug":"morning","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":10,"name":"Clean","slug":"clean","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"}]},{"category":"Food","slug":"food","filters":[{"id":1,"name":"Delicious","slug":"delicious","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":2,"name":"Tasty","slug":"tasty","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":3,"name":"Sweet","slug":"sweet","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":4,"name":"Crisp","slug":"crisp","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":5,"name":"Appetite","slug":"appetite","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":6,"name":"Juicy","slug":"juicy","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":7,"name":"Coffee","slug":"coffee","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":8,"name":"Cream","slug":"cream","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":9,"name":"BBQ","slug":"bbq","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"}]},{"category":"Movies / Cinematic","slug":"movies-cinematic","filters":[{"id":1,"name":"Teal & Orange","slug":"teal-and-orange","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":2,"name":"Oppenheimer","slug":"oppenheimer","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":3,"name":"Dune","slug":"dune","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":4,"name":"Cyberpunk","slug":"cyberpunk","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":5,"name":"Nolan","slug":"nolan","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":6,"name":"Dark Night","slug":"dark-night","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":7,"name":"Teal","slug":"teal","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":8,"name":"Moody","slug":"moody","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":9,"name":"Blockbuster","slug":"blockbuster","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":10,"name":"Hollywood","slug":"hollywood","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":11,"name":"Cold Blue","slug":"cold-blue","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"}]},{"category":"Retro / Vintage","slug":"retro-vintage","filters":[{"id":1,"name":"1990s","slug":"1990s","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":2,"name":"1980s","slug":"1980s","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":3,"name":"VHS","slug":"vhs","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":4,"name":"Kodak","slug":"kodak","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":5,"name":"Polaroid","slug":"polaroid","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":6,"name":"Film","slug":"film","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":7,"name":"Nostalgia","slug":"nostalgia","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":8,"name":"Sepia","slug":"sepia","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":9,"name":"Old Movie","slug":"old-movie","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":10,"name":"Fade","slug":"fade","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":11,"name":"Grain","slug":"grain","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"}]},{"category":"Scenery / Nature","slug":"scenery-nature","filters":[{"id":1,"name":"Blue Sky","slug":"blue-sky","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":2,"name":"Green","slug":"green","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":3,"name":"Sunset","slug":"sunset","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":4,"name":"Forest","slug":"forest","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":5,"name":"Ocean","slug":"ocean","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":6,"name":"Mountain","slug":"mountain","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":7,"name":"Autumn","slug":"autumn","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":8,"name":"Spring","slug":"spring","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":9,"name":"Golden Hour","slug":"golden-hour","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":10,"name":"Twilight","slug":"twilight","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"}]},{"category":"Style / Aesthetic","slug":"style-aesthetic","filters":[{"id":1,"name":"Black Forest","slug":"black-forest","tint":"rgba(100,100,100,0.34)","engineFilter":"grayscale"},{"id":2,"name":"Caramel","slug":"caramel","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":3,"name":"Milk Tea","slug":"milk-tea","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":4,"name":"Mocha","slug":"mocha","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":5,"name":"Lavender","slug":"lavender","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":6,"name":"Rose","slug":"rose","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":7,"name":"Coral","slug":"coral","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"},{"id":8,"name":"Champagne","slug":"champagne","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":9,"name":"Mint","slug":"mint","tint":"rgba(255,95,140,0.14)","engineFilter":"saturation"}]},{"category":"B&W (Black & White)","slug":"black-and-white","filters":[{"id":1,"name":"Noir","slug":"noir","tint":"rgba(100,100,100,0.34)","engineFilter":"grayscale"},{"id":2,"name":"Classic B&W","slug":"classic-bandw","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":3,"name":"Monochrome","slug":"monochrome","tint":"rgba(100,100,100,0.34)","engineFilter":"grayscale"},{"id":4,"name":"Contrast B&W","slug":"contrast-bandw","tint":"rgba(40,30,45,0.18)","engineFilter":"contrast"},{"id":5,"name":"Silver","slug":"silver","tint":"rgba(255,155,75,0.16)","engineFilter":"warm"},{"id":6,"name":"Grayscale","slug":"grayscale","tint":"rgba(100,100,100,0.34)","engineFilter":"grayscale"},{"id":7,"name":"Ink","slug":"ink","tint":"rgba(100,100,100,0.34)","engineFilter":"grayscale"}]},{"category":"Night / Low Light","slug":"night-low-light","filters":[{"id":1,"name":"Neon","slug":"neon","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":2,"name":"City Night","slug":"city-night","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":3,"name":"Midnight","slug":"midnight","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":4,"name":"Moonlight","slug":"moonlight","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":5,"name":"Starlight","slug":"starlight","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"},{"id":6,"name":"Cyber Night","slug":"cyber-night","tint":"rgba(75,155,255,0.17)","engineFilter":"cool"}]}];
+  const cameraFilters=cameraFilterCategories.flatMap(category=>category.filters.map(filter=>({...filter,label:filter.name})));
+  const cameraFilterPortraitUri="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABIMDRANCxIQDhAUExIVGywdGxgYGzYnKSAsQDlEQz85Pj1HUGZXR0thTT0+WXlaYWltcnNyRVV9hnxvhWZwcm7/2wBDARMUFBsXGzQdHTRuST5Jbm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm7/wAARCABgAGADASIAAhEBAxEB/8QAGwAAAgMBAQEAAAAAAAAAAAAABAUCAwYHAQD/xAAzEAACAQMCBQEGBQUBAQAAAAABAgMABBEFIRITMUFRYQYUIiNxsTIzgZGhFSRCwdFD4f/EABgBAAMBAQAAAAAAAAAAAAAAAAECAwAE/8QAHBEAAwEBAQEBAQAAAAAAAAAAAAERAiExQQMS/9oADAMBAAIRAxEAPwBfFY5hjOxyo+1WRWphbiKigoLtiiosgyFFFJNMSAx2qTLJBoLmRGQsuO4p1A85UcMmfqKRc1ogOEZzRlpqvIV2lHwIpY+lTao47uNRtdNjV7uUKSNlAyW+gpXL7Yc08NpbDPYyNnP6CsbfX82oXjzztux2HZR2FHaVG0s8ZjRiAwyatlJLpDTr4aeL2uUYE1vnH4ijY/g/9pxaalbX0XMtpAcfiU7FfqKwN9BNb3TmWNo1YnhYdKptryWxu1lQjI7dmHg0X5wH3p0adcIXQ79aojkWUBs5NTs7qK+sY5rfdXXp4PcVXboElZSMCoa9KImV4pfhO2KGvHYWlwrrn5bfajOUGYlGwRSfVJLjkzBcDCMP4oPgV058CR0OKcadK0kPxHJFJ6IsZWjmAHQ1doTLjHsshjtye9Azs40eWV8/NkVAfQbn7CrbyXjQIBuav12ARaVHCo/KC5+vf71NelNCjS7YXN0quMoNyPNbezWOJAscYUDwKx+l3HuoeQLGSenGcU7stbaSQRyRBCdgVOQa2rabMkH08SXMLRyIGUjvWGv7Y2l1JbtnhG6H0rSajq09k3DGqA+X6Ck+pudRVJObG06noq4GD60U/ptIb+w9/iGe2fseNfsf9VpuFSrN0Jrnns9d+66xCTsHPAf12+9buGbM3xA4NDT6IkexMFLBv3pR7R3jR2TGJMjBBNOLorGp+lYfVtVkYT25XIJIBzSR2DfKIsURZRM0vEOgq8WIMIbuRmqrbKTcIP1q1ov8w09jYxTQiRxk0L7RuFtn6HjwP5orS7tgRAFOMZLDtQerwtLC46k5I9Kn9RVJxlWnabDe2sbghWHpTJdOhtTCuFLqdsUn0W6eJeUPO1H3F2XG06pKpwVNB2wOUmkx7fWMN23DLsT0NCyaTBDbsBgnhwDjoKqt7lZYTz7ricjAVRnFRlmnFo+TluEgetZs0hmLaF2V7pT+XNgfrv8A6roEMguLeGVP8lDHFZSzVDoU0cYGSRLnPr0rRezEiy6cyk5aNsfod6zdcFkzQq6BKEk52rB6vavE7SN0YmukRwoyHiwc1gvaCOZbmVWB5QY8JrKpoCjTR4jW8cCgyDdR3ofggMgMRy2aHj0q5dQ2NiM000LSGW85k26R748ntVIkKnR1Y23u0KhhiR92/wCUs1m8S3UR44pH6KKdMfmKSc1mdQVY9Y5k+6MMqfBqfrLPmSopJbpxMmwwwYDz1Bpjbqt5hkdVkHkZqi9dns4oxjg4jnHntQkSyI4KEj6UG70KU8NNbwe7pxyyqcdgMAUOvNupeO3GUViGPpih4IpJE+a7N6GjrBzbiRMfCxznxQbphIQ+mXc9qVzbTAlQeo/+ijdFuWtZXH+LD7VVO/8AUdUiRcGNJeIDufJPpUH/ALW9ddiA2RvWfTLPGjS2t3JNnhB4aX+0MedNkZ03x4r6zuWSUKDsenrTi9IfTZw6f+TfaglWSk9FFsF92iwv+C/ar8iMcKAepqKssdnBkdUXp16CqHkYuCDsT0qzNknxH3pfUUDqlqsrMD2GQfFFFm/qCZGMg7YxULqIzTEsTwjYKO/1qbKrwXaZC8ttypOxyvk0wh074j47V5bqIZ+LwcEUzgubd1HzFBPY7VpWLYiiG2Iyp7VOSDKMoBOfFF5ijO7KCe2dzVM0ocYQlV6FztimWYI9CtrVJpJZggyzhFI7AbdvpQs2n+935jSUhkX8Rbi/emDFIfmlmSAHKE9z0Jx/qgtHl5t9cySsM4Yk/hz4p1kjrfVArRoy0iNLsU267E091CdE064LEY5bfaszYXPFdySwLwwZHEpPQdM0w1oMNOmXBI4D0+lb+Yxs/o9rpCGTjijOeiKMfoKhdHBAXzvQ9q2OAHOTGpHjtU7otGePfHU4pS0LSf7iMnzir7lMhWHXioJDxGFw3RhkUxn2h4uuN6QogSchSGIYkkdK8GGaRZJFJQDBfOe3THp5qcrfEu3Ub1W8vKmZeJwrIMBcdc9802SX6rlKrCdpHuOcw+BuWOJSfhAOOlTubsLHzJGZzsUDdD5FC6bPy5bs8UoHMOeDY75/irGiSaVee68ITLHJBz29BVfpy9nAW/u5rlSRkQnov0q2yn5t42VVcw4274x1/agzI3K5eTwAkgeKlbj3e9Vmc/lF9vGKdpJEMN60Vwh+Tzl2UuVwO1aqWT3jRJJGG7QMT+1Y2xklik5h3CvnhO4BrXLIj6LcCMYURNj6YoNlvzUbP//Z";
   const [galleryTab,setGalleryTab] = useState("All");
+  const [galleryUseLayout,setGalleryUseLayout] = useState(false);
+  const [galleryAssets,setGalleryAssets] = useState([]);
+  const [galleryLoading,setGalleryLoading] = useState(false);
+  const [galleryLoadingMore,setGalleryLoadingMore] = useState(false);
+  const [galleryNextCursor,setGalleryNextCursor] = useState(null);
+  const [galleryHasNextPage,setGalleryHasNextPage] = useState(false);
+  const [gallerySelectedIds,setGallerySelectedIds] = useState([]);
   const [drafts,setDrafts] = useState([]);
   const [soundReturnPage,setSoundReturnPage] = useState("Home");
   const [postCoverImage,setPostCoverImage] = useState(null);
@@ -353,6 +861,7 @@ export default function App() {
   const [postMention,setPostMention] = useState("");
   const [postLocation,setPostLocation] = useState("");
   const [postLink,setPostLink] = useState("");
+  const [openPostSection,setOpenPostSection] = useState("");
   const [allowComments,setAllowComments] = useState(true);
   const [allowReuse,setAllowReuse] = useState(true);
   const [videoLanguage,setVideoLanguage] = useState("English");
@@ -361,18 +870,83 @@ export default function App() {
 
   const [selectedSound,setSelectedSound] = useState("");
   const [soundTitle,setSoundTitle] = useState("Dil Se Dil Tak");
+  const [renameSoundOpen,setRenameSoundOpen] = useState(false);
+  const [renameSoundText,setRenameSoundText] = useState("");
+  const [renamingSound,setRenamingSound] = useState(false);
+  const [safetyCategory,setSafetyCategory] = useState("Unsafe content");
+  const [safetyDescription,setSafetyDescription] = useState("");
+  const [safetyTargetUrl,setSafetyTargetUrl] = useState("");
+  const [safetyImage,setSafetyImage] = useState(null);
+  const [safetySubmitting,setSafetySubmitting] = useState(false);
+  const [helpChatType,setHelpChatType] = useState("support");
+  const [helpChatMessages,setHelpChatMessages] = useState([]);
+  const [helpChatDraft,setHelpChatDraft] = useState("");
+  const [helpChatImageDraft,setHelpChatImageDraft] = useState(null);
+  const [helpChatLoading,setHelpChatLoading] = useState(false);
+  const [helpChatSending,setHelpChatSending] = useState(false);
+
   const [soundCreator,setSoundCreator] = useState("Gen Video Live");
   const [soundAvatarUrl,setSoundAvatarUrl] = useState("");
+  const [soundSourceVideoUrl,setSoundSourceVideoUrl] = useState("");
+  const [soundSourcePostId,setSoundSourcePostId] = useState("");
+  const [soundSearchText,setSoundSearchText] = useState("");
+  const [soundSaved,setSoundSaved] = useState(false);
+  const [selectedSoundVolume,setSelectedSoundVolume] = useState(100);
+  const [originalVideoVolume,setOriginalVideoVolume] = useState(0);
+  const [audioPrecheck,setAudioPrecheck] = useState(null);
+  const [videoPrecheck,setVideoPrecheck] = useState(null);
+  const [precheckRunning,setPrecheckRunning] = useState(false);
   const [playingPost,setPlayingPost] = useState(null);
+  const [selectedVideoDetails,setSelectedVideoDetails] = useState(null);
+  const [videoDetailsReturnPage,setVideoDetailsReturnPage] = useState("Home");
+  const [videoDownloadBusy,setVideoDownloadBusy] = useState(false);
 
   const [activeReelIndex,setActiveReelIndex] = useState(0);
   const viewedPostIdsRef = useRef({});
   const [feedHeight,setFeedHeight] = useState(0);
   const feedScrollRef = useRef(null);
 
+  useEffect(()=>{
+    let active=true;
+    AsyncStorage.getItem("genVideoLive.appLanguage.v1").then(value=>{
+      if(!active) return;
+      if(value) {
+        setAppLanguage(value);
+        setLanguageDraft(value);
+        setLanguageSetupDone(true);
+      }
+      const resolvedLanguage=value&&value!=="auto"?value:detectDeviceLanguage();
+      I18nManager.allowRTL(true);
+      I18nManager.forceRTL(RTL_LANGUAGES.includes(resolvedLanguage));
+      setLanguageReady(true);
+    }).catch(error=>{
+      console.log("LANGUAGE PREFERENCE LOAD ERROR:",error.message);
+      if(active) setLanguageReady(true);
+    });
+    return ()=>{active=false;};
+  },[]);
+
   const liveUnlocked = followerCount >= 1000;
   const statusHeight = Platform.OS==="android"?(StatusBar.currentHeight||0):0;
   const reelHeight = feedHeight || SCREEN_HEIGHT-62-66-statusHeight;
+
+  useEffect(()=>{
+    if(page!=="Create"||createStep!=="camera") return;
+    let active=true;
+    (async()=>{
+      try {
+        const cameraResult=await Camera.requestCameraPermissionsAsync();
+        const micResult=await Camera.requestMicrophonePermissionsAsync();
+        if(active) {
+          setCameraPermissionGranted(!!cameraResult.granted);
+          setMicrophonePermissionGranted(!!micResult.granted);
+        }
+      } catch(error) {
+        if(active) Alert.alert("Camera Permission",error.message||"Camera permission allow karein.");
+      }
+    })();
+    return ()=>{active=false;};
+  },[page,createStep]);
 
   useEffect(()=>{
     Audio.setAudioModeAsync({
@@ -436,6 +1010,43 @@ export default function App() {
     return ()=>{active=false;};
   },[]);
 
+  // Send Firebase's secure password-reset email. The link contains Firebase's one-time action code.
+  async function sendPasswordResetLink() {
+    const targetEmail=recoveryEmail.trim();
+    if(!targetEmail) return Alert.alert("Email required","Apna registered email address likhein.");
+    setLoading(true);
+    try {
+      const response=await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${API_KEY}`,
+        {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({requestType:"PASSWORD_RESET",email:targetEmail})
+        }
+      );
+      const data=await response.json();
+      if(!response.ok) {
+        const code=data.error?.message||"";
+        if(code==="INVALID_EMAIL") throw new Error("Email address ka format check karein.");
+        if(code==="TOO_MANY_ATTEMPTS_TRY_LATER") throw new Error("Bohat zyada koshish hui hain. Kuch dair baad dobara try karein.");
+        if(code==="OPERATION_NOT_ALLOWED") throw new Error("Firebase Console mein Email/Password sign-in enable karna zaroori hai.");
+        if(code==="EMAIL_NOT_FOUND") {
+          Alert.alert("Check your email","Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai.");
+          return;
+        }
+        throw new Error("Reset link abhi nahi bheja ja saka. Email check karke dobara try karein.");
+      }
+      Alert.alert(
+        "Check your email",
+        "Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai. Email mein link khol kar naya password set karein, phir Gen Video Live mein login karein."
+      );
+    } catch(error) {
+      Alert.alert("Password reset",error.message||"Dobara try karein.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Authentication
   async function authenticate() {
     if(isSignup&&!signupUsername.trim())
@@ -481,12 +1092,28 @@ export default function App() {
               displayName:finalUsername,
               returnSecureToken:true
             })
-          }
-        );
+          }        );
 
         const updateData = await updateResponse.json();
         if(!updateResponse.ok)
           throw new Error(updateData.error?.message||"Username save nahi hua.");
+
+        const initialUsernameSetAt=Date.now();
+        const initialProfileResponse=await fetch(
+          `${DATABASE_URL}/users/${data.localId}.json?auth=${encodeURIComponent(updateData.idToken||data.idToken)}`,
+          {
+            method:"PATCH",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              username:finalUsername,
+              usernameLastChangedAt:initialUsernameSetAt,
+              createdAt:initialUsernameSetAt
+            })
+          }
+        );
+        const initialProfileResult=await initialProfileResponse.json();
+        if(!initialProfileResponse.ok)
+          throw new Error(initialProfileResult?.error||"Username ki pehli tareekh save nahi ho saki. Dobara signup/login karke support se rabta karein.");
       }
 
       if(!finalUsername) finalUsername=data.email?.split("@")[0]||"User";
@@ -537,7 +1164,16 @@ export default function App() {
       if(!response.ok) throw new Error(data?.error||"Profile load nahi hua.");
 
       if(data&&typeof data==="object") {
+        const savedUsernameTimestamp=Number(data.usernameLastChangedAt)||LEGACY_USERNAME_BASELINE;
+        if(!Number(data.usernameLastChangedAt)) {
+          await fetch(
+            `${DATABASE_URL}/users/${user.id}.json?auth=${encodeURIComponent(user.token)}`,
+            {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({usernameLastChangedAt:savedUsernameTimestamp})}
+          );
+        }
+        data.usernameLastChangedAt=savedUsernameTimestamp;
         setUsername(data.username||username);
+        setUsernameLastChangedAt(savedUsernameTimestamp);
         setBio(data.bio||"Welcome to my Gen Video Live profile! 👑");
         setLocation(data.location||"");
         setProfileImage(data.profileImage||"");
@@ -547,16 +1183,31 @@ export default function App() {
         setEditLocation(data.location||"");
         setEditProfileImage(data.profileImage||"");
         setEditCoverImage(data.coverImage||"");
+        setYoutubeLink(data.youtubeLink||"");
+        setEditYoutubeLink(data.youtubeLink||"");
         setUserProfiles(old=>({...old,[user.id]:data}));
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...user,username:data.username||username||user.email?.split("@")[0]||"User"
         })).catch(error=>console.log("PROFILE SESSION SYNC ERROR:",error.message));
       } else {
+        const initialLegacyProfile={
+          username:username||user.email?.split("@")[0]||"User",
+          usernameLastChangedAt:LEGACY_USERNAME_BASELINE,
+          createdAt:LEGACY_USERNAME_BASELINE
+        };
+        await fetch(
+          `${DATABASE_URL}/users/${user.id}.json?auth=${encodeURIComponent(user.token)}`,
+          {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(initialLegacyProfile)}
+        );
+        setUsernameLastChangedAt(LEGACY_USERNAME_BASELINE);
+        setUserProfiles(old=>({...old,[user.id]:initialLegacyProfile}));
         setEditUsername(username);
         setEditBio(bio);
         setEditLocation("");
         setEditProfileImage("");
         setEditCoverImage("");
+        setYoutubeLink("");
+        setEditYoutubeLink("");
       }
     } catch(error) {
       console.log("PROFILE LOAD ERROR:",error.message);
@@ -658,6 +1309,18 @@ export default function App() {
 
       setLiked(likeData&&typeof likeData==="object"?likeData:{});
       setSaved(saveData&&typeof saveData==="object"?saveData:{});
+      // Migrate this signed-in user's older Likes/Saves into the public per-post
+      // engagement index without making the private userSaves list readable.
+      const migrationPatch={};
+      Object.entries(likeData||{}).forEach(([postId,value])=>{if(value)migrationPatch[`postEngagement/${postId}/likes/${user.id}`]=true;});
+      Object.entries(saveData||{}).forEach(([postId,value])=>{if(value)migrationPatch[`postEngagement/${postId}/saves/${user.id}`]=true;});
+      if(Object.keys(migrationPatch).length) {
+        const migrationResponse=await fetch(`${DATABASE_URL}/.json?auth=${encodeURIComponent(user.token)}`,{
+          method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(migrationPatch)
+        });
+        if(!migrationResponse.ok) throw new Error("Purane Likes/Saves counts migrate nahi hue. Firebase Rules update required.");
+        await loadEngagementCounts();
+      }
     } catch(error) {
       console.log("LIKE/SAVE LOAD ERROR:",error.message);
     }
@@ -667,17 +1330,14 @@ export default function App() {
     if(!user?.token) return;
 
     try {
-      const [commentsResponse,savesResponse,likesResponse]=await Promise.all([
+      const [commentsResponse,engagementResponse]=await Promise.all([
         fetch(`${DATABASE_URL}/comments.json?auth=${encodeURIComponent(user.token)}`),
-        fetch(`${DATABASE_URL}/userSaves.json?auth=${encodeURIComponent(user.token)}`),
-        fetch(`${DATABASE_URL}/userLikes.json?auth=${encodeURIComponent(user.token)}`)
+        fetch(`${DATABASE_URL}/postEngagement.json?auth=${encodeURIComponent(user.token)}`)
       ]);
       const commentsData=await commentsResponse.json();
-      const savesData=await savesResponse.json();
-      const likesData=await likesResponse.json();
+      const engagementData=await engagementResponse.json();
       if(!commentsResponse.ok) throw new Error("Comment counts load nahi hue.");
-      if(!savesResponse.ok) throw new Error("Save counts load nahi hue.");
-      if(!likesResponse.ok) throw new Error("Like counts load nahi hue.");
+      if(!engagementResponse.ok) throw new Error("Public engagement counts load nahi hue. Firebase Rules update required.");
 
       const nextCommentCounts={};
       if(commentsData&&typeof commentsData==="object") {
@@ -688,24 +1348,12 @@ export default function App() {
         });
       }
 
-      const nextSaveCounts={};
-      if(savesData&&typeof savesData==="object") {
-        Object.values(savesData).forEach(userSaves=>{
-          if(userSaves&&typeof userSaves==="object") {
-            Object.entries(userSaves).forEach(([postId,isSaved])=>{
-              if(isSaved) nextSaveCounts[postId]=(nextSaveCounts[postId]||0)+1;
-            });
-          }
-        });
-      }
-      const nextLikeCounts={};
-      if(likesData&&typeof likesData==="object") {
-        Object.values(likesData).forEach(userLikes=>{
-          if(userLikes&&typeof userLikes==="object") {
-            Object.entries(userLikes).forEach(([postId,isLiked])=>{
-              if(isLiked) nextLikeCounts[postId]=(nextLikeCounts[postId]||0)+1;
-            });
-          }
+      const nextSaveCounts={},nextLikeCounts={};
+      if(engagementData&&typeof engagementData==="object") {
+        Object.entries(engagementData).forEach(([postId,activity])=>{
+          const likes=activity?.likes,saves=activity?.saves;
+          nextLikeCounts[postId]=likes&&typeof likes==="object"?Object.keys(likes).length:0;
+          nextSaveCounts[postId]=saves&&typeof saves==="object"?Object.keys(saves).length:0;
         });
       }
       setCommentCounts(nextCommentCounts);
@@ -714,6 +1362,191 @@ export default function App() {
     } catch(error) {
       console.log("ENGAGEMENT COUNTS LOAD ERROR:",error.message);
     }
+  }
+
+  async function loadSocialRecords() {
+    if(!user?.token) return;
+    try {
+      const paths=["reposts.json","shares.json",`userReposts/${user.id}.json`,`userChats/${user.id}.json`,`messageRequests/${user.id}.json`,`notifications/${user.id}.json`];
+      const responses=await Promise.all(paths.map(path=>fetch(`${DATABASE_URL}/${path}?auth=${encodeURIComponent(user.token)}`)));
+      const data=await Promise.all(responses.map(response=>response.json()));
+      if(responses.some(response=>!response.ok)) throw new Error("Social records load nahi hue. Firebase Rules update required.");
+      const [repostsData,sharesData,myRepostsData,chatsData,requestsData,notificationsData]=data;
+      const nextRepostCounts={},nextShareCounts={};
+      Object.entries(repostsData||{}).forEach(([id,items])=>nextRepostCounts[id]=items&&typeof items==="object"?Object.keys(items).length:0);
+      Object.entries(sharesData||{}).forEach(([id,items])=>nextShareCounts[id]=items&&typeof items==="object"?Object.keys(items).length:0);
+      setReposts(repostsData&&typeof repostsData==="object"?repostsData:{});
+      setMyReposts(myRepostsData&&typeof myRepostsData==="object"?myRepostsData:{});
+      setRepostCounts(nextRepostCounts);setShareCounts(nextShareCounts);
+      setUserChats(chatsData&&typeof chatsData==="object"?chatsData:{});
+      setMessageRequests(requestsData&&typeof requestsData==="object"?requestsData:{});
+      setInboxNotifications(notificationsData&&typeof notificationsData==="object"?notificationsData:{});
+    } catch(error){console.log("SOCIAL RECORDS LOAD ERROR:",error.message);}
+  }
+
+  async function createInboxNotification(recipientId,type,details={}) {
+    if(!user?.token||!recipientId||recipientId===user.id) return;
+    const record={type,actorId:user.id,actorUsername:username||user.email?.split("@")[0]||"User",actorProfileImage:profileImage||"",text:details.text||"",targetPostId:details.targetPostId||"",targetChatId:details.targetChatId||"",createdAt:Date.now(),read:false};
+    try {
+      const response=await fetch(`${DATABASE_URL}/notifications/${encodeURIComponent(recipientId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+      if(!response.ok) console.log("NOTIFICATION SAVE ERROR:",await response.text());
+    } catch(error) { console.log("NOTIFICATION SAVE ERROR:",error.message); }
+  }
+
+  async function markInboxNotificationRead(notificationId) {
+    if(!user?.token||!notificationId) return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/notifications/${encodeURIComponent(user.id)}/${encodeURIComponent(notificationId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({read:true})});
+      if(response.ok) setInboxNotifications(old=>({...old,[notificationId]:{...old[notificationId],read:true}}));
+    } catch(error) { console.log("NOTIFICATION READ ERROR:",error.message); }
+  }
+
+  async function openInboxNotification(notification) {
+    if(!notification) return;
+    if(notification.id) await markInboxNotificationRead(notification.id);
+    if(notification.type==="message"&&notification.targetChatId) {
+      const chat=Object.entries(userChats).map(([chatId,item])=>({chatId,...item})).find(item=>item.chatId===notification.targetChatId);
+      if(chat) { setInboxFilter("Main"); await openInboxConversation(chat); return; }
+      setPage("Inbox"); loadSocialRecords(); return;
+    }
+    if(notification.targetPostId) {
+      const post=allReels.find(item=>item.id===notification.targetPostId);
+      if(post) { setPlayingPost(post); setPage("Home"); return; }
+    }
+    if(notification.actorId) openUserProfile(notification.actorId);
+  }
+
+  async function searchMessageRecipients(value) {
+    setRecipientQuery(value);
+    const q=String(value||"").trim().replace(/^@/,"").toLowerCase();
+    if(!user?.token){setRecipientResults([]);return;}
+    setRecipientLoading(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/users.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();
+      if(!response.ok) throw new Error(data?.error||"Users search nahi ho sake.");
+      setRecipientResults(Object.entries(data||{}).filter(([id,p])=>id!==user.id&&p&&(!q||String(p.username||"").replace(/^@/,"").toLowerCase().includes(q))).slice(0,20).map(([id,p])=>({id,username:p.username||"User",profileImage:p.profileImage||""})));
+    } catch(error){setRecipientResults([]);Alert.alert("User search",error.message||"Users search nahi ho sake.");}
+    finally{setRecipientLoading(false);}
+  }
+
+  async function acceptMessageRequest(request) {
+    if(!user?.token||!request?.requesterId)return;
+    try {
+      const senderId=request.requesterId,chatId=[String(user.id),String(senderId)].sort().join("__"),now=Date.now();
+      const mine={chatId,otherUserId:senderId,otherUsername:request.requesterUsername||"User",lastMessageType:request.type||"text",lastMessageText:request.text||"",lastMessageAt:request.createdAt||now,lastMessageSenderId:senderId};
+      const theirs={...mine,otherUserId:user.id,otherUsername:username||"User"};
+      const patch={
+        [`userChats/${user.id}/${chatId}`]:mine,
+        [`userChats/${senderId}/${chatId}`]:theirs,
+        [`messages/${chatId}/accepted_${request.createdAt||now}`]:{...request,seen:false,acceptedAt:now},
+        [`messageRequests/${user.id}/${senderId}`]:null
+      };
+      const response=await fetch(`${DATABASE_URL}/.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
+      if(!response.ok) {const errorData=await response.json();throw new Error(errorData?.error||"Request accept nahi hui. Firebase Rules check karein.");}
+      setMessageRequests(old=>{const next={...old};delete next[senderId];return next;});
+      setUserChats(old=>({...old,[chatId]:mine}));
+      Alert.alert("Accepted","Ab ye chat Main Inbox mein aa gayi hai.");
+    } catch(error){Alert.alert("Request error",error.message||"Request accept nahi hui.");}
+  }
+
+  async function ignoreMessageRequest(request) {
+    if(!user?.token||!request?.requesterId)return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/messageRequests/${user.id}/${request.requesterId}.json?auth=${encodeURIComponent(user.token)}`,{method:"DELETE"});
+      if(!response.ok)throw new Error("Request remove nahi hui. Firebase Rules check karein.");
+      setMessageRequests(old=>{const next={...old};delete next[request.requesterId];return next;});
+    } catch(error){Alert.alert("Request error",error.message||"Request remove nahi hui.");}
+  }
+
+  async function isBlockedBetweenUsers(firstId,secondId) {
+    if(!user?.token||!firstId||!secondId)return false;
+    try {
+      const paths=[
+        `users/${encodeURIComponent(firstId)}/blockedUsers/${encodeURIComponent(secondId)}.json`,
+        `users/${encodeURIComponent(secondId)}/blockedUsers/${encodeURIComponent(firstId)}.json`
+      ];
+      const responses=await Promise.all(paths.map(path=>fetch(`${DATABASE_URL}/${path}?auth=${encodeURIComponent(user.token)}`)));
+      const values=await Promise.all(responses.map(response=>response.json()));
+      if(responses.some(response=>!response.ok))throw new Error("Block status check nahi ho saka.");
+      return values.some(Boolean);
+    } catch(error) {console.log("BLOCK STATUS CHECK ERROR:",error.message);throw error;}
+  }
+
+  async function openInboxConversation(chat) {
+    setSelectedChat(chat);setConversationMessages([]);setConversationLoading(true);
+    try {
+      if(await isBlockedBetweenUsers(user.id,chat.otherUserId)){setSelectedChat(null);throw new Error("Is user ke saath messaging block hai.");}
+      const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(chat.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();if(!response.ok)throw new Error(data?.error||"Messages load nahi hue.");
+      setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
+    } catch(error){Alert.alert("Inbox",error.message||"Messages load nahi hue.");}
+    finally{setConversationLoading(false);}
+  }
+
+  async function sendVideoToRecipient(recipient) {
+    const post=shareTargetPost;if(!post||!recipient?.id||!user?.token||messageSending)return;
+    setMessageSending(true);
+    try {
+      if(await isBlockedBetweenUsers(user.id,recipient.id))throw new Error("Is user ke saath messaging ya video share band hai.");
+      const chatId=[String(user.id),String(recipient.id)].sort().join("__"),now=Date.now();
+      const message={type:"video",senderId:user.id,senderUsername:username||"User",recipientId:recipient.id,recipientUsername:recipient.username||"User",post:{postId:post.id,ownerId:post.ownerId||"",creator:post.creator||"Creator",caption:post.caption||"",videoUrl:post.videoUrl,thumbnailUrl:getVideoThumbnail(post)||""},text:messageText.trim(),createdAt:now,seen:false};
+      const followsMeResponse=await fetch(`${DATABASE_URL}/followers/${user.id}/${recipient.id}.json?auth=${encodeURIComponent(user.token)}`);
+      const followsMe=await followsMeResponse.json();
+      if(!followsMeResponse.ok) throw new Error("Follow status check nahi ho saka. Firebase Rules check karein.");
+      const isFollowingMe=!!followsMe;
+      if(!isFollowingMe) {
+        const request={...message,requesterId:user.id,requesterUsername:username||"User",recipientId:recipient.id,recipientUsername:recipient.username||"User",status:"pending",requestedAt:now};
+        const requestResponse=await fetch(`${DATABASE_URL}/messageRequests/${recipient.id}/${user.id}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
+        if(!requestResponse.ok) throw new Error("Message request save nahi hui. Firebase Rules update required.");
+        const sharePath=`${DATABASE_URL}/shares/${post.id}/${user.id}.json?auth=${encodeURIComponent(user.token)}`;
+        const shareCheck=await fetch(sharePath),shareExisting=await shareCheck.json();
+        if(!shareCheck.ok) throw new Error("Share record check nahi ho saka.");
+        const shareSave=await fetch(sharePath,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:user.id,destination:"in_app",firstSharedAt:shareExisting?.firstSharedAt||now,lastSharedAt:now,shareAttempts:Number(shareExisting?.shareAttempts||0)+1})});
+        if(!shareSave.ok) throw new Error("Request bheji gayi lekin Share count save nahi hua.");
+        if(!shareExisting)setShareCounts(old=>({...old,[post.id]:(old[post.id]||0)+1}));
+        setShareModalVisible(false);setShareTargetPost(null);setRecipientQuery("");setRecipientResults([]);setMessageText("");
+        Alert.alert("Request sent","Aapki video message request bhej di gayi hai. User accept karega to chat Main mein aa jayegi.");
+        return;
+      }
+      const mine={chatId,otherUserId:recipient.id,otherUsername:recipient.username||"User",lastMessageType:"video",lastMessageText:message.text,lastMessageAt:now,lastMessageSenderId:user.id};
+      const a=await fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(mine)});
+      if(!a.ok)throw new Error("Inbox conversation create nahi hui.");
+      const b=await fetch(`${DATABASE_URL}/userChats/${recipient.id}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...mine,otherUserId:user.id,otherUsername:username||"User"})});
+      if(!b.ok)throw new Error("Recipient Inbox update nahi hua. Rules check karein.");
+      const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});
+      const result=await response.json();if(!response.ok||!result?.name)throw new Error(result?.error||"Video message save nahi hua.");
+      const sharePath=`${DATABASE_URL}/shares/${post.id}/${user.id}.json?auth=${encodeURIComponent(user.token)}`;
+      const shareCheck=await fetch(sharePath),shareExisting=await shareCheck.json();
+      if(!shareCheck.ok)throw new Error("Share record check nahi ho saka.");
+      const shareSave=await fetch(sharePath,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:user.id,destination:"in_app",firstSharedAt:shareExisting?.firstSharedAt||now,lastSharedAt:now,shareAttempts:Number(shareExisting?.shareAttempts||0)+1})});
+      if(!shareSave.ok)throw new Error("Message bheja gaya, lekin Share count save nahi hua.");
+      if(!shareExisting)setShareCounts(old=>({...old,[post.id]:(old[post.id]||0)+1}));
+      setUserChats(old=>({...old,[chatId]:mine}));setShareModalVisible(false);setShareTargetPost(null);setRecipientQuery("");setRecipientResults([]);setMessageText("");
+      Alert.alert("Sent","Video "+(recipient.username||"user")+" ko bhej di gayi.");
+    } catch(error){Alert.alert("Send failed",error.message||"Video send nahi hui.");}
+    finally{setMessageSending(false);}
+  }
+
+  async function toggleRepost(reel) {
+    if(!user?.token)return Alert.alert("Login required","Pehle login karein.");
+    if(!reel?.id||!reel?.videoUrl)return;
+    if(reel.ownerId===user.id)return Alert.alert("Repost","Apni video ko repost nahi kar sakte.");
+    const exists=!!myReposts[reel.id],record={postId:reel.id,originalOwnerId:reel.ownerId||"",reposterId:user.id,reposterUsername:username||"User",createdAt:Date.now()};
+    try{
+      const patch={
+        [`reposts/${reel.id}/${user.id}`]:exists?null:record,
+        [`userReposts/${user.id}/${reel.id}`]:exists?null:record
+      };
+      const response=await fetch(`${DATABASE_URL}/.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)
+      });
+      if(!response.ok)throw new Error("Repost Firebase mein save nahi hua.");
+      setMyReposts(old=>{const n={...old};if(exists)delete n[reel.id];else n[reel.id]=record;return n;});
+      setReposts(old=>{const n={...old,[reel.id]:{...(old[reel.id]||{})}};if(exists)delete n[reel.id][user.id];else n[reel.id][user.id]=record;return n;});
+      setRepostCounts(old=>({...old,[reel.id]:Math.max(0,(old[reel.id]||0)+(exists?-1:1))}));
+      Alert.alert(exists?"Repost removed":"Reposted",exists?"Repost hata diya gaya.":"Video followers ke feed mein share ho gayi.");
+    }catch(error){Alert.alert("Repost error",error.message||"Repost nahi ho saka. Rules check karein.");}
   }
 
   async function loadFollowerCount() {
@@ -758,10 +1591,20 @@ export default function App() {
       if(!response.ok) throw new Error("Friends list load nahi hui.");
       const followers=data&&typeof data==="object"?data:{};
       const mutualIds=Object.keys(followingData).filter(id=>!!followers[id]&&id!==user.id);
+      const profilePairs=await Promise.all(mutualIds.map(async id=>{
+        if(userProfiles[id]?.profileImage) return [id,userProfiles[id]];
+        try {
+          const profileResponse=await fetch(`${DATABASE_URL}/users/${id}.json?auth=${encodeURIComponent(user.token)}`);
+          const profileData=await profileResponse.json();
+          return [id,profileResponse.ok&&profileData&&typeof profileData==="object"?profileData:{}];
+        } catch(error) { return [id,{}]; }
+      }));
+      const fetchedProfiles=Object.fromEntries(profilePairs);
+      setUserProfiles(old=>({...old,...fetchedProfiles}));
       const list=mutualIds.map(id=>({
         id,
-        username:userProfiles[id]?.username||followingData[id]?.username||followers[id]?.username||"Friend",
-        profileImage:userProfiles[id]?.profileImage||"",
+        username:fetchedProfiles[id]?.username||userProfiles[id]?.username||followingData[id]?.username||followers[id]?.username||"Friend",
+        profileImage:fetchedProfiles[id]?.profileImage||userProfiles[id]?.profileImage||"",
       }));
       setMutualFriends(list);
     } catch(error) {
@@ -771,6 +1614,7 @@ export default function App() {
 
   async function refreshAllFeeds() {
     if(!user?.token) return;
+    const nextFeedIndex=visibleReels.length>1?(activeReelIndex+1)%visibleReels.length:0;
     setRefreshing(true);
     try {
       await Promise.all([
@@ -779,8 +1623,12 @@ export default function App() {
         loadFollowerCount(),
         loadLikeSave(),
         loadEngagementCounts(),
+        loadSocialRecords(),
         loadMyProfile()
       ]);
+      const safeNextIndex=Math.min(nextFeedIndex,Math.max(0,visibleReels.length-1));
+      setActiveReelIndex(safeNextIndex);
+      feedScrollRef.current?.scrollTo({y:safeNextIndex*reelHeight,animated:false});
     } finally {
       setRefreshing(false);
     }
@@ -794,6 +1642,8 @@ export default function App() {
       loadFollowing();
       loadLikeSave();
       loadEngagementCounts();
+      loadSocialRecords();
+      loadBlockedUsers();
     }
   },[user]);
 
@@ -804,6 +1654,127 @@ export default function App() {
     },100);
     return ()=>clearTimeout(timer);
   },[feedTab]);
+
+  function openVideoDetails(post) {
+    if(!post?.id) return;
+    setSelectedVideoDetails(post);
+    setVideoDetailsReturnPage(page==="VideoDetails"?"Home":page);
+    setPlayingPost(null);
+    setPage("VideoDetails");
+  }
+
+  async function downloadWatermarkedVideo(post) {
+    const sourceUrl=String(post?.videoUrl||"");
+    if(!(sourceUrl.startsWith("https://") || sourceUrl.startsWith("http://"))) {
+      return Alert.alert("Download unavailable","Is post mein downloadable video nahi hai.");
+    }
+    if(videoDownloadBusy) return;
+
+    // Watermark sirf isi post ke Cloudinary video asset par lagayen.
+    // Non-Cloudinary URLs ko original ke taur par save na karein, warna watermark miss ho sakta hai.
+    const marker="/video/upload/";
+    const markerIndex=sourceUrl.indexOf(marker);
+    if(!sourceUrl.includes("res.cloudinary.com")||markerIndex<0) {
+      return Alert.alert("Watermark unavailable","Is video par watermark render nahi ho saka, is liye bina watermark wali copy save nahi ki.");
+    }
+
+    setVideoDownloadBusy(true);
+    try {
+      const permission=await MediaLibrary.requestPermissionsAsync();
+      if(!permission.granted) throw new Error("Gallery mein save karne ki permission allow karein.");
+
+      // Download karne wale ka naam nahi; video ke asal creator ka naam use hoga.
+      const creatorName=String(post.creator||post.username||post.ownerName||"Creator")
+        .replace(/^@/,"").replace(/[^a-zA-Z0-9_.-]/g,"").slice(0,28)||"Creator";
+      const watermarkText=encodeURIComponent("GEN VIDEO LIVE  •  @"+creatorName);
+      const before=sourceUrl.slice(0,markerIndex+marker.length);
+      const after=sourceUrl.slice(markerIndex+marker.length);
+      const cleanAfter=after.replace(/^\/+/, "");
+      // Logo aur creator handle teen timed phases mein video ke andar render honge.
+      const logo=(g,y,t)=>"l_d8tikdkiplob10qyn5bm,w_76,h_76,c_fit/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
+      const label=(g,y,t)=>"l_text:Arial_22_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
+      const watermarkedUrl=before+
+        logo("north_east",24,"so_0,du_5")+"/"+label("north_west",28,"so_0,du_5")+"/"+
+        logo("center",24,"so_5,du_5")+"/"+label("center",70,"so_5,du_5")+"/"+
+        logo("south_east",24,"so_10")+"/"+label("south_west",28,"so_10")+"/f_mp4/"+
+        cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
+
+      const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
+      const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
+      const contentType=String(downloaded?.headers?.["Content-Type"]||downloaded?.headers?.["content-type"]||"").toLowerCase();
+      const fileInfo=await FileSystem.getInfoAsync(downloaded?.uri||localPath);
+      if(downloaded?.status!==200 || !downloaded?.uri || (contentType&&!contentType.includes("video")&&!contentType.includes("octet-stream")) || !fileInfo.exists || Number(fileInfo.size||0)<2048) {
+        throw new Error("Cloudinary se watermark wali video sahi format mein nahi mili. Original ya doosri video save nahi ki gayi.");
+      }
+
+      await MediaLibrary.saveToLibraryAsync(downloaded.uri);
+      Alert.alert("Saved","Isi post ki video watermark ke saath Gallery mein save ho gayi.");
+    } catch(error) {
+      Alert.alert("Download failed",error?.message||"Watermark wali video download nahi ho saki.");
+    } finally {
+      setVideoDownloadBusy(false);
+    }
+  }
+
+  function renderVideoDetails() {
+    const post=selectedVideoDetails;
+    if(!post) return <View style={styles.screen}/>;
+    const uploadedAt=Number(post.createdAt||0);
+    const uploadDate=uploadedAt?new Date(uploadedAt).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}):"Date not available";
+    const uploadTime=uploadedAt?new Date(uploadedAt).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}):"Time not available";
+    const views=Object.keys(post.viewsByUser||{}).length;
+    const likes=Number(likeCounts[post.id]??post.likes??0);
+    const comments=Number(commentCounts[post.id]??0);
+    const saves=Number(saveCounts[post.id]??0);
+    const shares=Number(shareCounts[post.id]??0);
+    const repostTotal=Number(repostCounts[post.id]??0);
+    const engagement=views?Math.min(100,((likes+comments+saves+shares+repostTotal)/views)*100):0;
+    const stat=(label,value,icon)=>(
+      <View key={label} style={{width:"31%",backgroundColor:C.card2,borderRadius:14,padding:12,marginBottom:10}}>
+        <Text style={{fontSize:19}}>{icon}</Text>
+        <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:5}}>{Number(value||0).toLocaleString()}</Text>
+        <Text style={{color:C.gray,fontSize:11,marginTop:3}}>{label}</Text>
+      </View>
+    );
+    return (
+      <View style={styles.screen}>
+        <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} showsVerticalScrollIndicator={false}>
+          <TouchableOpacity onPress={()=>setPage(videoDetailsReturnPage)} style={{paddingVertical:10,marginBottom:8}}>
+            <Text style={{color:C.white,fontSize:18,fontWeight:"800"}} translate>‹ Back</Text>
+          </TouchableOpacity>
+          <Text style={{color:C.white,fontSize:25,fontWeight:"900"}} translate>Video details</Text>
+          <Text style={{color:C.gray,fontSize:13,marginTop:5}}>Post by @{post.creator||"User"}</Text>
+          <View style={{backgroundColor:C.card,borderRadius:16,padding:15,marginTop:18,borderWidth:1,borderColor:"#39334d"}}>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>UPLOADED DATE</Text>
+            <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadDate}</Text>
+            <Text style={{color:C.gray,fontSize:12,fontWeight:"700",marginTop:14}} translate>UPLOADED TIME</Text>
+            <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadTime}</Text>
+            <Text style={{color:C.gray,fontSize:12,marginTop:12}}>Post ID: {post.id}</Text>
+          </View>
+          <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:22,marginBottom:12}} translate>Analytics dashboard</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
+            {stat("Views",views,"▶")}
+            {stat("Likes",likes,"♥")}
+            {stat("Comments",comments,"💬")}
+            {stat("Saves",saves,"▣")}
+            {stat("Shares",shares,"↗")}
+            {stat("Reposts",repostTotal,"🔁")}
+          </View>
+          <View style={{backgroundColor:C.card,borderRadius:14,padding:15,marginTop:2}}>
+            <Text style={{color:C.gray,fontSize:12}} translate>ENGAGEMENT RATE (estimated)</Text>
+            <Text style={{color:C.green,fontSize:24,fontWeight:"900",marginTop:4}}>{engagement.toFixed(1)}%</Text>
+            <Text style={{color:C.gray,fontSize:11,marginTop:4}} translate>Interactions divided by recorded views. Yeh available app counts par mabni estimate hai.</Text>
+          </View>
+          {!!post.caption&&<View style={{marginTop:18}}><Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>CAPTION</Text><TranslatableText text={post.caption} style={{color:C.white,fontSize:14,marginTop:6}}/></View>}
+          {!!post.videoUrl&&(
+            <Button title={videoDownloadBusy?"Downloading...":"⬇ Download video with Gen Video Live watermark"} onPress={()=>downloadWatermarkedVideo(post)} disabled={videoDownloadBusy}/>
+          )}
+          {post.ownerId===user?.id&&<Button title="Delete this post" secondary onPress={()=>confirmDeletePost(post)}/>}
+          <Text style={{color:C.gray,fontSize:11,marginTop:12}}>Download par watermark mein 👑 GEN VIDEO LIVE aur @{post.creator||username||"User"} ka naam lagaya jayega.</Text>
+        </ScrollView>
+      </View>
+    );
+  }
 
   function confirmDeletePost(post) {
     if(!post?.id || post.ownerId!==user?.id) {
@@ -852,13 +1823,15 @@ export default function App() {
     try {
       const url=`${DATABASE_URL}/userLikes/${user.id}/${id}.json?auth=${encodeURIComponent(user.token)}`;
 
-      const response=await fetch(url,{
-        method:nextValue?"PUT":"DELETE",
-        headers:{"Content-Type":"application/json"},
-        ...(nextValue?{body:"true"}:{})
+      const patch={
+        [`userLikes/${user.id}/${id}`]:nextValue?true:null,
+        [`postEngagement/${id}/likes/${user.id}`]:nextValue?true:null
+      };
+      const response=await fetch(`${DATABASE_URL}/.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)
       });
-
       if(!response.ok) throw new Error("Like save nahi hua.");
+      if(nextValue) { const post=posts.find(item=>item.id===id); if(post?.ownerId) await createInboxNotification(post.ownerId,"like",{targetPostId:id,text:"Aapki video pasand ki."}); }
     } catch(error) {
       setLiked(old=>({...old,[id]:wasLiked}));
       setLikeCounts(old=>({...old,[id]:Math.max(0,(old[id]||0)+(wasLiked?1:-1))}));
@@ -881,12 +1854,13 @@ export default function App() {
     try {
       const url=`${DATABASE_URL}/userSaves/${user.id}/${id}.json?auth=${encodeURIComponent(user.token)}`;
 
-      const response=await fetch(url,{
-        method:nextValue?"PUT":"DELETE",
-        headers:{"Content-Type":"application/json"},
-        ...(nextValue?{body:"true"}:{})
+      const patch={
+        [`userSaves/${user.id}/${id}`]:nextValue?true:null,
+        [`postEngagement/${id}/saves/${user.id}`]:nextValue?true:null
+      };
+      const response=await fetch(`${DATABASE_URL}/.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)
       });
-
       if(!response.ok) throw new Error("Save nahi hua.");
     } catch(error) {
       setSaved(old=>({...old,[id]:wasSaved}));
@@ -932,6 +1906,7 @@ export default function App() {
 
         if(!a.ok||!b.ok) throw new Error("Follow failed");
         setFollowing(old=>({...old,[creatorId]:record}));
+        await createInboxNotification(creatorId,"follow",{text:"Aapko follow karna shuru kiya."});
       }
 
       await loadFollowerCount();
@@ -941,48 +1916,220 @@ export default function App() {
     }
   }
 
-  async function chooseVideoFromGallery() {
+  async function chooseVideoFromGallery(addToTimeline=false) {
+    setAddingToTimeline(!!addToTimeline);
     try {
-      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if(!permission.granted)
-        return Alert.alert("Permission","Gallery permission allow karein.");
+      setGalleryLoading(true);
+      setGalleryNextCursor(null);
+      setGalleryHasNextPage(false);
+      setGalleryAssets([]);
+      setGallerySelectedIds(selectedCreateMedia.map(item=>item.id||item.uri));
+      setCreateStep("gallery");
+      const permission=await MediaLibrary.requestPermissionsAsync(false,["photo","video"]);
+      if(!permission.granted) { setCreateStep("camera"); return Alert.alert("Permission","Gallery access allow karein."); }
+      const result=await MediaLibrary.getAssetsAsync({first:150,mediaType:["photo","video"],sortBy:[["creationTime",false]]});
+      setGalleryAssets(result.assets||[]);
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
+    } catch(error) {
+      setCreateStep("camera");
+      Alert.alert("Gallery Error",error.message||"Gallery load nahi ho saki.");
+    } finally { setGalleryLoading(false); }
+  }
 
-      const result=await ImagePicker.launchImageLibraryAsync({
-        mediaTypes:["videos"],
-        allowsEditing:false,
-        quality:1,
-        videoMaxDuration:180
+  async function refreshGalleryAccess() {
+    try {
+      setGalleryLoading(true);
+      let permission=await MediaLibrary.getPermissionsAsync(false,["photo","video"]);
+      if(!permission.granted || permission.accessPrivileges==="limited") {
+        permission=await MediaLibrary.requestPermissionsAsync(false,["photo","video"]);
+      }
+      if(permission.accessPrivileges==="limited" && typeof MediaLibrary.presentPermissionsPickerAsync==="function") {
+        await MediaLibrary.presentPermissionsPickerAsync(["photo","video"]);
+      }
+      const result=await MediaLibrary.getAssetsAsync({
+        first:150,
+        mediaType:["photo","video"],
+        sortBy:[["creationTime",false]]
       });
-
-      if(!result.canceled&&result.assets?.length) {
-        setSelectedVideo(result.assets[0]);
-        Alert.alert("Video selected",result.assets[0].fileName||"Video select ho gayi.");
+      setGalleryAssets(result.assets||[]);
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
+      if(!(result.assets||[]).length) {
+        Alert.alert("Gallery access","Phone ki gallery mein abhi app ko koi media nazar nahi aa raha. Android Settings > Apps > Gen Video Live > Permissions mein Photos and videos ko Allow all karein.");
       }
     } catch(error) {
-      Alert.alert("Video Picker Error",error.message||"Video select nahi ho saki.");
+      Alert.alert("Gallery Error",error?.message||"Gallery access update nahi ho saka.");
+    } finally {
+      setGalleryLoading(false);
+    }
+  }
+
+  async function loadMoreGalleryAssets() {
+    if(galleryLoadingMore||!galleryHasNextPage||!galleryNextCursor) return;
+    try {
+      setGalleryLoadingMore(true);
+      const result=await MediaLibrary.getAssetsAsync({
+        first:150,
+        after:galleryNextCursor,
+        mediaType:["photo","video"],
+        sortBy:[["creationTime",false]]
+      });
+      setGalleryAssets(old=>{
+        const seen=new Set(old.map(item=>item.id||item.uri));
+        return [...old,...(result.assets||[]).filter(item=>!seen.has(item.id||item.uri))];
+      });
+      setGalleryNextCursor(result.endCursor||null);
+      setGalleryHasNextPage(!!result.hasNextPage);
+    } catch(error) {
+      Alert.alert("Gallery Error",error?.message||"Mazeed photos/videos load nahi ho sakin.");
+    } finally {
+      setGalleryLoadingMore(false);
+    }
+  }
+
+  function toggleGalleryAsset(asset) {
+    const key=asset.id||asset.uri;
+    setGallerySelectedIds(old=>{
+      if(old.includes(key)) return old.filter(id=>id!==key);
+      if(old.length>=15) { Alert.alert("Selection limit","Ek baar mein zyada se zyada 15 photos/videos select kar sakte hain."); return old; }
+      return [...old,key];
+    });
+  }
+
+  async function openSystemFileManager() {
+    try {
+      // Open Android's full document browser so Downloads and other folders are available.
+      const result=await DocumentPicker.getDocumentAsync({
+        type:"*/*", multiple:true, copyToCacheDirectory:true
+      });
+      if(result.canceled||!result.assets?.length) return;
+      const picked=result.assets.map((asset,index)=>{
+        const name=String(asset.name||"").toLowerCase();
+        const mime=String(asset.mimeType||"").toLowerCase();
+        const isVideo=mime.startsWith("video/")||/\.(mp4|mov|m4v|webm|3gp|mkv)$/.test(name);
+        const isImage=mime.startsWith("image/")||/\.(jpg|jpeg|png|webp|gif|heic|heif)$/.test(name);
+        if(!isVideo&&!isImage) return null;
+        return {
+          id:(asset.name||"media")+"-"+index+"-"+Date.now(),
+          uri:asset.uri,originalUri:asset.uri,
+          type:isVideo?"video":"image",
+          mimeType:mime||(isVideo?"video/mp4":"image/jpeg"),
+          fileName:asset.name||"Selected media",
+          duration:asset.duration||0
+        };
+      }).filter(Boolean);
+      if(!picked.length) return Alert.alert("Media not supported","Downloads se JPG, PNG, MP4 ya MOV photo/video select karein.");
+      const videos=picked.filter(item=>item.type==="video");
+      const photos=picked.filter(item=>item.type==="image");
+      setSelectedCreateMedia(picked.slice(0,15));
+      setCreatePhotos(photos.slice(0,15));
+      setSelectedVideo(videos[0]||null);
+      setSelectedTimelineIndex(0);
+      setGallerySelectedIds([]);
+      setCreateStep("selected");
+    } catch(error) {
+      Alert.alert("File Manager",error.message||"Android File Manager open nahi ho saka.");
+    }
+  }
+
+  async function continueFromGallery() {
+    const selectedAssets=gallerySelectedIds.map(id=>galleryAssets.find(asset=>(asset.id||asset.uri)===id)).filter(Boolean);
+    if(!selectedAssets.length) return Alert.alert("Select media","Pehle gallery se photo ya video select karein.");
+    try {
+      const picked=await Promise.all(selectedAssets.map(async asset=>{
+        let resolvedUri=asset.uri;
+        try {
+          const info=await MediaLibrary.getAssetInfoAsync(asset,{shouldDownloadFromNetwork:true});
+          resolvedUri=info?.localUri||info?.uri||asset.uri;
+        } catch(error) {
+          console.log("MEDIA LOCAL URI FALLBACK:",error?.message||error);
+        }
+        return {
+          id:asset.id,uri:resolvedUri,originalUri:asset.uri,type:asset.mediaType==="video"?"video":"image",
+          mimeType:asset.mediaType==="video"?"video/mp4":"image/jpeg",fileName:asset.filename,duration:asset.duration
+        };
+      }));
+      const videos=picked.filter(asset=>asset.type==="video"),photos=picked.filter(asset=>asset.type==="image");
+      if(addingToTimeline) {
+        setSelectedCreateMedia(old=>{const merged=[...old,...picked.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))];setSelectedTimelineIndex(Math.max(0,merged.length-1));return merged.slice(0,15);});
+        setCreatePhotos(old=>[...old,...photos.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))]);
+        if(videos.length)setSelectedVideo(old=>old||videos[0]);
+        setAddingToTimeline(false);
+        setCreateStep("selected");
+      } else {
+        setSelectedCreateMedia(picked); setCreatePhotos(photos); setSelectedVideo(videos[0]||null); setSelectedTimelineIndex(0); setAddingToTimeline(false); setCreateStep("selected");
+      }
+    } catch(error) {
+      Alert.alert("Media preview",error?.message||"Selected media open nahi ho saka.");
     }
   }
 
   async function recordVideo() {
+    if(!cameraPermissionGranted) {
+      try {
+        const result=await Camera.requestCameraPermissionsAsync();
+        setCameraPermissionGranted(!!result.granted);
+        if(!result.granted) return Alert.alert("Permission","Camera permission allow karein.");
+      } catch(error) {
+        return Alert.alert("Camera Error",error.message||"Camera permission nahi mili.");
+      }
+    }
+    if(!microphonePermissionGranted) {
+      try {
+        const result=await Camera.requestMicrophonePermissionsAsync();
+        setMicrophonePermissionGranted(!!result.granted);
+        if(!result.granted) return Alert.alert("Permission","Video ki awaaz record karne ke liye microphone permission allow karein.");
+      } catch(error) {
+        return Alert.alert("Microphone Permission",error.message||"Microphone permission nahi mili.");
+      }
+    }
+    if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
-      const permission=await ImagePicker.requestCameraPermissionsAsync();
-      if(!permission.granted)
-        return Alert.alert("Permission","Camera permission allow karein.");
-
-      const result=await ImagePicker.launchCameraAsync({
-        mediaTypes:["videos"],
-        videoMaxDuration:180,
-        quality:1
-      });
-
-      if(!result.canceled&&result.assets?.length) {
-        setSelectedVideo(result.assets[0]);
+      setRecordingSeconds(0);
+      setIsRecording(true);
+      const recordingStartedAt=Date.now();
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=setInterval(()=>setRecordingSeconds(Math.min(recordingDurationLimit,Math.floor((Date.now()-recordingStartedAt)/1000))),250);
+      const result=await cameraRef.current.recordAsync({maxDuration:recordingDurationLimit});
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=null;
+      setIsRecording(false);
+      if(result?.uri) {
+        const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4"};
+        setSelectedVideo(recorded);
+        setSelectedCreateMedia(old=>[recorded,...old.filter(item=>item.uri!==recorded.uri)].slice(0,15));
         setCreateStep("selected");
-        Alert.alert("Video selected","Camera video select ho gayi.");
       }
     } catch(error) {
-      Alert.alert("Camera Error",error.message||"Camera start nahi hua.");
+      if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current=null;
+      setIsRecording(false);
+      Alert.alert("Recording Error",error.message||"Video record nahi ho saki.");
     }
+  }
+
+  async function captureCameraPhoto() {
+    if(isRecording) return Alert.alert("Recording","Pehle video recording stop karein.");
+    if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai.");
+    try {
+      const photo=await cameraRef.current.takePictureAsync({quality:0.9,skipProcessing:false});
+      if(!photo?.uri) throw new Error("Photo capture nahi hui.");
+      const captured={uri:photo.uri,type:"image",mimeType:"image/jpeg",fileName:"gen-live-photo-"+Date.now()+".jpg"};
+      setCreatePhotos(old=>[captured,...old.filter(item=>item.uri!==captured.uri)]);
+      setSelectedCreateMedia(old=>[captured,...old.filter(item=>item.uri!==captured.uri)].slice(0,15));
+      setSelectedVideo(null);
+      setCreateStep("post");
+    } catch(error) {
+      Alert.alert("Photo Error",error?.message||"Photo capture nahi ho saki.");
+    }
+  }
+
+  function stopCameraRecording() {
+    if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    recordingTimerRef.current=null;
+    try { cameraRef.current?.stopRecording(); }
+    catch(error) { Alert.alert("Recording Error",error.message||"Recording stop nahi hui."); }
   }
 
   // Profile photo picker
@@ -1075,6 +2222,64 @@ export default function App() {
     return `gen-video-${Date.now()}.${extension}`;
   }
 
+  // Upload-page technical pre-checks. Copyright fingerprinting and visual AI moderation
+  // require a connected server provider; these local scores are not copyright verdicts.
+  async function runUploadPrechecks(overrides={}) {
+    const checkAudio=overrides.copyright??audioCopyrightCheckEnabled;
+    const checkVideo=overrides.videoQuality??videoQualityCheckEnabled;
+    if(!selectedVideo?.uri) return false;
+    if(precheckRunning) return false;
+    setPrecheckRunning(true);
+    if(checkAudio) setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."}); else setAudioPrecheck(null);
+    if(checkVideo) setVideoPrecheck({status:"checking",message:"Video technical quality check ho raha hai..."}); else setVideoPrecheck(null);
+    let qualityPassed=!checkVideo;
+    try {
+      if(checkAudio) {
+        if(!MediaEngine.isAvailable()) {
+          setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
+        } else {
+          const audioPath=`${FileSystem.cacheDirectory}precheck-audio-${Date.now()}.m4a`;          await MediaEngine.extractAudio(selectedVideo.uri,audioPath);
+          const audioInfo=await FileSystem.getInfoAsync(audioPath);
+          const audioBytes=Number(audioInfo?.size||0);
+          const seconds=Math.max(1,Number(selectedVideo.duration)||1);
+          const bytesPerSecond=audioBytes/seconds;
+          const audioScore=audioBytes>1024?Math.max(1,Math.min(100,Math.round(55+Math.min(45,bytesPerSecond/180)))):0;
+          setAudioPrecheck({status:audioScore>=45?"passed":"warning",score:audioScore,audioBytes,message:audioScore>=45?"Audio track mil gaya. Technical audio check complete.":"Audio track bohat chhota ya khamosh ho sakta hai."});
+        }
+      }
+      if(checkVideo) {
+        let videoScore=35;
+        const width=Number(selectedVideo.width||0),height=Number(selectedVideo.height||0);
+        const duration=Math.max(0,Number(selectedVideo.duration)||0);
+        const info=await FileSystem.getInfoAsync(selectedVideo.uri);
+        const size=Number(info?.size||selectedVideo.fileSize||0);
+        if(width>=1920||height>=1920) videoScore+=35;
+        else if(width>=1280||height>=1280) videoScore+=28;
+        else if(width>=720||height>=720) videoScore+=20;
+        else if(width>=480||height>=480) videoScore+=10;
+        if(size>0&&duration>0) {
+          const mbPerMinute=(size/1048576)/(duration/60);
+          videoScore+=mbPerMinute>=5?20:mbPerMinute>=2?14:mbPerMinute>=0.7?8:2;
+        }
+        if(duration>=3&&duration<=180) videoScore+=10;
+        let thumbnailVerified=false;
+        try { const thumb=await VideoThumbnails.getThumbnailAsync(selectedVideo.uri,{time:0,quality:0.4}); thumbnailVerified=!!thumb?.uri; } catch(e) {}
+        if(thumbnailVerified) videoScore+=5;
+        videoScore=Math.max(1,Math.min(100,videoScore));
+        qualityPassed=videoScore>=65;
+        setVideoPrecheck({status:qualityPassed?"passed":"warning",score:videoScore,width,height,size,duration,message:qualityPassed?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
+      }
+    } catch(error) {
+      if(checkAudio) setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
+      if(checkVideo) {
+        qualityPassed=false;
+        setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
+      }
+    } finally {
+      setPrecheckRunning(false);
+    }
+    return qualityPassed;
+  }
   // Cloudinary video upload
   function uploadToCloudinary(formData) {
     return new Promise((resolve,reject)=>{
@@ -1091,6 +2296,11 @@ export default function App() {
         if(event.lengthComputable) {
           const percent=Math.round((event.loaded/event.total)*100);
           setUploadProgress(percent);
+          const bucket=Math.floor(percent/10);
+          if(bucket>lastUploadNoticeBucket||percent===100) {
+            lastUploadNoticeBucket=bucket;
+            updateUploadNotification("Gen Video Live upload","Video upload ho rahi hai: "+percent+"%");
+          }
         }
       };
 
@@ -1120,6 +2330,18 @@ export default function App() {
   }
 
   // Cloudinary image upload for profile and cover photos
+  async function uploadMagicMediaToCloudinary(uri,mediaType) {
+    const isVideo=mediaType==="Video";
+    const endpoint=isVideo?"video":"image";
+    const formData=new FormData();
+    formData.append("file",{uri,name:"magic-"+Date.now()+(isVideo?".mp4":".jpg"),type:isVideo?"video/mp4":"image/jpeg"});
+    formData.append("upload_preset",UPLOAD_PRESET);
+    const response=await fetch("https://api.cloudinary.com/v1_1/"+CLOUD_NAME+"/"+endpoint+"/upload",{method:"POST",body:formData});
+    const data=await response.json();
+    if(!response.ok||!data.secure_url) throw new Error(data?.error?.message||"Media upload nahi ho saki.");
+    return data.secure_url;
+  }
+
   async function uploadImageToCloudinary(uri,label) {
     const formData=new FormData();
 
@@ -1180,36 +2402,98 @@ export default function App() {
     ]);
   }
 
+  function showUploadToast(message) {
+    setUploadToastMessage(message);
+    if(uploadToastTimerRef.current) clearTimeout(uploadToastTimerRef.current);
+    uploadToastTimerRef.current=setTimeout(()=>setUploadToastMessage(""),3500);
+  }
+
   async function uploadVideoPost() {
     if(!user?.token) return Alert.alert("Login required","Pehle login karein.");
-    if(!selectedVideo?.uri) return Alert.alert("Video required","Pehle Gallery ya Camera se video select karein.");
-    if(!caption.trim()) return Alert.alert("Caption required","Apni video ka caption likhein.");
+    if(!selectedVideo?.uri && !createPhotos.length) return Alert.alert("Media required","Pehle kam az kam ek photo ya video select karein.");
+    if(!caption.trim()) return Alert.alert("Caption required","Apni post ka caption likhein.");
     if(uploading) return;
+
+    // Gallery assets report duration in seconds; tolerate millisecond-based pickers too.
+    const selectedDurationRaw = Number(selectedVideo?.duration || 0);
+    const selectedDurationSeconds = selectedDurationRaw > 1000
+      ? selectedDurationRaw / 1000
+      : selectedDurationRaw;
+    if(selectedVideo?.uri && selectedDurationSeconds > 0 &&
+      (selectedDurationSeconds < 10 || selectedDurationSeconds > 30)) {
+      return Alert.alert(
+        "Video duration not allowed",
+        "Gen Video Live par sirf 10 se 30 seconds tak ki video upload ho sakti hai."
+      );
+    }
 
     setUploading(true);
     setUploadProgress(0);
-    setUploadStage("Video upload shuru ho rahi hai...");
+    setUploadStage(selectedVideo?.uri?"Video aur photos upload shuru ho rahe hain...":"Photos upload shuru ho rahi hain...");
 
     let cloudinaryUploaded=false;
 
     try {
+      lastUploadNoticeBucket=-1;
+      await updateUploadNotification("Gen Video Live upload shuru","Video upload ho rahi hai: 0%");
+      let cloudData=null;
+      if(selectedVideo?.uri) {
       const formData=new FormData();
+      let videoUploadUri=selectedVideo.uri;
+      if(selectedSound && soundSourceVideoUrl) {
+        setUploadStage("Selected sound aur original video ki awaaz mix ho rahi hain...");
+        if(!MediaEngine.isAvailable()) throw new Error("Audio mixing module native APK mein available nahi hai. Naya Android build zaroori hai.");
+        const sourceVideoPath=`${FileSystem.cacheDirectory}sound-source-${Date.now()}.mp4`;
+        const sourceDownload=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
+        if(!sourceDownload?.uri) throw new Error("Selected sound download nahi ho saka.");
+        const extractedAudioPath=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.m4a`;
+        await MediaEngine.extractAudio(sourceDownload.uri,extractedAudioPath);
+        const mixedOutputPath=`${FileSystem.cacheDirectory}gen-live-mixed-${Date.now()}.mp4`;
+        const mixedResult=await MediaEngine.exportComposition({
+          videoPath:selectedVideo.uri,
+          outputPath:mixedOutputPath,
+          duration:Number(selectedVideo.duration)||undefined,
+          musicPath:extractedAudioPath,
+          musicVolume:Math.max(0,Math.min(100,selectedSoundVolume))/100,
+          originalVolume:Math.max(0,Math.min(100,originalVideoVolume))/100,
+          quality:"high"
+        });
+        if(!mixedResult) throw new Error("Dono awaazon wali video tayyar nahi ho saki.");
+        videoUploadUri=mixedResult;
+      }
 
       formData.append("file",{
-        uri:selectedVideo.uri,
-        name:getVideoFileName(selectedVideo),
-        type:selectedVideo.mimeType||"video/mp4"
+        uri:videoUploadUri,
+        name:videoUploadUri===selectedVideo.uri?getVideoFileName(selectedVideo):`gen-live-mixed-${Date.now()}.mp4`,
+        type:videoUploadUri===selectedVideo.uri?(selectedVideo.mimeType||"video/mp4"):"video/mp4"
       });
 
       formData.append("upload_preset",UPLOAD_PRESET);
 
       setUploadStage("Video Cloudinary par upload ho rahi hai...");
 
-      const cloudData=await uploadToCloudinary(formData);
+      cloudData=await uploadToCloudinary(formData);
       cloudinaryUploaded=true;
+      const uploadedDuration = Number(cloudData?.duration);
+      if(!Number.isFinite(uploadedDuration) || uploadedDuration < 10 || uploadedDuration > 30) {
+        throw new Error(
+          "Video duration 10 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
+          (Number.isFinite(uploadedDuration) ? uploadedDuration.toFixed(2) + " seconds" : "verify nahi ho saki") +
+          " hai. Video publish nahi hui."
+        );
+      }
+      }
 
+      const photoUrls=[];
+      for(let i=0;i<createPhotos.length;i++) {
+        const photo=createPhotos[i];
+        if(!photo?.uri) continue;
+        setUploadStage("Photo "+(i+1)+"/"+createPhotos.length+" Cloudinary par upload ho rahi hai...");
+        photoUrls.push(await uploadImageToCloudinary(photo.uri,"post-photo-"+(i+1)));
+        setUploadProgress(Math.round(((i+1)/(createPhotos.length+(selectedVideo?.uri?1:0)))*100));
+      }
       setUploadProgress(100);
-      setUploadStage("Video upload ho gayi! Ab post save ho rahi hai...");
+      setUploadStage("Media upload ho gayi! Ab post save ho rahi hai...");
 
       let finalCoverUrl=postCoverImage||"";
       if(finalCoverUrl && !finalCoverUrl.startsWith("http")) {
@@ -1223,15 +2507,21 @@ export default function App() {
         creator:username,
         avatarUrl:profileImage||"",
         location:location||"",
+        title:postTitle.trim(),
         caption:caption.trim(),
         privacy,
-        videoUrl:cloudData.secure_url,
+        videoUrl:cloudData?.secure_url||"",
+        photoUrls,
         coverUrl:finalCoverUrl,
-        cloudinaryPublicId:cloudData.public_id||"",
-        resourceType:cloudData.resource_type||"video",
-        format:cloudData.format||"",
-        duration:cloudData.duration||null,
+        cloudinaryPublicId:cloudData?.public_id||"",
+        resourceType:cloudData?.resource_type||(photoUrls.length?"image":"video"),
+        format:cloudData?.format||"",
+        duration:cloudData?.duration||null,
         music:selectedSound||"Original Sound",
+        soundSourcePostId:selectedSound?soundSourcePostId:"",
+        soundCreator:selectedSound?soundCreator:"",
+        selectedSoundVolume:selectedSound?selectedSoundVolume:0,
+        originalVideoVolume:selectedSound?originalVideoVolume:100,
         hashtags:postHashtags.trim(),
         mention:postMention.trim(),
         postLocation:postLocation.trim(),
@@ -1240,64 +2530,170 @@ export default function App() {
         allowReuse,
         videoLanguage,
         aiGenerated,
+        copyrightCheckEnabled:!!audioCopyrightCheckEnabled,
+        videoQualityCheckEnabled:!!videoQualityCheckEnabled,
+        videoQualityCheckResult:videoQualityCheckEnabled?{
+          status:videoPrecheck?.status||"not_run",
+          score:videoPrecheck?.score??null,
+          width:videoPrecheck?.width??Number(selectedVideo?.width||0),
+          height:videoPrecheck?.height??Number(selectedVideo?.height||0)
+        }:null,
         createdAt:Date.now()
       };
 
-      const firebaseResponse=await fetch(
-        `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(user.token)}`,
-        {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify(postData)
-        }
-      );
-
-      const firebaseData=await firebaseResponse.json();
-
-      if(!firebaseResponse.ok||!firebaseData.name) {
-        throw new Error(firebaseData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+      if(selectedVideo?.uri && videoQualityCheckEnabled && videoPrecheck?.status!=="passed") {
+        throw new Error("Video quality check ON hai, lekin quality check pass nahi hua. More options mein switch OFF karke ya behtar quality ki video select karke dobara try karein.");
       }
 
-      const newPost={id:firebaseData.name,...postData};
+      let newPost=null;
+
+      if(cloudData?.secure_url) {
+        setUploadStage("Login token refresh aur video verification taiyar ho rahi hai...");
+        if(!user.refreshToken) {
+          throw new Error("Aapka login session purana hai. Logout karke dobara login karein, phir video upload karein.");
+        }
+        const tokenRefreshResponse=await fetch(
+          "https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(API_KEY),
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(user.refreshToken)
+          }
+        );
+        const tokenRefreshData=await tokenRefreshResponse.json().catch(()=>({}));
+        if(!tokenRefreshResponse.ok||!tokenRefreshData.id_token) {
+          const refreshError=tokenRefreshData?.error?.message||"Firebase login token refresh nahi ho saka.";
+          throw new Error(refreshError.includes("TOKEN_EXPIRED")||refreshError.includes("INVALID_REFRESH_TOKEN")
+            ? "Aapka login session expire ho gaya hai. Logout karke dobara login karein, phir video upload karein."
+            : refreshError);
+        }
+        const freshUser={
+          ...user,
+          token:tokenRefreshData.id_token,
+          refreshToken:tokenRefreshData.refresh_token||user.refreshToken
+        };
+        setUser(freshUser);
+        await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
+          ...freshUser,username:username||user.email?.split("@")[0]||"User"
+        }));
+        const checksEnabled=!!audioCopyrightCheckEnabled||!!videoQualityCheckEnabled;
+        if(!checksEnabled) {
+          setUploadStage("Checks OFF hain — video seedha Firebase mein publish ho rahi hai...");
+          const directResponse=await fetch(
+            `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(freshUser.token)}`,
+            {
+              method:"POST",
+              headers:{"Content-Type":"application/json"},
+              body:JSON.stringify(postData)
+            }
+          );
+          const directData=await directResponse.json().catch(()=>({}));
+          if(!directResponse.ok||!directData.name) {
+            throw new Error(directData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+          }
+          newPost={id:directData.name,...postData};
+        } else {
+          setUploadStage("Aapke ON kiye hue checks chal rahe hain...");
+          const moderationResponse=await fetch(MODERATION_WORKER_URL,{
+            method:"POST",
+            headers:{
+              "Authorization":"Bearer "+freshUser.token,
+              "Content-Type":"application/json"
+            },
+            body:JSON.stringify({
+              postData,
+              checks:{
+                copyright:!!audioCopyrightCheckEnabled,
+                videoQuality:!!videoQualityCheckEnabled
+              }
+            })
+          });
+          const moderationData=await moderationResponse.json().catch(()=>({}));
+          if(!moderationResponse.ok||!moderationData.ok) {
+            throw new Error(moderationData?.error||"Video moderation service se response nahi mila.");
+          }
+
+          if(moderationData.decision!=="approved") {
+          setSelectedVideo(null);
+          setSelectedCreateMedia([]);
+          setGallerySelectedIds([]);
+          setCaption("");
+          setPostTitle("");
+          setPrivacy("Public");
+          setCreateStep("gallery");
+          setCreatePhotos([]);
+          setAudioPrecheck(null);
+          setVideoPrecheck(null);
+          setPostCoverImage(null); setPostHashtags(""); setPostMention(""); setPostLocation(""); setPostLink("");
+          setSelectedSound("");
+          setSoundSourceVideoUrl("");
+          setSoundSourcePostId("");
+          setSelectedSoundVolume(70);
+          setOriginalVideoVolume(70);
+          setUploadProgress(100);
+          setUploadStage("Video review queue mein submit ho gayi.");
+          await updateUploadNotification("Gen Video Live: Review pending","Aapki video checking ke liye submit ho gayi hai.");
+          showUploadToast("Post review ke liye submit ho gayi hai");
+          return;
+        }
+
+        if(!moderationData.postId) {
+          throw new Error("Moderation approved hui lekin Firebase post ID nahi mili.");
+        }
+          newPost={id:moderationData.postId,...postData,moderationStatus:"approved"};
+        }
+      } else {
+        const firebaseResponse=await fetch(
+          `${DATABASE_URL}/posts.json?auth=${encodeURIComponent(user.token)}`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(postData)
+          }
+        );
+        const firebaseData=await firebaseResponse.json();
+        if(!firebaseResponse.ok||!firebaseData.name) {
+          throw new Error(firebaseData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
+        }
+        newPost={id:firebaseData.name,...postData};
+      }
 
       setPosts(old=>[newPost,...old.filter(post=>post.id!==newPost.id)]);
 
       setSelectedVideo(null);
+      setSelectedCreateMedia([]);
+      setGallerySelectedIds([]);
       setCaption("");
+      setPostTitle("");
       setPrivacy("Public");
-      setCreateStep("camera");
+      setCreateStep("gallery");
       setCreatePhotos([]);
+      setAudioPrecheck(null);
+      setVideoPrecheck(null);
       setPostCoverImage(null); setPostHashtags(""); setPostMention(""); setPostLocation(""); setPostLink("");
       setSelectedSound("");
+      setSoundSourceVideoUrl("");
+      setSoundSourcePostId("");
+      setSelectedSoundVolume(70);
+      setOriginalVideoVolume(70);
       setUploadProgress(100);
       setUploadStage("Upload complete!");
 
       await loadPosts();
 
-      Alert.alert(
-        "🎉 Upload Successful!",
-        "Mubarak ho! Aapki video upload aur publish ho gayi hai.",
-        [
-          {
-            text:"View My Video",
-            onPress:()=>{
-              setProfileTab(postData.privacy==="Private"?"Private":"Videos");
-              setPage("Profile");
-              loadPosts();
-            }
-          },
-          {
-            text:"OK",
-            onPress:()=>{
-              setPage("Home");
-              setFeedTab("For You");
-            }
-          }
-        ]
-      );
+      setPlayingPost(null);
+      setSelectedProfileId(null);
+      setSelectedProfileData(null);
+      setFeedTab("For You");
+      setActiveReelIndex(0);
+      setPage("Home");
+      await updateUploadNotification("Gen Video Live: Upload complete","Aapki video post publish ho gayi hai.");
+      showUploadToast("Post successfully publish ho gayi hai");
+
 
     } catch(error) {
       console.log("UPLOAD ERROR:",error);
+      await updateUploadNotification("Gen Video Live: Upload failed",error.message||"Upload complete nahi ho saki.");
 
       const extra=cloudinaryUploaded
         ? "\n\nVideo Cloudinary par upload ho chuki hai, lekin Firebase mein post save nahi hui. Database rules aur login token check karein."
@@ -1319,6 +2715,19 @@ export default function App() {
     if(!editUsername.trim())
       return Alert.alert("Username","Username khali nahi ho sakta.");
     if(!user?.token) return;
+
+    const now=Date.now();
+    const usernameChanged=editUsername.trim()!==username;
+    const savedProfile=userProfiles[user.id]||{};
+    const lastChanged=Number(savedProfile.usernameLastChangedAt||usernameLastChangedAt||LEGACY_USERNAME_BASELINE);
+    const cooldownMs=60*24*60*60*1000;
+    if(usernameChanged&&now-lastChanged<cooldownMs) {
+      const allowedDate=new Date(lastChanged+cooldownMs).toLocaleDateString();
+      return Alert.alert(
+        "Username change limit",
+        "Aap username change kar chuke hain. Dobara username "+allowedDate+" ke baad change kar sakenge. Username change karne ke darmiyan 60 din ka gap zaroori hai."
+      );
+    }
 
     setLoading(true);
 
@@ -1353,10 +2762,12 @@ export default function App() {
 
       const profileData={
         username:editUsername.trim(),
+        usernameLastChangedAt:usernameChanged?now:lastChanged,
         bio:editBio.trim(),
         location:editLocation.trim(),
         profileImage:finalProfileImage||"",
         coverImage:finalCoverImage||"",
+        youtubeLink:editYoutubeLink.trim(),
         updatedAt:Date.now()
       };
 
@@ -1375,12 +2786,15 @@ export default function App() {
       }
 
       setUsername(profileData.username);
+      setUsernameLastChangedAt(Number(profileData.usernameLastChangedAt)||0);
       setBio(profileData.bio);
       setLocation(profileData.location);
       setProfileImage(profileData.profileImage);
       setCoverImage(profileData.coverImage);
+      setYoutubeLink(profileData.youtubeLink);
       setEditProfileImage(profileData.profileImage);
       setEditCoverImage(profileData.coverImage);
+      setEditYoutubeLink(profileData.youtubeLink);
       setUser(old=>({...old,token:data.idToken||old.token}));
       setUserProfiles(old=>({...old,[user.id]:profileData}));
       await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
@@ -1418,6 +2832,8 @@ export default function App() {
           setCoverImage("");
           setEditProfileImage("");
           setEditCoverImage("");
+          setYoutubeLink("");
+          setEditYoutubeLink("");
           setUserProfiles({});
           setPosts([]);
           setFollowing({});
@@ -1437,6 +2853,8 @@ export default function App() {
     setSoundTitle(reel.music||"Original Sound");
     setSoundCreator(reel.creator||"Gen Video Live");
     setSoundAvatarUrl(reel.avatarUrl||"");
+    setSoundSourceVideoUrl(reel.videoUrl||"");
+    setSoundSourcePostId(reel.id||"");
     setPage("Sound");
   }
 
@@ -1447,13 +2865,49 @@ export default function App() {
   }
 
   async function shareReel(reel) {
-    try {
-      await Share.share({
-        message:`${reel.caption||"Watch this on Gen Video Live"}\n${reel.videoUrl||""}`
-      });
-    } catch(error) {
-      Alert.alert("Share","Share nahi ho saka.");
-    }
+    setShareTargetPost(reel);setRecipientQuery("");setRecipientResults([]);setMessageText("");setShareModalVisible(true);searchMessageRecipients("");
+  }
+
+  async function shareReelExternally() {
+    if(!shareTargetPost)return;
+    try{
+      const result=await Share.share({message:`${shareTargetPost.caption||"Watch this on Gen Video Live"}\n${shareTargetPost.videoUrl||""}`});
+      if(result.action===Share.sharedAction){
+        const path=`${DATABASE_URL}/shares/${shareTargetPost.id}/${user.id}.json?auth=${encodeURIComponent(user.token)}`,now=Date.now();
+        const check=await fetch(path),existing=await check.json();
+        if(!check.ok)throw new Error("Share record check nahi ho saka.");
+        const response=await fetch(path,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:user.id,destination:"external",firstSharedAt:existing?.firstSharedAt||now,lastSharedAt:now,shareAttempts:Number(existing?.shareAttempts||0)+1})});
+        if(!response.ok)throw new Error("Share record Firebase mein save nahi hua.");
+        if(!existing)setShareCounts(old=>({...old,[shareTargetPost.id]:(old[shareTargetPost.id]||0)+1}));
+      }
+    }catch(error){Alert.alert("Share",error.message||"Share nahi ho saka.");}
+  }
+
+  function renderShareSheetContent() {
+    return (
+      <View style={{flex:1}}>
+        <View style={styles.tiktokShareHeader}><Text style={styles.shareSearchIcon} translate>⌕</Text><Text style={styles.tiktokShareTitle} translate>Send to</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.tiktokShareClose} translate>×</Text></TouchableOpacity></View>
+        <TextInput style={styles.tiktokSearchInput} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search friends" placeholderTextColor="#888"/>
+        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}} translate>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
+        <View style={styles.shareDivider}/>
+        <View style={styles.shareActionRow}>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph} translate>⇄</Text></View><Text style={styles.shareActionLabel} translate>Repost</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{await Clipboard.setStringAsync(String(shareTargetPost?.videoUrl||""));Alert.alert("Copied","Video link copy ho gaya.");}catch(e){Alert.alert("Copy link","Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph} translate>↗</Text></View><Text style={styles.shareActionLabel} translate>Copy link</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>☎</Text></View><Text style={styles.shareActionLabel} translate>WhatsApp</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>◉</Text></View><Text style={styles.shareActionLabel} translate>Status</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#1877f2"}]}><Text style={styles.shareActionGlyph} translate>f</Text></View><Text style={styles.shareActionLabel} translate>Facebook</Text></TouchableOpacity>
+        </View>
+        <View style={styles.shareActionRow}>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Not interested","Feed preference option abhi connect nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>♥</Text></View><Text style={styles.shareActionLabel} translate>Not interested</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>Alert.alert("Create group","Group creation abhi available nahi hai.")}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>♟</Text></View><Text style={styles.shareActionLabel} translate>Create group</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>GIF</Text></View><Text style={styles.shareActionLabel} translate>Share as GIF</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>↓</Text></View><Text style={styles.shareActionLabel}>{videoDownloadBusy?"Downloading":"Download"}</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={()=>{const p=shareTargetPost;setShareModalVisible(false);setSafetyCategory("Reported video review");setSafetyTargetUrl(p?.videoUrl||"");setSafetyDescription("Please review this video.");setPage("HelpSupport");}}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>⚑</Text></View><Text style={styles.shareActionLabel} translate>Report</Text></TouchableOpacity>
+        </View>
+        {shareTargetPost?.ownerId&&shareTargetPost.ownerId!==user?.id&&<TouchableOpacity disabled={blockingUser} onPress={blockSelectedUser} style={{backgroundColor:"#6b1f2d",borderRadius:12,paddingVertical:13,alignItems:"center",marginTop:8,opacity:blockingUser?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{blockingUser?"Blocking...":"🚫 Block User"}</Text></TouchableOpacity>}
+        <TextInput style={styles.shareMessageInput} value={messageText} onChangeText={setMessageText} placeholder="Optional message..." placeholderTextColor="#777"/>
+      </View>
+    );
   }
 
   async function openComments(reel) {
@@ -1495,6 +2949,7 @@ export default function App() {
       if(!response.ok||!result?.name) throw new Error(result?.error||"Comment post nahi hua.");
       setComments(old=>[...old,{id:result.name,...commentData}]);
       setCommentCounts(old=>({...old,[commentPost.id]:(old[commentPost.id]||0)+1}));
+      if(commentPost.ownerId) await createInboxNotification(commentPost.ownerId,"comment",{targetPostId:commentPost.id,text:textValue||"Aapki video par comment kiya."});
       setCommentText(""); setCommentImage(null);
     } catch(error) { Alert.alert("Comment error",error.message||"Comment post nahi hua."); }
     finally { setCommentSending(false); }
@@ -1524,12 +2979,451 @@ export default function App() {
     ]);
   }
 
+  function detectDeviceLanguage() {
+    try {
+      const locale=Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
+      if(locale.startsWith("ur")) return "Urdu";
+      if(locale.startsWith("sd")) return "Sindhi";
+      if(locale.startsWith("ar")) return "Arabic";
+      if(locale.startsWith("hi")) return "Hindi";
+      if(locale.startsWith("pa")) return "Punjabi";
+      if(locale.startsWith("ps")) return "Pashto";
+      if(locale.startsWith("bn")) return "Bengali";
+      if(locale.startsWith("fr")) return "French";
+      if(locale.startsWith("es")) return "Spanish";
+      if(locale.startsWith("pt")) return "Portuguese";
+      if(locale.startsWith("de")) return "German";
+      if(locale.startsWith("tr")) return "Turkish";
+      if(locale.startsWith("id")) return "Indonesian";
+      if(locale.startsWith("zh")) return locale.includes("hant")||locale.includes("tw")||locale.includes("hk")?"Chinese (Traditional)":"Chinese (Simplified)";
+      if(locale.startsWith("ja")) return "Japanese";
+      if(locale.startsWith("ko")) return "Korean";
+      if(locale.startsWith("fa")) return "Persian";
+      if(locale.startsWith("sd")) return "Sindhi";
+      if(locale.startsWith("ur")) return "Urdu";
+      if(locale.startsWith("ar")) return "Arabic";
+      if(locale.startsWith("ms")) return "Malay";
+      if(locale.startsWith("fil")) return "Filipino";
+      if(locale.startsWith("ta")) return "Tamil";
+      if(locale.startsWith("te")) return "Telugu";
+      if(locale.startsWith("mr")) return "Marathi";
+      if(locale.startsWith("gu")) return "Gujarati";
+      if(locale.startsWith("kn")) return "Kannada";
+      if(locale.startsWith("ml")) return "Malayalam";
+      if(locale.startsWith("ne")) return "Nepali";
+      if(locale.startsWith("si")) return "Sinhala";
+      if(locale.startsWith("ru")) return "Russian";
+      if(locale.startsWith("uk")) return "Ukrainian";
+      if(locale.startsWith("pl")) return "Polish";
+      if(locale.startsWith("ro")) return "Romanian";
+      if(locale.startsWith("el")) return "Greek";
+      if(locale.startsWith("sv")) return "Swedish";
+      if(locale.startsWith("no")) return "Norwegian";
+      if(locale.startsWith("da")) return "Danish";
+      if(locale.startsWith("fi")) return "Finnish";
+      if(locale.startsWith("cs")) return "Czech";
+      if(locale.startsWith("sk")) return "Slovak";
+      if(locale.startsWith("hu")) return "Hungarian";
+      if(locale.startsWith("he")) return "Hebrew";
+      if(locale.startsWith("sw")) return "Swahili";
+      if(locale.startsWith("am")) return "Amharic";
+      if(locale.startsWith("ha")) return "Hausa";
+      if(locale.startsWith("yo")) return "Yoruba";
+      if(locale.startsWith("zu")) return "Zulu";
+    } catch(error) {}
+    return "English";
+  }
+
+  ACTIVE_APP_LANGUAGE = appLanguage === "auto" ? detectDeviceLanguage() : appLanguage;
+
+  async function saveAppLanguage(value, continueToApp=false) {
+    setAppLanguage(value);
+    setLanguageDraft(value);
+    const resolvedLanguage=value==="auto"?detectDeviceLanguage():value;
+    I18nManager.allowRTL(true);
+    I18nManager.forceRTL(RTL_LANGUAGES.includes(resolvedLanguage));
+    try {
+      await AsyncStorage.setItem("genVideoLive.appLanguage.v1",value);
+      if(continueToApp) {
+        setLanguageSetupDone(true);
+        setLanguagePickerVisible(false);
+        setIsSignup(false);
+        setAuthPage("welcome");
+      } else {
+        setLanguagePickerVisible(false);
+        Alert.alert("Language Saved",(value==="auto"?"Automatic (device)":value)+" preference saved. Restart the app to apply the full right-to-left layout when using an RTL language.");
+      }
+    } catch(error) {
+      Alert.alert("Language Error",error.message||"Language preference could not be saved.");
+    }
+  }
+
+  function openLanguagePicker() {
+    setLanguageDraft(appLanguage);
+    setLanguagePickerVisible(true);
+  }
+
+  function renderLanguageSelection(isFirstRun=false) {
+    const selected=languageDraft||appLanguage;
+    return (
+      <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12,paddingBottom:Platform.OS==="android"?36:12}}>
+        <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
+        <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}>
+          <Image source={require("./assets/icon.png")} style={{width:76,height:76,alignSelf:"center",marginBottom:10}} resizeMode="contain"/>
+          <Text style={{color:C.white,fontSize:25,fontWeight:"900",textAlign:"center"}} translate>Choose Your Language</Text>
+          <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
+          <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
+        </View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:36}} showsVerticalScrollIndicator>
+          <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{padding:14,borderRadius:12,marginBottom:8,backgroundColor:selected==="auto"?"#3a2440":C.card,borderWidth:1,borderColor:selected==="auto"?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+            <View><Text style={{color:C.white,fontSize:15,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:C.gray,fontSize:12,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
+            <Text style={{color:C.magenta,fontSize:20,fontWeight:"900"}}>{selected==="auto"?"✓":"○"}</Text>
+          </TouchableOpacity>
+          {APP_LANGUAGES.map(language=>(
+            <TouchableOpacity key={language} onPress={()=>setLanguageDraft(language)} style={{padding:13,borderRadius:10,marginBottom:6,backgroundColor:selected===language?"#3a2440":C.card,borderWidth:1,borderColor:selected===language?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+              <Text style={{color:C.white,fontSize:14,fontWeight:selected===language?"800":"500"}}>{language}</Text>
+              <Text style={{color:C.magenta,fontSize:18,fontWeight:"900"}}>{selected===language?"✓":"○"}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <View style={{padding:16,paddingBottom:Platform.OS==="android"?30:16,backgroundColor:C.bg,borderTopWidth:1,borderTopColor:C.card2}}>
+          <TouchableOpacity onPress={()=>saveAppLanguage(selected,isFirstRun)} style={{backgroundColor:C.pink,borderRadius:12,paddingVertical:15,alignItems:"center"}}>
+            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>{isFirstRun?"Continue":"Save Language"}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  async function chooseSafetyImage() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted)return Alert.alert("Gallery permission","Gallery access allow karein taa-ke screenshot attach ho sake.");
+      const result=await ImagePicker.launchImageLibraryAsync({
+        mediaTypes:["images"],allowsEditing:true,quality:0.82
+      });
+      if(!result.canceled&&result.assets?.length) setSafetyImage(result.assets[0]);
+    } catch(error) {
+      Alert.alert("Image picker",error.message||"Gallery se image select nahi hui.");
+    }
+  }
+
+  async function uploadSafetyAttachment() {
+    if(!safetyImage?.uri)return "";
+    const data=new FormData();
+    data.append("upload_preset",UPLOAD_PRESET);
+    data.append("file",{
+      uri:safetyImage.uri,
+      type:safetyImage.mimeType||"image/jpeg",
+      name:safetyImage.fileName||("support-screenshot-"+Date.now()+".jpg")
+    });
+    const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,{method:"POST",body:data});
+    const result=await response.json();
+    if(!response.ok||!result?.secure_url)throw new Error(result?.error?.message||"Screenshot upload nahi ho saka.");
+    return result.secure_url;
+  }
+
+  async function submitSafetyReport() {
+    if(safetySubmitting)return;
+    if(!user?.token||!user?.id)return Alert.alert("Login required","Report bhejne ke liye dobara login karein.");
+    let record;
+    try {
+      record=buildSafetyQueueItem({userId:user.id,username,category:safetyCategory,description:safetyDescription,targetUrl:safetyTargetUrl});
+    } catch(error) {
+      return Alert.alert("Report",error.message||"Report details check karein.");
+    }
+    setSafetySubmitting(true);
+    try {
+      const attachmentUrl=await uploadSafetyAttachment();
+      if(attachmentUrl)record.attachmentUrl=attachmentUrl;
+      let response=await fetch(`${DATABASE_URL}/contentSafetyQueue.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)
+      });
+      let result=await response.json();
+      let savedPath="contentSafetyQueue";
+      // If global queue writes are not permitted by current RTDB rules,
+      // keep the user's report safely under their own authenticated account node.
+      if(!response.ok||!result?.name) {
+        response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/safetyReports.json?auth=${encodeURIComponent(user.token)}`,{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)
+        });
+        result=await response.json();
+        savedPath="users/"+user.id+"/safetyReports";
+      }
+      if(!response.ok||!result?.name)throw new Error(result?.error||"Report save nahi hui. Firebase ke users/{uid} write rules check karein.");
+      setSafetyDescription("");setSafetyTargetUrl("");setSafetyImage(null);
+      Alert.alert("Report submitted","Aapki report save ho gayi hai. Reference: "+result.name+(savedPath==="contentSafetyQueue"?"":" (account support records)"));
+    } catch(error) {
+      Alert.alert("Report submit nahi hui",error.message||"Internet, Cloudinary ya Firebase permission check karein.");
+    } finally { setSafetySubmitting(false); }
+  }
+
+  function helpChatPath(type) { return type==="ai"?"aiHelpChat":"helpSupportChat"; }
+
+  async function openHelpChat(type) {
+    if(!user?.id||!user?.token)return Alert.alert("Login required","Chat use karne ke liye login karein.");
+    setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatImageDraft(null);setHelpChatLoading(true);setPage("HelpSupportChat");
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/help/history?type=${encodeURIComponent(type)}`,{headers:{"Authorization":`Bearer ${user.token}`}});
+      const data=await response.json();if(!response.ok)throw new Error(data?.error||"Chat history load nahi hui.");
+      const items=data?.items&&typeof data.items==="object"?Object.entries(data.items).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[];
+      setHelpChatMessages(items);
+    }catch(error){Alert.alert("Chat",error.message||"Chat history load nahi hui.");}finally{setHelpChatLoading(false);}
+  }
+
+  async function chooseHelpChatImage() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted) return Alert.alert("Permission required","Screenshot select karne ke liye gallery permission allow karein.");
+      const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:true,quality:0.82});
+      if(!result.canceled&&result.assets?.length) setHelpChatImageDraft(result.assets[0]);
+    } catch(error) {
+      Alert.alert("Image picker",error.message||"Screenshot select nahi ho saka.");
+    }
+  }
+
+  async function sendHelpChatMessage() {
+    const message=String(helpChatDraft||"").trim();
+    if((!message&&!helpChatImageDraft)||helpChatSending)return;
+    if(!user?.id||!user?.token){Alert.alert("Login required","Chat use karne ke liye dobara login karein.");return;}
+    setHelpChatSending(true);
+    try {
+      let imageUrl="";
+      if(helpChatImageDraft?.uri) imageUrl=await uploadImageToCloudinary(helpChatImageDraft.uri,"help-screenshot");
+      const response=await fetch(`${HELP_CHAT_API_URL}/help/chat`,{
+        method:"POST",
+        headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json","Accept":"application/json"},
+        body:JSON.stringify({type:helpChatType==="ai"?"ai":"support",message,imageUrl,senderName:username||"User"})
+      });
+      const raw=await response.text();
+      let result={};
+      try{result=raw?JSON.parse(raw):{};}catch{throw new Error("Server se sahi response nahi mila. Internet check karke dobara bhejein.");}
+      // AI reply fail ho tab bhi server par save hua user message chat mein dikhna chahiye.
+      if(result?.saved) {
+        const now=Date.now();
+        const localRecord={text:message,imageUrl,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
+        setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(now),...localRecord}]);
+        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
+        setHelpChatDraft("");
+        setHelpChatImageDraft(null);
+      }
+      if(!response.ok||!result?.saved) throw new Error(result?.error||"Message server par save nahi hua. Dobara try karein.");
+      if(helpChatType==="support") Alert.alert("Message sent","Aapka message Support Team ko mil gaya hai.");
+      else if(result.aiError) Alert.alert("Message sent","Aapka sawal save ho gaya hai, lekin AI jawab abhi nahi de saka. Thori dair baad dobara try karein.");
+    }catch(error){
+      Alert.alert("Chat",error?.message||"Message send nahi hua. Internet check karein.");
+    }finally{setHelpChatSending(false);}
+  }
+
+  function renderHelpChat() {
+    const isAI=helpChatType==="ai";
+    return <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
+      <View style={{flex:1,backgroundColor:C.bg}}>
+        <View style={{height:62,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+          <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+          <View style={{flex:1}}><Text style={{color:C.white,fontSize:17,fontWeight:"900"}}>{isAI?"AI Help Chat":"Help Support"}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>{isAI?"Gen Video Live AI Assistant":"Support Team Inbox"}</Text></View><Text style={{fontSize:22}}>{isAI?"🤖":"🎧"}</Text>
+        </View>
+        <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"AI aapke sawalon ka jawab dega. Agar AI service temporarily unavailable ho to Help Support par human team se rabta karein.":"Aapka message secure Support Inbox mein jayega. Support Team Admin Panel se jawab de sakti hai."}</Text></View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
+          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal ya screenshot neeche bhejein.":"Apna masla ya screenshot neeche bhejein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
+            {!!item.imageUrl&&<Image source={{uri:item.imageUrl}} style={{width:220,height:180,borderRadius:10,marginBottom:item.text?8:0}} resizeMode="contain"/>}
+            {!!(item.text||item.message)&&<Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message}</Text>}
+            <Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text>
+          </View>)}
+        </ScrollView>
+        {!!helpChatImageDraft?.uri&&<View style={{paddingHorizontal:12,paddingTop:8,flexDirection:"row",alignItems:"center",gap:10}}><Image source={{uri:helpChatImageDraft.uri}} style={{width:66,height:66,borderRadius:9}}/><Text style={{color:C.gray,flex:1,fontSize:12}}>Screenshot attached</Text><TouchableOpacity onPress={()=>setHelpChatImageDraft(null)} disabled={helpChatSending}><Text style={{color:C.pink,fontSize:20,fontWeight:"900"}}>×</Text></TouchableOpacity></View>}
+        <View style={{flexDirection:"row",alignItems:"center",padding:10,borderTopWidth:1,borderTopColor:C.card2,gap:8}}>
+          <TouchableOpacity onPress={chooseHelpChatImage} disabled={helpChatSending} style={{width:42,height:44,alignItems:"center",justifyContent:"center",backgroundColor:C.card2,borderRadius:22}}><Text style={{color:C.white,fontSize:28,fontWeight:"500",lineHeight:30}}>+</Text></TouchableOpacity>
+          <TextInput style={{flex:1,minHeight:44,maxHeight:110,backgroundColor:C.card,borderRadius:22,paddingHorizontal:15,paddingVertical:10,color:C.white}} value={helpChatDraft} onChangeText={setHelpChatDraft} placeholder="Message likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
+          <TouchableOpacity onPress={sendHelpChatMessage} disabled={helpChatSending||(!helpChatDraft.trim()&&!helpChatImageDraft)} style={{backgroundColor:C.pink,borderRadius:22,paddingHorizontal:17,paddingVertical:13,opacity:helpChatSending||(!helpChatDraft.trim()&&!helpChatImageDraft)?0.5:1}}>{helpChatSending?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send</Text>}</TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>;
+  }
+
+  function renderHelpSupport() {
+    return (
+      <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Help & Support</Text>
+        <Text style={styles.pageSubtitle} translate>Gen Video Live safety aur complaints center</Text>
+        <View style={styles.card}>
+        <TouchableOpacity onPress={()=>openHelpChat("support")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:4}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🎧</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>Help Support</Text><Text style={styles.helpText}>Support team ke saath inbox-style chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={()=>openHelpChat("ai")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:10}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🤖</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>AI Help Chat</Text><Text style={styles.helpText}>AI Help ke saath chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
+          <Text style={styles.sectionTitle} translate>🛡 AI Content Safety Engine</Text>
+          <Text style={styles.helpText} translate>Yahan se video aur audio safety ke review requests manage honge.</Text>
+          {SAFETY_CHECKS.map(item=>(
+            <View key={item.id} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:"#333044"}}>
+              <Text style={{color:C.white,fontWeight:"800",fontSize:14}}>{item.title}</Text>
+              <Text style={styles.helpText}>{item.detail}</Text>
+              <Text style={{color:C.gold,fontSize:11,fontWeight:"800",marginTop:6}} translate>Review service: provider connection required</Text>
+            </View>
+          ))}
+          <View style={{backgroundColor:"#342a1d",borderRadius:12,padding:12,marginTop:14}}>
+            <Text style={{color:"#ffd27a",fontWeight:"900"}} translate>Important</Text>
+            <Text style={{color:"#e7d8bd",fontSize:12,lineHeight:18,marginTop:5}} translate>Report queue ab app mein tayyar hai. Automatic AI video/audio scanning, copyright fingerprint matching aur unsafe-content detection abhi active nahi hain; in ke liye secure server-side moderation provider connect karna zaroori hai. Filhal submitted reports review ke liye pending rahengi.</Text>
+          </View>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle} translate>📩 Submit a complaint / report</Text>
+          <Text style={styles.fieldLabel} translate>Report type</Text>
+          {["Low-quality video","Reported video review","Copyright music/audio","Unsafe content","Other support complaint"].map(item=>(
+            <TouchableOpacity key={item} onPress={()=>setSafetyCategory(item)} style={{padding:12,borderRadius:10,marginBottom:7,backgroundColor:safetyCategory===item?"#17382f":C.card2,borderWidth:1,borderColor:safetyCategory===item?C.green:"#39334d"}}>
+              <Text style={{color:safetyCategory===item?C.green:C.white,fontWeight:"800"}}>{safetyCategory===item?"✓ ":"○ "}{item}</Text>
+            </TouchableOpacity>
+          ))}
+          <Text style={styles.fieldLabel} translate>Video / post link (optional)</Text>
+          <TextInput style={styles.input} value={safetyTargetUrl} onChangeText={setSafetyTargetUrl} placeholder="Paste video or post link" placeholderTextColor={C.gray} autoCapitalize="none"/>
+          <Text style={styles.fieldLabel} translate>Complaint details</Text>
+          <TextInput style={[styles.input,{minHeight:110,textAlignVertical:"top"}]} value={safetyDescription} onChangeText={setSafetyDescription} placeholder="Masla tafseel se likhein..." placeholderTextColor={C.gray} multiline maxLength={2000} returnKeyType="default"/>
+          <Text style={styles.fieldLabel} translate>Screenshot / image (optional)</Text>
+          <TouchableOpacity onPress={chooseSafetyImage} activeOpacity={0.8} style={{minHeight:92,borderWidth:1,borderStyle:"dashed",borderColor:C.magenta,borderRadius:13,backgroundColor:"#151522",padding:12,flexDirection:"row",alignItems:"center",gap:12}}>
+            {safetyImage?.uri ? <Image source={{uri:safetyImage.uri}} style={{width:76,height:76,borderRadius:9}} resizeMode="cover"/> : <Text style={{fontSize:30}} translate>🖼️</Text>}
+            <View style={{flex:1}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>{safetyImage?.fileName|| (safetyImage?.uri?"Screenshot selected":"Choose from Gallery")}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}} translate>Tap karke screenshot ya photo attach karein</Text>
+            </View>
+            <Text style={{color:C.magenta,fontWeight:"900"}}>{safetyImage?.uri?"Change":"＋"}</Text>
+          </TouchableOpacity>
+          {safetyImage?.uri&&<TouchableOpacity onPress={()=>setSafetyImage(null)} style={{alignSelf:"flex-end",paddingVertical:8}}><Text style={{color:C.pink,fontWeight:"800"}} translate>Remove image ✕</Text></TouchableOpacity>}
+          <Button title={safetySubmitting?"Submitting...":"Submit Report"} onPress={submitSafetyReport} disabled={safetySubmitting}/>
+        </View>
+      </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  function applyAppearancePalette(index) {
+    const theme=APPEARANCE_THEMES[index]||APPEARANCE_THEMES[0];
+    C.bg=theme.bg; C.card=theme.card; C.card2=theme.card2; C.magenta=theme.accent; C.pink=theme.accent; C.white=theme.text||"#ffffff"; C.gray=theme.muted||"#aaaabd";
+    styles=createStyles();
+  }
+
+  async function saveAppearanceTheme(index) {
+    applyAppearancePalette(index);
+    setAppearanceTheme(index);
+    try { await AsyncStorage.setItem("genVideoLive.appearanceTheme.v1",String(index)); }
+    catch(error) { Alert.alert("Theme Error","Theme save nahi ho saki. Dobara koshish karein."); }
+  }
+
+  function renderAppearance() {
+    const selected=APPEARANCE_THEMES[appearanceTheme]||APPEARANCE_THEMES[0];
+    return (
+      <ScrollView style={[styles.pageScroll,{backgroundColor:selected.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={[styles.pageTitle,{color:C.white}]} translate>Appearance / Dark Mode</Text>
+        <Text style={{color:C.gray,fontSize:13,marginBottom:14}}>Choose from 15 dark themes or the White Theme. Your choice will be saved.</Text>
+        {APPEARANCE_THEMES.map((theme,index)=>(
+          <TouchableOpacity key={theme.id} onPress={()=>saveAppearanceTheme(index)} style={{flexDirection:"row",alignItems:"center",padding:13,marginBottom:9,borderRadius:13,backgroundColor:theme.card,borderWidth:2,borderColor:appearanceTheme===index?theme.accent:theme.card2}}>
+            <View style={{width:48,height:42,borderRadius:9,backgroundColor:theme.bg,borderWidth:1,borderColor:theme.accent,marginRight:12,alignItems:"center",justifyContent:"center"}}><View style={{width:25,height:20,borderRadius:5,backgroundColor:theme.card2}}/></View>
+            <Text style={{flex:1,color:theme.text||"#ffffff",fontSize:14,fontWeight:"800"}}>{index+1}. {theme.name}</Text>
+            <Text style={{color:theme.accent,fontSize:19,fontWeight:"900"}}>{appearanceTheme===index?"✓":"○"}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    );
+  }
+
+  async function loadBlockedUsers() {
+    if(!user?.id||!user?.token)return;
+    setBlockedUsersLoading(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();
+      if(!response.ok)throw new Error(data?.error||"Blocked users load nahi hue.");
+      const list=data&&typeof data==="object"?Object.entries(data).filter(([id,item])=>!!item&&typeof item==="object").map(([id,item])=>({id,...item})).sort((a,b)=>(b.blockedAt||0)-(a.blockedAt||0)):[];
+      setBlockedUsers(list);
+    } catch(error) {
+      Alert.alert("Blocked Users",error.message||"Blocked users load nahi hue.");
+    } finally {setBlockedUsersLoading(false);}
+  }
+
+  async function openBlockedUsers() {
+    setPage("BlockedUsers");
+    await loadBlockedUsers();
+  }
+
+  function blockSelectedUser() {
+    const targetId=shareTargetPost?.ownerId;
+    if(!targetId||targetId===user?.id||blockingUser)return;
+    const profile=userProfiles[targetId]||{};
+    const targetName=profile.username||shareTargetPost?.creator||"User";
+    Alert.alert("Block User","Kya aap @"+targetName+" ko block karna chahte hain?",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Block",style:"destructive",onPress:async()=>{
+        setBlockingUser(true);
+        try {
+          const record={username:targetName,profileImage:profile.profileImage||shareTargetPost?.avatarUrl||"",blockedAt:Date.now()};
+          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(targetId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+          const result=await response.json();
+          if(!response.ok)throw new Error(result?.error||"User block nahi hua.");
+          setBlockedUsers(old=>[{id:targetId,...record},...old.filter(item=>item.id!==targetId)]);
+          setShareModalVisible(false);setShareTargetPost(null);
+          Alert.alert("Blocked","User block ho gaya. Iski videos aapke feed se hide hongi aur messages band honge.");
+        } catch(error) {Alert.alert("Block User",error.message||"User block nahi hua.");}
+        finally {setBlockingUser(false);}
+      }}
+    ]);
+  }
+
+  async function unblockUser(item) {
+    if(!item?.id||!user?.token)return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(item.id)}.json?auth=${encodeURIComponent(user.token)}`,{method:"DELETE"});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result?.error||"Unblock nahi hua.");
+      setBlockedUsers(old=>old.filter(entry=>entry.id!==item.id));
+    } catch(error) {Alert.alert("Unblock User",error.message||"User unblock nahi hua.");}
+  }
+
+  function renderBlockedUsers() {
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Blocked Users</Text>
+        <Text style={styles.pageSubtitle}>Yahan aapke block kiye hue users nazar aayenge. Unblock karne ke liye button dabayein.</Text>
+        {blockedUsersLoading?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:28}}/>:
+          blockedUsers.length?blockedUsers.map(item=>(
+            <View key={item.id} style={{flexDirection:"row",alignItems:"center",padding:13,marginBottom:10,borderRadius:13,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+              {item.profileImage?<Image source={{uri:item.profileImage}} style={{width:48,height:48,borderRadius:24,marginRight:12}}/>:<View style={{width:48,height:48,borderRadius:24,marginRight:12,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:22}}>👤</Text></View>}
+              <View style={{flex:1}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>{item.username||"User"}</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>Blocked user</Text></View>
+              <TouchableOpacity onPress={()=>unblockUser(item)} style={{backgroundColor:C.pink,borderRadius:9,paddingHorizontal:13,paddingVertical:10}}><Text style={{color:"#fff",fontWeight:"900"}}>Unblock</Text></TouchableOpacity>
+            </View>
+          )):<View style={{alignItems:"center",paddingVertical:48}}><Text style={{fontSize:42}}>🚫</Text><Text style={{color:C.white,fontSize:16,fontWeight:"800",marginTop:12}}>No blocked users</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Aapne abhi kisi user ko block nahi kiya.</Text></View>
+        }
+      </ScrollView>
+    );
+  }
+
   function showPlaceholder(title) {
     Alert.alert(title,"Yeh feature aglay development step mein add hoga.");
   }
 
   // Attach the correct creator's current profile image to their reels.
-  const publicPosts=posts.filter(post=>post.privacy!=="Private" && isRealVideoPost(post));
+  useEffect(()=>{
+    let cancelled=false;
+    async function loadReciprocalBlocks(){
+      if(!user?.token||!user?.id){setBlockedByUsers({});return;}
+      const creatorIds=[...new Set(posts.map(post=>post.ownerId).filter(id=>id&&id!==user.id))];
+      try {
+        const results=await Promise.all(creatorIds.map(async creatorId=>{
+          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(creatorId)}/blockedUsers/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`);
+          if(!response.ok)return [creatorId,false];
+          return [creatorId,!!(await response.json())];
+        }));
+        if(!cancelled)setBlockedByUsers(Object.fromEntries(results));
+      } catch(error){console.log("RECIPROCAL BLOCK LOAD ERROR:",error.message);}
+    }
+    loadReciprocalBlocks();
+    return ()=>{cancelled=true;};
+  },[posts,user?.id,user?.token]);
+
+  const publicPosts=posts.filter(post=>post.privacy!=="Private" && isRealVideoPost(post) && !blockedUsers.some(item=>item.id===post.ownerId) && !blockedByUsers[post.ownerId]);
 
   const allReels=publicPosts.map(reel=>{
     const creatorProfile=reel.ownerId?userProfiles[reel.ownerId]:null;
@@ -1543,8 +3437,15 @@ export default function App() {
     };
   });
 
+  const repostFeedEntries=Object.entries(reposts).flatMap(([postId,users])=>{
+    const original=allReels.find(item=>item.id===postId);
+    if(!original||!users||typeof users!=="object")return [];
+    const latestRepost=Object.values(users).filter(record=>record&&record.reposterId&&following[record.reposterId]).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
+    return latestRepost?[{...original,repostedByUsername:latestRepost.reposterUsername||"User",repostedById:latestRepost.reposterId,repostedAt:latestRepost.createdAt||0}]:[];
+  });
+  const followingReelIds=new Set(repostFeedEntries.map(reel=>reel.id));
   const visibleReels=feedTab==="Following"
-    ? allReels.filter(reel=>reel.ownerId&&following[reel.ownerId])
+    ? [...repostFeedEntries,...allReels.filter(reel=>reel.ownerId&&following[reel.ownerId]&&!followingReelIds.has(reel.id))].sort((a,b)=>(b.repostedAt||b.createdAt||0)-(a.repostedAt||a.createdAt||0))
     : allReels;
   const activeReelId=page==="Home"?visibleReels[activeReelIndex]?.id:null;
   useEffect(()=>{
@@ -1555,11 +3456,15 @@ export default function App() {
   const myPosts=posts.filter(post=>post.ownerId===user?.id && isRealVideoPost(post));
   const myPublicPosts=myPosts.filter(post=>post.privacy!=="Private");
   const privatePosts=myPosts.filter(post=>post.privacy==="Private");
+  const myRepostedPosts=Object.keys(myReposts).map(id=>{
+    const original=allReels.find(post=>post.id===id);
+    return original?{...original,repostedByUsername:username||"User",repostedById:user?.id}:null;
+  }).filter(Boolean);
 
   function renderHeader() {
     return (
       <View style={[styles.header,styles.headerOverlay]}>
-        <Text style={styles.logo}>👑 Gen-Live</Text>
+        <TouchableOpacity onPress={openLive} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
           {["Following","For You"].map(tab=>(
             <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
@@ -1569,78 +3474,129 @@ export default function App() {
           ))}
         </View>
         <TouchableOpacity style={styles.searchButton} onPress={()=>setPage("Explore")}>
-          <Text style={styles.searchIcon}>⌕</Text>
+          <Text style={styles.searchIcon} translate>⌕</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.liveButton} onPress={openLive}>
-          <Text style={styles.liveText}>{liveUnlocked?"🔴 LIVE":"🔒 LIVE"}</Text>
-        </TouchableOpacity>
+
       </View>
     );
   }
 
   function renderLogin() {
+    const goToLogin=()=>{setIsSignup(false);setAuthPage("login");};
+    const goToSignup=()=>{setIsSignup(true);setAuthPage("signup");};
+    const goToRecovery=()=>{
+      setRecoveryEmail("");
+      setRecoveryCode("");
+      setRecoveryPassword("");
+      setRecoveryConfirmPassword("");
+      setAuthPage("recover");
+    };
+
     return (
-      <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":undefined}>
+      <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
-          <Text style={styles.crown}>👑</Text>
-          <Text style={styles.authTitle}>Gen Video Live</Text>
-          <Text style={styles.authSubtitle}>Watch • Create • Connect</Text>
+        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
+          <Image source={require("./assets/icon.png")} style={{width:116,height:116,alignSelf:"center",marginBottom:12,borderRadius:24}} resizeMode="contain"/>
+          <Text style={styles.authTitle} translate>Gen Video Live</Text>
+          <Text style={styles.authSubtitle} translate>Watch • Create • Connect</Text>
 
-          <View style={styles.authCard}>
-            <Text style={styles.sectionTitle}>{isSignup?"Create Account":"Welcome Back"}</Text>
-
-            {isSignup&&(
+          {authPage==="welcome" ? (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle} translate>Welcome</Text>
+              <Button title="Login" onPress={goToLogin}/>
+              <Button title="Sign Up" secondary onPress={goToSignup}/>
+              <Button title="Recover Account" secondary onPress={goToRecovery}/>
+            </View>
+          ) : authPage==="recover" ? (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle} translate>Recover Account</Text>
+              <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}} translate>
+                Apna registered email address enter karein. Firebase isi email par secure password reset link bhejega. Link khol kar naya password set karein, phir yahan Login karein.
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="Username"
+                placeholder="Registered email address"
                 placeholderTextColor={C.gray}
-                value={signupUsername}
-                onChangeText={setSignupUsername}
+                value={recoveryEmail}
+                onChangeText={setRecoveryEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Button
+                title={loading?"Please wait...":"Send Password Reset Link"}
+                onPress={sendPasswordResetLink}
+                disabled={loading}
+              />
+              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
+              <TouchableOpacity onPress={goToLogin} style={{marginTop:20}}>
+                <Text style={styles.switchText} translate>Back to Login</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
+                <Text style={styles.switchText} translate>Back</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle}>{authPage==="signup"?"Create Account":"Welcome Back"}</Text>
+
+              {authPage==="signup"&&(
+                <TextInput
+                  style={styles.input}
+                  placeholder="Username"
+                  placeholderTextColor={C.gray}
+                  value={signupUsername}
+                  onChangeText={setSignupUsername}
+                  autoCapitalize="none"
+                />
+              )}
+
+              <TextInput
+                style={styles.input}
+                placeholder="Email address"
+                placeholderTextColor={C.gray}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
                 autoCapitalize="none"
               />
-            )}
 
-            <TextInput
-              style={styles.input}
-              placeholder="Email address"
-              placeholderTextColor={C.gray}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+              <TextInput
+                style={styles.input}
+                placeholder="Password (6+ characters)"
+                placeholderTextColor={C.gray}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
 
-            <TextInput
-              style={styles.input}
-              placeholder="Password (6+ characters)"
-              placeholderTextColor={C.gray}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
+              <Button
+                title={loading?"Please wait...":authPage==="signup"?"Create Account":"Login"}
+                onPress={authenticate}
+                disabled={loading}
+              />
 
-            <Button
-              title={loading?"Please wait...":isSignup?"Create Account":"Login"}
-              onPress={authenticate}
-              disabled={loading}
-            />
+              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
 
-            {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
+              <TouchableOpacity onPress={authPage==="signup"?goToLogin:goToSignup} style={{marginTop:22}}>
+                <Text style={styles.switchText}>
+                  {authPage==="signup"?"Already have an account? Login":"New here? Create an account"}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}>
+                <Text style={styles.switchText} translate>Forgot Password? Recover Account</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
+                <Text style={styles.switchText} translate>Back</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
-            <TouchableOpacity onPress={()=>setIsSignup(!isSignup)} style={{marginTop:22}}>
-              <Text style={styles.switchText}>
-                {isSignup?"Already have an account? Login":"New here? Create an account"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.smallMuted}>Urdu • English</Text>
+          <Text style={styles.smallMuted} translate>Urdu • English</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     );
   }
-
   function renderHome() {
     return (
       <View style={styles.screen}>
@@ -1682,6 +3638,7 @@ export default function App() {
                 height={reelHeight}
                 showViews={false}
                 isActive={page==="Home"&&index===activeReelIndex}
+                autoplayEnabled={!dataSaver&&autoPlayVideos}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
                 likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
@@ -1694,17 +3651,22 @@ export default function App() {
                 onFollow={()=>toggleFollow(reel)}
                 onComment={()=>openComments(reel)}
                 onQuickReaction={(emoji)=>postQuickReaction(reel,emoji)}
+                shareCount={shareCounts[reel.id]||0}
+                repostCount={repostCounts[reel.id]||0}
+                reposted={!!myReposts[reel.id]}
                 onShare={()=>shareReel(reel)}
+                onRepost={()=>toggleRepost(reel)}
                 onSound={()=>openSound(reel)}
+                onOpenProfile={openUserProfile}
                 isOwner={reel.ownerId===user?.id}
-                onDelete={()=>confirmDeletePost(reel)}
+                onDelete={()=>openVideoDetails(reel)}
               />
             ))}
 
             {visibleReels.length===0&&(
               <View style={[styles.emptyFeed,{height:reelHeight}]}>
-                <Text style={{fontSize:42}}>👥</Text>
-                <Text style={styles.emptyText}>Following feed mein abhi videos nahi hain. Creators ko follow karein.</Text>
+                <Text style={{fontSize:42}} translate>👥</Text>
+                <Text style={styles.emptyText} translate>Following feed mein abhi videos nahi hain. Creators ko follow karein.</Text>
               </View>
             )}
           </ScrollView>
@@ -1720,35 +3682,52 @@ export default function App() {
     return (
       <View style={styles.screen}>
         <View style={styles.friendsHeader}>
-          <Text style={styles.pageTitle}>Friends</Text>
-          <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon}>⌕</Text></TouchableOpacity>
+          <Text style={styles.pageTitle} translate>Friends</Text>
+          <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon} translate>⌕</Text></TouchableOpacity>
         </View>
         <ScrollView
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
+          onScroll={event=>{
+            const y=event.nativeEvent.contentOffset.y;
+            const center=y+event.nativeEvent.layoutMeasurement.height*0.52;
+            const entries=Object.entries(friendReelLayoutsRef.current);
+            let next=0,best=Number.POSITIVE_INFINITY;
+            for(const [key,layout] of entries){
+              const distance=center<layout.y?layout.y-center:center>layout.y+layout.height?center-(layout.y+layout.height):0;
+              if(distance<best){best=distance;next=Number(key);}
+            }
+            setActiveFriendReelIndex(current=>current===next?current:next);
+          }}
+          scrollEventThrottle={100}
         >
-          <Text style={styles.friendsSectionTitle}>Friends</Text>
+          <Text style={styles.friendsSectionTitle} translate>Friends</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
             {mutualFriends.map(friend=>(
-              <TouchableOpacity key={friend.id} style={styles.friendAvatarItem} onPress={()=>showPlaceholder(friend.username+" profile")}>
+              <TouchableOpacity key={friend.id} style={styles.friendAvatarItem} onPress={()=>openUserProfile(friend.id)}>
                 <View style={styles.friendAvatarRing}>
                   {friend.profileImage
                     ? <Image source={{uri:friend.profileImage}} style={styles.friendAvatarImage}/>
-                    : <Text style={styles.friendAvatarFallback}>👤</Text>}
+                    : <Text style={styles.friendAvatarFallback} translate>👤</Text>}
                 </View>
                 <Text numberOfLines={1} style={styles.friendAvatarName}>{friend.username}</Text>
               </TouchableOpacity>
             ))}
-            {mutualFriends.length===0&&<Text style={styles.smallMuted}>Follow back karne wale friends yahan dikhai denge.</Text>}
+            {mutualFriends.length===0&&<Text style={styles.smallMuted} translate>Follow back karne wale friends yahan dikhai denge.</Text>}
           </ScrollView>
-          <Text style={styles.friendsSectionTitle}>Friends' Reels</Text>
+          <Text style={styles.friendsSectionTitle} translate>Friends' Reels</Text>
           {friendReels.map((reel,index)=>(
-            <View key={reel.id} style={styles.friendReelCard}>
+            <View
+              key={reel.id}
+              style={[styles.friendReelCard,{height:reelHeight,width:"100%",marginHorizontal:0,marginTop:0,borderRadius:0}]}
+              onLayout={event=>{friendReelLayoutsRef.current[index]={y:event.nativeEvent.layout.y,height:event.nativeEvent.layout.height};}}
+            >
               <ReelCard
-                reel={reel}
+                reel={{...reel,avatarUrl:userProfiles[reel.ownerId]?.profileImage||reel.avatarUrl||""}}
                 height={560}
-                isActive={page==="Explore"}
+                isActive={page==="Explore"&&activeFriendReelIndex===index}
+                autoplayEnabled={!dataSaver&&autoPlayVideos}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
                 likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
@@ -1759,16 +3738,22 @@ export default function App() {
                 onFollow={()=>toggleFollow(reel)}
                 onComment={()=>openComments(reel)}
                 onQuickReaction={(emoji)=>postQuickReaction(reel,emoji)}
+                shareCount={shareCounts[reel.id]||0}
+                repostCount={repostCounts[reel.id]||0}
+                reposted={!!myReposts[reel.id]}
                 onShare={()=>shareReel(reel)}
+                onRepost={()=>toggleRepost(reel)}
                 onSound={()=>openSound(reel)}
+                onOpenProfile={openUserProfile}
+                isOwner={reel.ownerId===user?.id}
               />
             </View>
           ))}
           {friendReels.length===0&&(
             <View style={styles.friendsEmpty}>
-              <Text style={{fontSize:42}}>👥</Text>
-              <Text style={styles.emptyText}>Aapke friends ki uploaded Reels yahan nazar aayengi.</Text>
-              <Text style={styles.smallMuted}>Friends tabhi bante hain jab dono users ek doosre ko follow karte hain.</Text>
+              <Text style={{fontSize:42}} translate>👥</Text>
+              <Text style={styles.emptyText} translate>Aapke friends ki uploaded Reels yahan nazar aayengi.</Text>
+              <Text style={styles.smallMuted} translate>Friends tabhi bante hain jab dono users ek doosre ko follow karte hain.</Text>
             </View>
           )}
         </ScrollView>
@@ -1777,172 +3762,638 @@ export default function App() {
   }
 
   function renderInbox() {
-    return (
-      <View style={styles.centerPage}>
-        <Text style={{fontSize:48}}>💬</Text>
-        <Text style={styles.pageTitle}>Inbox</Text>
-        <Text style={styles.emptyText}>Your messages and notifications will appear here.</Text>
-        <Text style={styles.smallMuted}>Messaging feature will be connected in a future update.</Text>
-      </View>
+    if(selectedChat)return (
+      <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
+        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>Refresh ↻</Text></TouchableOpacity></View>
+        {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
+          {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
+            {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
+              <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
+            </TouchableOpacity>}
+            {message.type==="media"&&message.mediaUrl&&<View style={styles.inboxMediaCard}>
+              {message.mediaType==="video"?<Video source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} useNativeControls resizeMode={ResizeMode.CONTAIN} shouldPlay={false}/>:<Image source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} resizeMode="contain"/>}
+              <View style={styles.inboxMediaActions}>
+                <TouchableOpacity onPress={()=>downloadInboxMedia(message)} style={styles.inboxMediaAction}><Text style={styles.inboxMediaActionText}>↓ Download</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>copyInboxMediaLink(message)} style={styles.inboxMediaAction}><Text style={styles.inboxMediaActionText}>Copy Link</Text></TouchableOpacity>
+              </View>
+            </View>}
+            {!!message.text&&<TranslatableText text={message.text} style={styles.messageText} onLongPress={async()=>{try{await Clipboard.setStringAsync(String(message.text||""));Alert.alert("Copied","Message text copied.");}catch(error){Alert.alert("Copy failed","Message text copy nahi ho saka.");}}}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
+          </View>)}
+          {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
+        </ScrollView>}
+        {!!inboxMediaDraft&&<View style={styles.inboxMediaDraftRow}>
+          {inboxMediaDraft.mediaType==="video"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.white,fontSize:24}}>▶</Text></View>:<Image source={{uri:inboxMediaDraft.uri}} style={styles.inboxMediaDraftImage}/>}
+          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":"Photo attached"}</Text>
+          <TouchableOpacity onPress={()=>setInboxMediaDraft(null)} disabled={messageSendingText}><Text style={{color:C.pink,fontSize:22,fontWeight:"900"}}>×</Text></TouchableOpacity>
+        </View>}
+        <View style={styles.messageComposer}>
+          <TouchableOpacity onPress={chooseInboxMedia} disabled={messageSendingText||inboxMediaBusy} style={styles.inboxPlusButton}><Text style={styles.inboxPlusText}>+</Text></TouchableOpacity>
+          <TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/>
+          <TouchableOpacity style={[styles.messageSendButton,((!messageDraft.trim()&&!inboxMediaDraft)||messageSendingText||inboxMediaBusy)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||inboxMediaBusy||(!messageDraft.trim()&&!inboxMediaDraft)}><Text style={styles.messageSendText}>{messageSendingText||inboxMediaBusy?"...":"Send"}</Text></TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     );
+    const chats=Object.entries(userChats).map(([chatId,item])=>({chatId,...item})).sort((a,b)=>(b.lastMessageAt||0)-(a.lastMessageAt||0));
+    const filteredChats=chats.filter(chat=>{
+      const matches=String(chat.otherUsername||"").toLowerCase().includes(inboxSearch.trim().toLowerCase().replace(/^@/,""));
+      const unread=chat.lastMessageSenderId&&chat.lastMessageSenderId!==user.id;
+      return matches&&(inboxFilter!=="Unread"||unread);
+    });
+    const people=mutualFriends.slice(0,12);
+    return <View style={styles.inboxPage}>
+      <View style={styles.inboxHeader}>
+        <TouchableOpacity style={styles.inboxHeaderAction} onPress={()=>{setInboxSearchOpen(v=>!v);setInboxSearch("");}}><Text style={styles.inboxHeaderIcon} translate>⌕</Text></TouchableOpacity>
+        <View style={styles.inboxHeaderCenter}><Text style={styles.inboxTitle} translate>Inbox</Text><View style={styles.inboxStatus}><View style={styles.inboxStatusDot}/><Text style={styles.inboxStatusText} translate>Messages</Text></View></View>
+        <TouchableOpacity style={styles.inboxHeaderAction} onPress={loadSocialRecords}><Text style={styles.inboxHeaderIcon} translate>•••</Text></TouchableOpacity>
+      </View>
+      {inboxSearchOpen&&<View style={styles.inboxSearchWrap}><TextInput value={inboxSearch} onChangeText={setInboxSearch} placeholder="Search chats..." placeholderTextColor={C.gray} style={styles.inboxSearchInput}/><TouchableOpacity onPress={()=>{setInboxSearchOpen(false);setInboxSearch("");}}><Text style={styles.inboxSearchClose} translate>✕</Text></TouchableOpacity></View>}
+      <ScrollView contentContainerStyle={styles.inboxList} showsVerticalScrollIndicator={false}>
+        <View style={styles.inboxPeopleSection}>
+          <View style={styles.inboxPeopleHeading}><Text style={styles.inboxSectionTitle} translate>People</Text><Text style={styles.inboxSectionHint} translate>Your friends</Text></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.inboxPeopleRow}>
+            <TouchableOpacity style={styles.inboxPersonItem} onPress={()=>{setPage("Explore");}}>
+              <View style={styles.inboxCreateCircle}><Text style={styles.inboxCreatePlus} translate>＋</Text></View><Text numberOfLines={1} style={styles.inboxPersonName} translate>Find people</Text>
+            </TouchableOpacity>
+            {people.map(person=><TouchableOpacity key={person.id} style={styles.inboxPersonItem} onPress={()=>openUserProfile(person.id)}>
+              <View style={styles.inboxStoryRing}><View style={styles.inboxPersonAvatar}>{person.profileImage?<Image source={{uri:person.profileImage}} style={styles.inboxPersonAvatarImage}/>:<Text style={styles.inboxPersonFallback} translate>👤</Text>}</View></View>
+              <Text numberOfLines={1} style={styles.inboxPersonName}>{person.username||"Friend"}</Text>
+            </TouchableOpacity>)}
+          </ScrollView>
+        </View>
+        <View style={styles.inboxFilters}>
+          {["Main","Requests","Unread","Notifications"].map(tab=><TouchableOpacity key={tab} onPress={()=>setInboxFilter(tab)} style={[styles.inboxFilterChip,inboxFilter===tab&&styles.inboxFilterActive]}><Text style={[styles.inboxFilterText,inboxFilter===tab&&styles.inboxFilterTextActive]}>{tab}{tab==="Notifications"&&Object.values(inboxNotifications).some(item=>!item?.read)?` (${Object.values(inboxNotifications).filter(item=>!item?.read).length})`:""}</Text></TouchableOpacity>)}
+          <TouchableOpacity style={styles.inboxFilterIcon} onPress={loadSocialRecords}><Text style={styles.inboxFilterIconText} translate>☷</Text></TouchableOpacity>
+        </View>
+        {inboxFilter==="Notifications"?<>{Object.entries(inboxNotifications).sort((a,b)=>(b[1]?.createdAt||0)-(a[1]?.createdAt||0)).map(([id,item])=><TouchableOpacity key={id} style={[styles.inboxChatRow,!item?.read&&{backgroundColor:"#241d35"}]} onPress={()=>openInboxNotification({...item,id})}><View style={styles.inboxAvatar}>{item?.actorProfileImage?<Image source={{uri:item.actorProfileImage}} style={styles.inboxAvatarImage}/>:<Text translate>🔔</Text>}</View><View style={{flex:1}}><Text style={styles.inboxChatName}>@{item?.actorUsername||"Gen Video Live"}</Text><Text numberOfLines={2} style={styles.inboxPreview}>{item?.type==="follow"?"Aapko follow kiya.":item?.type==="like"?"Aapki video like ki.":item?.type==="comment"?"Aapki video par comment kiya.":item?.type==="message"?"Aapko message bheja.":item?.text||"Nayi notification"}</Text><Text style={styles.inboxTime}>{item?.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>{!item?.read&&<View style={styles.inboxUnreadDot}/>}</TouchableOpacity>)}{!Object.keys(inboxNotifications).length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>🔔</Text><Text style={styles.inboxEmptyTitle}>Notifications</Text><Text style={styles.inboxEmptyText}>Follow, likes, comments aur messages ki notifications yahan nazar aayengi.</Text></View>}</>:inboxFilter==="Requests"?<>{Object.entries(messageRequests).map(([senderId,request])=><View key={senderId} style={styles.inboxRequestRow}>
+          <View style={styles.inboxAvatar}><Text translate>👤</Text></View>
+          <View style={{flex:1}}><Text style={styles.inboxChatName}>{request.requesterUsername||"User"}</Text><Text numberOfLines={2} style={styles.inboxPreview}>{request.type==="video"?"🎬 Video message request":request.text||"Wants to message you"}</Text>
+          <View style={styles.inboxRequestActions}><TouchableOpacity style={styles.inboxAcceptButton} onPress={()=>acceptMessageRequest(request)}><Text style={styles.inboxAcceptText} translate>Accept</Text></TouchableOpacity><TouchableOpacity style={styles.inboxIgnoreButton} onPress={()=>ignoreMessageRequest(request)}><Text style={styles.inboxIgnoreText} translate>Ignore</Text></TouchableOpacity></View></View>
+        </View>)}{!Object.keys(messageRequests).length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>✉</Text><Text style={styles.inboxEmptyTitle} translate>Message requests</Text><Text style={styles.inboxEmptyText} translate>Abhi koi message request nahi hai.</Text></View>}</>:<>
+          {filteredChats.map(chat=>{
+            const profile=userProfiles[chat.otherUserId]||people.find(person=>person.id===chat.otherUserId)||{};
+            const unread=chat.lastMessageSenderId&&chat.lastMessageSenderId!==user.id;
+            return <TouchableOpacity key={chat.chatId} style={styles.inboxChatRow} onPress={()=>openInboxConversation(chat)}>
+              <View style={styles.inboxAvatar}>{profile.profileImage?<Image source={{uri:profile.profileImage}} style={styles.inboxAvatarImage}/>:<Text translate>👤</Text>}</View>
+              <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageType==="media"?(chat.lastMessageText||"📎 Media"):chat.lastMessageText||"Start a conversation"}</Text></View>
+              <View style={styles.inboxChatMeta}>{unread&&<View style={styles.inboxUnreadDot}/>}<Text style={styles.inboxTime}>{chat.lastMessageAt?new Date(chat.lastMessageAt).toLocaleDateString():""}</Text></View>
+            </TouchableOpacity>;
+          })}
+          {!filteredChats.length&&<View style={styles.inboxEmpty}><Text style={styles.inboxEmptyIcon} translate>✉</Text><Text style={styles.inboxEmptyTitle}>{inboxFilter==="Unread"?"No unread messages":"Your messages"}</Text><Text style={styles.inboxEmptyText}>{inboxFilter==="Unread"?"Aapke unread messages yahan nazar aayenge.":"Video par Share dabakar kisi user ko bhejein; chats yahan nazar aayengi."}</Text></View>}
+        </>}
+      </ScrollView>
+    </View>;
   }
 
   function renderCreate() {
-    const pageTitle={camera:"Create",gallery:"Choose Media",selected:"Preview",editor:"Video Editor",post:"Post Settings",privacy:"Who can watch?",more:"More Options",publish:"Publish"}[createStep]||"Create";
+    if(createStep==="gallery") {
+      const visibleAssets=galleryAssets.filter(asset=>galleryTab==="All"||(galleryTab==="Videos"?asset.mediaType==="video":galleryTab==="Photos"?asset.mediaType==="photo":false));
+      const rows=[]; for(let i=0;i<visibleAssets.length;i+=3) rows.push(visibleAssets.slice(i,i+3));
+      const selectedAssets=gallerySelectedIds.map(id=>galleryAssets.find(asset=>(asset.id||asset.uri)===id)).filter(Boolean);
+      return (
+        <View style={{flex:1,backgroundColor:"#fff"}}>
+          <View style={{height:58,paddingHorizontal:18,flexDirection:"row",alignItems:"center",justifyContent:"space-between",borderBottomWidth:1,borderBottomColor:"#eee"}}>
+            <TouchableOpacity onPress={()=>setCreateStep("camera")} style={{width:38,height:44,alignItems:"flex-start",justifyContent:"center"}}><Text style={{fontSize:30,color:"#111",lineHeight:34}} translate>×</Text></TouchableOpacity>
+            <TouchableOpacity onPress={openSystemFileManager} style={{flexDirection:"row",alignItems:"center",gap:6}}><Text style={{fontSize:19,fontWeight:"800",color:"#111"}} translate>Recents</Text><Text style={{fontSize:18,color:"#111"}} translate>⌄</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>Alert.alert("Text","Text option aglay editor step mein set karenge.")} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:"#f3f3f3"}}><Text style={{fontSize:13,fontWeight:"800",color:"#222"}} translate>✎ Text</Text></TouchableOpacity>
+          </View>
+          <View style={{height:48,flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#eee"}}>
+            {["All","Videos","Photos","AI Gallery"].map(tab=><TouchableOpacity key={tab} onPress={()=>setGalleryTab(tab)} style={{flex:1,alignItems:"center",justifyContent:"center",borderBottomWidth:galleryTab===tab?2:0,borderBottomColor:"#111"}}><Text numberOfLines={1} style={{fontSize:14,fontWeight:galleryTab===tab?"900":"600",color:galleryTab===tab?"#111":"#888"}}>{tab}</Text></TouchableOpacity>)}
+          </View>
+          {galleryLoading?<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator size="large" color={C.pink}/><Text style={{color:"#555",marginTop:12}} translate>Gallery load ho rahi hai...</Text></View>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:8}}>
+            {galleryTab==="AI Gallery"&&!visibleAssets.length?<View style={{flex:1,alignItems:"center",justifyContent:"center",paddingTop:55}}><Text style={{fontSize:15,color:"#777",fontWeight:"700"}} translate>AI Gallery mein abhi media nahi hai</Text></View>:rows.map((row,index)=><View key={index} style={{flexDirection:"row",gap:2,marginBottom:2}}>
+              {row.map(asset=>{const key=asset.id||asset.uri,selectedIndex=gallerySelectedIds.indexOf(key);return <TouchableOpacity key={key} onPress={()=>toggleGalleryAsset(asset)} style={{width:"33.05%",aspectRatio:1,backgroundColor:"#ddd"}}>
+                <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
+                {asset.mediaType==="video"&&<View style={{position:"absolute",bottom:5,right:5,backgroundColor:"#0009",paddingHorizontal:5,paddingVertical:2,borderRadius:5}}><Text style={{color:"#fff",fontSize:10}}>{Math.floor((asset.duration||0)/60)>0?Math.floor((asset.duration||0)/60)+":":""}{String(Math.round((asset.duration||0)%60)).padStart(2,"0")}</Text></View>}
+                <View style={{position:"absolute",top:7,right:7,width:24,height:24,borderRadius:12,backgroundColor:selectedIndex>=0?C.pink:"#0002",borderWidth:1.5,borderColor:"#fff",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{selectedIndex>=0?selectedIndex+1:""}</Text></View>
+              </TouchableOpacity>;})}
+              {row.length<3&&Array.from({length:3-row.length}).map((_,i)=><View key={"empty"+i} style={{width:"33.05%",aspectRatio:1}}/>)}
+            </View>)}
+            {!visibleAssets.length&&galleryTab!=="AI Gallery"&&<View style={{alignItems:"center",paddingHorizontal:24,paddingTop:40}}>
+              <Text style={{textAlign:"center",color:"#777",marginBottom:16}} translate>Is category mein media nahi mila.</Text>
+              <TouchableOpacity onPress={refreshGalleryAccess} style={{paddingHorizontal:20,paddingVertical:12,borderRadius:24,backgroundColor:C.pink}}>
+                <Text style={{color:"#fff",fontWeight:"900"}} translate>Allow All Photos & Videos / Refresh</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={openSystemFileManager} style={{paddingHorizontal:20,paddingVertical:12,marginTop:8}}>
+                <Text style={{color:C.pink,fontWeight:"800"}} translate>Browse phone folders</Text>
+              </TouchableOpacity>
+            </View>}
+            {galleryTab!=="AI Gallery"&&galleryHasNextPage&&<TouchableOpacity onPress={loadMoreGalleryAssets} disabled={galleryLoadingMore} style={{margin:16,height:46,borderRadius:24,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center"}}>
+              {galleryLoadingMore?<ActivityIndicator color={C.pink}/>:<Text style={{color:"#222",fontWeight:"900"}} translate>Load More Photos & Videos</Text>}
+            </TouchableOpacity>}
+            {galleryTab!=="AI Gallery"&&!galleryHasNextPage&&galleryAssets.length>0&&<Text style={{textAlign:"center",color:"#999",fontSize:11,marginVertical:12}} translate>All available gallery media loaded</Text>}
+          </ScrollView>}
+          <View style={{backgroundColor:"#fff",borderTopWidth:1,borderTopColor:"#eee",paddingTop:7,paddingBottom:Platform.OS==="android"?42:10}}> 
+            <TouchableOpacity onPress={()=>setGalleryUseLayout(v=>!v)} style={{height:28,flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:7}}>
+              <View style={{width:17,height:17,borderRadius:9,borderWidth:1.5,borderColor:galleryUseLayout?C.pink:"#aaa",backgroundColor:galleryUseLayout?C.pink:"#fff",alignItems:"center",justifyContent:"center"}}>{galleryUseLayout&&<Text style={{color:"#fff",fontSize:10,fontWeight:"900"}} translate>✓</Text>}</View>
+              <Text style={{fontSize:12,color:"#555",fontWeight:"600"}} translate>Use layout</Text>
+              <Text style={{marginLeft:"auto",fontSize:11,color:"#999"}}>{gallerySelectedIds.length}/15 selected</Text>
+            </TouchableOpacity>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{height:76}} contentContainerStyle={{paddingHorizontal:14,alignItems:"center",gap:8}}>
+              {selectedAssets.map((asset,index)=><View key={asset.id||asset.uri} style={{width:66,height:66,borderRadius:9,overflow:"hidden",backgroundColor:"#eee"}}>
+                <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
+                <View style={{position:"absolute",left:3,bottom:3,backgroundColor:"#0009",paddingHorizontal:5,borderRadius:8}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{index+1}</Text></View>
+                <TouchableOpacity onPress={()=>toggleGalleryAsset(asset)} style={{position:"absolute",right:2,top:2,width:20,height:20,borderRadius:10,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:15,lineHeight:17}} translate>×</Text></TouchableOpacity>
+              </View>)}
+            </ScrollView>
+            <View style={{height:64,flexDirection:"row",alignItems:"center",paddingHorizontal:14,paddingTop:5,gap:10}}>
+              <TouchableOpacity onPress={()=>Alert.alert("AutoCut","AutoCut ka editing workflow aglay step mein connect karenge.")} style={{height:48,flex:1,borderRadius:28,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:8}}>
+                <Text style={{fontSize:18,color:C.pink}} translate>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#161616"}} translate>AutoCut</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={continueFromGallery} disabled={!gallerySelectedIds.length} style={{height:48,flex:1,borderRadius:28,backgroundColor:gallerySelectedIds.length?C.pink:"#e5e5e5",alignItems:"center",justifyContent:"center"}}>
+                <Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>Next ({gallerySelectedIds.length})</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      );
+    }
+    if(createStep==="camera") {
+      const firstMedia=selectedCreateMedia[0];
+      const firstIsPhoto=firstMedia&&(firstMedia.type==="image"||firstMedia.mimeType?.startsWith("image/"));
+      return (
+        <View style={{flex:1,backgroundColor:"#000"}}>
+          {cameraPermissionGranted ? (
+            <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={()=>{setTimeout(async()=>{try{if(!cameraFilterThumbUri&&cameraRef.current){const snap=await cameraRef.current.takePictureAsync({quality:0.35,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}}catch(e){console.log("Filter thumbnail capture:",e?.message||e);}},700)}}>
+              <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
+                <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
+                  <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}} translate>GEN-LIVE</Text>
+                  <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}} translate>↻</Text></TouchableOpacity>
+                </View>
+                <View style={{flex:1,flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
+                  <View style={{position:"absolute",right:0,top:"10%",alignItems:"center",gap:13,backgroundColor:"#080710B8",paddingVertical:12,paddingHorizontal:9,borderRadius:24}}>
+                    {showCameraTools&&<TouchableOpacity onPress={()=>{if(cameraFacing!=="back")return Alert.alert("Flash unavailable","Flash sirf back camera par available hai.");setTorchEnabled(v=>!v);}} style={{alignItems:"center",width:38}}><Text style={{fontSize:25,color:torchEnabled?"#ffd76a":"#fff"}} translate>ϟ</Text><Text style={{fontSize:9,color:"#fff"}}>{torchEnabled?"ON":"FLASH"}</Text></TouchableOpacity>}
+                    <TouchableOpacity onPress={()=>setShowBrightnessControl(v=>!v)} style={{alignItems:"center",width:38,paddingVertical:3}}>
+                      <Text style={{fontSize:25,color:showBrightnessControl?"#ffd76a":"#fff"}} translate>☀</Text>
+                    </TouchableOpacity>
+                    {showBrightnessControl&&<View onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} onResponderMove={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} style={{height:126,width:27,borderRadius:15,backgroundColor:"#ffffff66",alignItems:"center",justifyContent:"center"}}>
+                      <View style={{width:24,height:8,borderRadius:5,backgroundColor:"#fff",borderWidth:1,borderColor:"#333",transform:[{translateY:-cameraBrightness/0.9*63}]}}/>
+                    </View>}
+                    <TouchableOpacity onPress={()=>setShowCameraTools(v=>!v)} style={{width:38,height:30,alignItems:"center",justifyContent:"center"}}>
+                      <Text style={{fontSize:22,color:"#fff"}}>{showCameraTools?"⌄":"⌃"}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={{alignItems:"center",paddingBottom:7}}>
+                  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,marginBottom:8,backgroundColor:"#0009",padding:5,borderRadius:20}}>{["video","photo"].map(mode=><TouchableOpacity key={mode} onPress={()=>{if(!isRecording)setCameraCaptureMode(mode);}} style={{paddingHorizontal:18,paddingVertical:7,borderRadius:16,backgroundColor:cameraCaptureMode===mode?C.pink:"transparent"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{mode==="video"?"VIDEO":"PHOTO"}</Text></TouchableOpacity>)}</View>
+                  {cameraCaptureMode==="video"&&!isRecording&&<View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7,marginBottom:7}}>{[10,15,20,25,30].map(seconds=><TouchableOpacity key={seconds} onPress={()=>setRecordingDurationLimit(seconds)} style={{paddingHorizontal:10,paddingVertical:6,borderRadius:14,backgroundColor:recordingDurationLimit===seconds?C.pink:"#0009",borderWidth:1,borderColor:recordingDurationLimit===seconds?"#fff":"#ffffff66"}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{seconds}s</Text></TouchableOpacity>)}</View>}
+                  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",width:"100%",paddingTop:3}}>
+                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="photo"?"PHOTO":isRecording?"● REC":"VIDEO"}</Text></View>
+                    <TouchableOpacity onPress={()=>cameraCaptureMode==="photo"?captureCameraPhoto():(isRecording?stopCameraRecording():recordVideo())} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
+                    <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="video"&&!isRecording?`${recordingDurationLimit}s MAX`:(cameraFilters.find(x=>x.slug===cameraFilter)?.name||"CLEAR").toUpperCase()}</Text></View>
+                  </View>
+                  {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}}>{`● REC  00:${String(Math.max(0,recordingDurationLimit-recordingSeconds)).padStart(2,"0")} LEFT`}</Text>}
+                </View>
+                  {showCameraFilters&&<View style={{width:"100%",backgroundColor:"#101020F2",borderTopLeftRadius:26,borderTopRightRadius:26,borderWidth:1.5,borderColor:"#a83cff",paddingTop:9,paddingBottom:8,marginTop:8}}>
+                    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:12,marginBottom:7}}>
+                      <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>✦  ALL FILTERS</Text>
+                      <TouchableOpacity onPress={()=>setShowCameraFilters(false)}><Text style={{color:"#ff4fc8",fontWeight:"900"}}>CLOSE  ⌄</Text></TouchableOpacity>
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingHorizontal:10,paddingBottom:8}}>
+                      {["All Filters",...cameraFilterCategories.map(c=>c.category)].map((name,index)=><TouchableOpacity key={name} onPress={()=>{if(index===0){setActiveCameraFilterCategory("Life / Daily");setCameraFilter("clear");}else{const c=cameraFilterCategories[index-1];setActiveCameraFilterCategory(c.category);setCameraFilter(c.filters[0]?.slug||"clear");}}} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:(index===0?cameraFilter==="clear":activeCameraFilterCategory===name)? "#a800ef":"#29283d",borderWidth:1,borderColor:"#9a65c9"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:10}}>{name.toUpperCase()}</Text></TouchableOpacity>)}
+                    </ScrollView>
+                    <ScrollView style={{maxHeight:250}} showsVerticalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:8,paddingHorizontal:10,paddingBottom:9}}>
+                      {cameraFilters.filter(item=>cameraFilterCategories.find(category=>category.category===activeCameraFilterCategory)?.filters.some(filter=>filter.slug===item.slug)).map(item=><TouchableOpacity key={item.slug} activeOpacity={0.85} onPress={()=>setCameraFilter(item.slug)} style={{width:"31.5%",borderRadius:13,overflow:"hidden",borderWidth:cameraFilter===item.slug?3:1,borderColor:cameraFilter===item.slug?"#d94cff":"#69627e",backgroundColor:"#29283d"}}>
+                        <View style={{height:76,backgroundColor:"#36364b",overflow:"hidden"}}>
+                          <Image source={{uri:cameraFilterPortraitUri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
+                          <View pointerEvents="none" style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:(item.slug==="clear"?"transparent":item.slug==="warm"||item.slug==="sunset"||item.slug==="retro"?"rgba(255,135,35,0.30)":item.slug==="cool"||item.slug==="midnight"||item.slug==="cyber-night"?"rgba(35,115,255,0.34)":item.slug==="grayscale"||item.slug==="noir"||item.slug==="monochrome"?"rgba(25,25,25,0.62)":item.slug==="neon"||item.slug==="cyberpunk"?"rgba(190,25,255,0.36)":item.slug==="dreamy"?"rgba(255,180,220,0.30)":item.slug==="vivid"||item.slug==="fresh"?"rgba(25,255,120,0.22)":item.tint||"rgba(255,255,255,0.10)")}}/>
+                          {cameraFilter===item.slug&&<View style={{position:"absolute",right:5,top:5,width:22,height:22,borderRadius:11,backgroundColor:"#a800ef",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>✓</Text></View>}
+                        </View>
+                        <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:11,textAlign:"center",paddingVertical:5}}>{item.label}</Text>
+                      </TouchableOpacity>)}
+                    </ScrollView>
+                    <View style={{flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:10,paddingTop:3}}>
+                      <Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>QUALITY</Text>
+                      {["HD","Full HD"].map(q=><TouchableOpacity key={q} onPress={()=>setCameraQuality(q)} style={{borderWidth:1,borderColor:cameraQuality===q?"#ff4fc8":"#777",borderRadius:18,paddingHorizontal:10,paddingVertical:6,backgroundColor:cameraQuality===q?"#7020a5":"transparent"}}><Text style={{color:"#fff",fontWeight:"800",fontSize:10}}>{q}</Text></TouchableOpacity>)}
+                      <View style={{flex:1}}/>
+                      <TouchableOpacity onPress={()=>setShowCameraFilters(false)} style={{backgroundColor:"#a800ef",borderRadius:20,paddingHorizontal:14,paddingVertical:9}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>✓ APPLY FILTER</Text></TouchableOpacity>
+                    </View>
+                  </View>}
+                  {!showCameraFilters&&<TouchableOpacity onPress={()=>setShowCameraFilters(true)} style={{alignSelf:"flex-start",backgroundColor:"#171323",borderWidth:2,borderColor:"#a83cff",borderRadius:24,paddingHorizontal:18,paddingVertical:10,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>✦ FILTERS  ⌃</Text></TouchableOpacity>}
+                <View style={{height:66,backgroundColor:"#050505",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:3}}>
+                  <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}} translate>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}} translate>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else Alert.alert("Camera ready","Beech wala gol button dabakar recording shuru karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}} translate>CAMERA</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>setShowCameraFilters(v=>!v)} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}}>{showCameraFilters?"FILTERS OPEN":"FILTERS"}</Text></TouchableOpacity>
+                </View>
+              </View>
+              {(cameraFilters.find(x=>x.slug===cameraFilter)?.tint||cameraBrightness!==0)&&<View pointerEvents="none" style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:cameraBrightness>0.08?"rgba(255,255,255,0.14)":cameraBrightness< -0.08?"rgba(0,0,0,0.18)":(cameraFilters.find(x=>x.slug===cameraFilter)?.tint||"transparent")}}/>}
+            </CameraView>
+          ) : (
+            <View style={{flex:1,alignItems:"center",justifyContent:"center",padding:24}}>
+              <Text style={{color:"#fff",fontSize:18,fontWeight:"800",textAlign:"center"}} translate>Camera permission required</Text>
+              <Text style={{color:C.gray,textAlign:"center",marginTop:8}} translate>Camera preview ke liye permission allow karein.</Text>
+              <Button title="Allow Camera" onPress={async()=>{const result=await Camera.requestCameraPermissionsAsync();setCameraPermissionGranted(!!result.granted);}}/>
+              <Button title="Open Gallery" secondary onPress={chooseVideoFromGallery}/>
+              <TouchableOpacity onPress={()=>setPage("Home")} style={{marginTop:18}}><Text style={{color:C.magenta}} translate>‹ Back</Text></TouchableOpacity>
+            </View>
+          )}
+        </View>
+      );
+    }
+    if(createStep==="selected"||createStep==="location"||createStep==="post") {
+      const directVideo=selectedVideo||selectedCreateMedia.find(item=>item.type==="video"||item.mimeType?.startsWith("video/"))||null;
+      const addHashtag=()=>setPostHashtags(value=>value.endsWith("#")?value:value+(value.trim()?" #":"#"));
+      const toggleRow=(label,value,onChange)=>(
+        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.border}}>
+          <View style={{flex:1,paddingRight:12}}><Text style={{color:C.white,fontWeight:"800",fontSize:14}}>{label}</Text></View>
+          <TouchableOpacity onPress={()=>onChange(!value)} style={{width:58,height:32,borderRadius:18,backgroundColor:value?C.green:"#555568",padding:3,justifyContent:"center"}}>
+            <View style={{width:26,height:26,borderRadius:13,backgroundColor:"#fff",alignSelf:value?"flex-end":"flex-start"}}/>
+          </TouchableOpacity>
+          <Text style={{color:value?C.green:C.gray,fontWeight:"900",width:38,textAlign:"right"}}>{value?"ON":"OFF"}</Text>
+        </View>
+      );
+      const runEnabledChecks=()=>{
+        if(!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled) return Alert.alert("Checks OFF","Dono checks OFF hain. Post karne par video seedha publish hogi.");
+        if(!videoQualityCheckEnabled&&audioCopyrightCheckEnabled) return Alert.alert("Copyright check","Copyright fingerprint check video upload ke baad automatically chalega.");
+        runUploadPrechecks();
+      };
+      const checkStatus=(result,label)=>{
+        if(!result) return "Abhi check nahi hua";
+        if(result.status==="error"||result.status==="warning") return "Warning: "+(result.message||label+" mein masla");
+        if(result.status==="unavailable") return "Unavailable: "+(result.message||"Checker available nahi");
+        return "Technical check complete";
+      };
+      return (
+        <KeyboardAvoidingView style={{flex:1,backgroundColor:"#fff"}} behavior={Platform.OS==="ios"?"padding":undefined}>
+          <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:35}} keyboardShouldPersistTaps="handled">
+            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:"#111",fontSize:30}} translate>‹</Text></TouchableOpacity>
+              <Text style={{color:"#111",fontSize:21,fontWeight:"900"}} translate>Post</Text>
+              <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:C.pink,fontSize:14,fontWeight:"800"}} translate>Change</Text></TouchableOpacity>
+            </View>
+            <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
+              <View style={{flex:1,minHeight:205,borderWidth:2,borderColor:"#111",borderRadius:10,padding:10}}>
+                <TextInput value={postTitle} onChangeText={setPostTitle} placeholder="Video title name" placeholderTextColor="#888" style={{color:"#111",fontSize:16,fontWeight:"800",paddingVertical:7}}/>
+                <TextInput value={caption} onChangeText={setCaption} placeholder="Description..." placeholderTextColor="#888" multiline style={{color:"#111",fontSize:15,minHeight:90,textAlignVertical:"top",paddingVertical:7}}/>
+                <Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>{postHashtags.trim()||"# hashtag"}</Text>
+              </View>
+              <TouchableOpacity onPress={choosePostCoverImage} style={{width:112,height:170,borderRadius:14,backgroundColor:"#ddd",overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
+                {postCoverImage?<Image source={{uri:postCoverImage}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:directVideo?.uri?<Video source={{uri:directVideo.uri}} style={{width:"100%",height:"100%"}} resizeMode={ResizeMode.COVER} shouldPlay={false}/>:createPhotos[0]?.uri?<Image source={{uri:createPhotos[0].uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Text style={{color:"#333",fontWeight:"800"}} translate>Preview</Text>}
+                <View style={{position:"absolute",bottom:8,left:7,right:7,backgroundColor:"#0009",padding:7,borderRadius:8}}><Text style={{color:"#fff",textAlign:"center",fontWeight:"800"}} translate>Edit cover</Text></View>
+              </TouchableOpacity>
+            </View>
+            <View style={{flexDirection:"row",gap:8,marginTop:12,marginBottom:16}}>
+              <TouchableOpacity onPress={addHashtag} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}} translate># Hashtags</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setPostMention(v=>v+(v.trim()?" ":"")+"@")} style={{backgroundColor:"#eee",borderRadius:22,paddingHorizontal:18,paddingVertical:12}}><Text style={{color:"#111",fontWeight:"800"}} translate>@ Mention</Text></TouchableOpacity>
+            </View>
+            <TextInput value={postHashtags} onChangeText={setPostHashtags} placeholder="Apne hashtags likhein: #fun #video" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:9}}/>
+            <TextInput value={postMention} onChangeText={setPostMention} placeholder="@username mention karein" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:14}}/>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="disclosure"?"":"disclosure")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>▣  Content disclosure and ads</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
+            {openPostSection==="disclosure"&&<View style={{padding:12,backgroundColor:"#f5f5f5",borderRadius:10}}><TouchableOpacity onPress={()=>setAiGenerated(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiGenerated?"✓":"○"} AI-generated content</Text></TouchableOpacity></View>}
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="location"?"":"location")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>⌖  Location</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
+            {openPostSection==="location"&&<TextInput value={postLocation} onChangeText={setPostLocation} placeholder="Enter location" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginTop:8}}/>}
+            <Text style={{color:"#111",fontWeight:"900",fontSize:16,marginTop:18,marginBottom:8}} translate>Who can view this post?</Text>
+            <View style={{flexDirection:"row",gap:7}}>{["Public","Friends","Private"].map(v=><TouchableOpacity key={v} onPress={()=>setPrivacy(v)} style={{flex:1,paddingVertical:13,borderRadius:11,alignItems:"center",backgroundColor:privacy===v?C.pink:"#eee"}}><Text style={{color:privacy===v?"#fff":"#111",fontWeight:"900"}}>{v}</Text></TouchableOpacity>)}</View>
+            <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}} translate>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
+            {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
+              <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>AI checks before publishing</Text>
+              {toggleRow("Video quality check",videoQualityCheckEnabled,(value)=>{
+                setVideoQualityCheckEnabled(value);
+                if(value) runUploadPrechecks({copyright:false,videoQuality:true});
+                else setVideoPrecheck(null);
+              })}
+              {toggleRow("Copyright check",audioCopyrightCheckEnabled,(value)=>{
+                setAudioCopyrightCheckEnabled(value);
+                if(!value) setAudioPrecheck(null);
+              })}
+              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Copyright ON par upload ke baad fingerprint service se scan hoga. Video quality ON par post se pehle resolution, duration aur file details check hongi.</Text>
+              {toggleRow("Allow comments",allowComments,setAllowComments)}
+              {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
+              <Text style={{color:"#111",fontWeight:"800",marginTop:12}} translate>Video language</Text>
+              <View style={{flexDirection:"row",gap:6,marginTop:8,marginBottom:12}}>{["English","Urdu","Other"].map(v=><TouchableOpacity key={v} onPress={()=>setVideoLanguage(v)} style={{flex:1,padding:10,borderRadius:9,backgroundColor:videoLanguage===v?C.pink:"#ddd",alignItems:"center"}}><Text style={{color:videoLanguage===v?"#fff":"#111",fontWeight:"800"}}>{v}</Text></TouchableOpacity>)}</View>
+              <TextInput value={postLink} onChangeText={setPostLink} placeholder="Add link (optional)" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:10,padding:11,color:"#111",marginBottom:12}}/>
+            </View>}
+            {precheckRunning&&<ActivityIndicator color={C.pink} style={{marginTop:8}}/>}
+            {uploading&&<View style={{backgroundColor:"#f3f3f3",padding:12,borderRadius:12,marginTop:12}}><Text style={{color:"#111",fontWeight:"800"}}>{uploadStage} · {uploadProgress}%</Text><View style={{height:8,backgroundColor:"#ddd",borderRadius:8,marginTop:8,overflow:"hidden"}}><View style={{height:8,width:`${uploadProgress}%`,backgroundColor:C.pink}}/></View></View>}
+            <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(directVideo?.uri&&videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(directVideo?.uri&&audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"↑  Post"}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:50,borderRadius:25,backgroundColor:"#eee",alignItems:"center",justifyContent:"center",marginTop:10}}><Text style={{color:"#111",fontWeight:"900"}} translate>Save as Draft</Text></TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      );
+    }
+    const pageTitle={camera:"Create Video",gallery:"Select Video",selected:"Video Preview",location:"Add Location",post:"Post Video"}[createStep]||"Create Video";
+    const stepNumber={camera:"1/4",gallery:"2/4",selected:"3/4",location:"4/4",post:"4/4"}[createStep]||"1/4";
     const goBack=()=>{
-      const prev={gallery:"camera",selected:"gallery",editor:"selected",post:"editor",privacy:"post",more:"post",publish:"post"}[createStep];
-      if(prev) setCreateStep(prev); else setPage("Home");
+      const prev={gallery:"camera",selected:"gallery",location:"selected",post:"location"}[createStep];
+      if(prev)setCreateStep(prev);else setPage("Home");
     };
-    const action=(label,onPress,secondary=false)=> <Button title={label} onPress={onPress} secondary={secondary} />;
-    const toggleRow=(label,value,setter)=> (
-      <TouchableOpacity style={styles.selectedBox} onPress={()=>setter(!value)}>
-        <Text style={styles.selectedTitle}>{value?"✓":"○"}  {label}</Text>
-      </TouchableOpacity>
-    );
+    const action=(label,onPress,secondary=false)=><Button title={label} onPress={onPress} secondary={secondary}/>;
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-          <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}}>‹ Back</Text></TouchableOpacity>
-          <Text style={styles.pageTitle}>{pageTitle}</Text>
-          <Text style={{color:C.gray,fontSize:12}}>{({camera:"1/8",gallery:"2/8",selected:"3/8",editor:"4/8",post:"5/8",privacy:"6/8",more:"7/8",publish:"8/8"})[createStep]}</Text>
+          <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}} translate>‹ Back</Text></TouchableOpacity>
+          {createStep==="gallery" ? <TouchableOpacity onPress={openSystemFileManager}><Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]} translate>Recents ⌄</Text></TouchableOpacity> : <Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]}>{pageTitle}</Text>}
+          <Text style={{color:C.gray,fontSize:12}}>{stepNumber}</Text>
         </View>
 
-        {createStep==="camera" && <>
-          <Text style={styles.pageSubtitle}>Record a video or choose media from your phone</Text>
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>🎥 Create a video</Text>
-            <Button title="📷 Open Camera" onPress={async()=>{await recordVideo();}} />
-            <Button title="🖼️ Choose from Gallery" secondary onPress={()=>setCreateStep("gallery")} />
-            <Button title="♫ Add Sound" secondary onPress={()=>{setSoundReturnPage("Create");setPage("Sound");}} />
-            <Text style={styles.helpText}>Camera se video record karein ya gallery se video select karein.</Text>
-          </View>
-        </>}
 
-        {createStep==="gallery" && <>
-          <Text style={styles.pageSubtitle}>Apne phone se videos aur photos select karein</Text>
-          <View style={styles.buttonRow}>
-            {["All","Videos","Photos","AI Gallery"].map(tab=>(
-              <TouchableOpacity key={tab} onPress={()=>setGalleryTab(tab)} style={[styles.galleryTab,galleryTab===tab&&styles.galleryTabActive]}>
-                <Text style={[styles.galleryTabText,galleryTab===tab&&styles.galleryTabTextActive]}>{tab}</Text>
-              </TouchableOpacity>
+
+        {createStep==="gallery"&&<View style={styles.card}>
+          <Text style={styles.sectionTitle} translate>🖼 Select Photos & Videos</Text>
+          <Text style={styles.helpText} translate>Phone ki Gallery se photos aur videos ek saath select karein. Aap maximum 15 files select kar sakte hain.</Text>
+          <View style={{backgroundColor:"#21172b",borderRadius:14,padding:14,marginBottom:14,alignItems:"center"}}>
+            <Text style={{color:C.magenta,fontSize:26,fontWeight:"900"}}>{selectedCreateMedia.length}/15</Text>
+            <Text style={styles.helpText} translate>Selected photos & videos</Text>
+          </View>
+          <Button title="▣ Open Phone Gallery" onPress={chooseVideoFromGallery}/>
+          <Button title="📁 Open File Manager" secondary onPress={openSystemFileManager}/>
+          {selectedCreateMedia.length>0&&<View style={{marginTop:14}}>
+            <Text style={styles.selectedTitle}>✓ {selectedCreateMedia.length} files selected</Text>
+            {selectedCreateMedia.map((asset,index)=>(
+              <View key={asset.assetId||asset.uri||String(index)} style={{paddingVertical:9,borderBottomWidth:1,borderBottomColor:C.border}}>
+                <Text style={{color:C.text,fontSize:13}}>{index+1}. {asset.type==="video"||asset.mimeType?.startsWith("video/")?"🎬 Video":"🖼 Photo"} · {asset.fileName||"Selected media"}</Text>
+              </View>
             ))}
-          </View>
-          <View style={styles.card}>
-            {galleryTab==="All"&&<>
-              <Text style={styles.sectionTitle}>All Media</Text>
-              <Button title="＋ Open Phone Gallery" onPress={chooseAllMediaForPost}/>
-              <Text style={styles.helpText}>Gallery se multiple videos/photos select kar sakte hain. Upload ke liye pehli selected video use hogi.</Text>
-            </>}
-            {galleryTab==="Videos"&&<>
-              <Text style={styles.sectionTitle}>Videos</Text>
-              <Button title="🎬 Select Video" onPress={chooseVideoFromGallery}/>
-            </>}
-            {galleryTab==="Photos"&&<>
-              <Text style={styles.sectionTitle}>Photos</Text>
-              <Button title="🖼️ Select Photos (up to 10)" onPress={choosePhotosForPost}/>
-            </>}
-            {galleryTab==="AI Gallery"&&<>
-              <Text style={styles.sectionTitle}>AI Gallery</Text>
-              <Text style={styles.helpText}>AI Gallery abhi connected nahi hai. AI se banayi hui image/video ko phone mein save karke All, Videos ya Photos se select karein.</Text>
-            </>}
-            {!!selectedVideo&&<Text style={styles.selectedTitle}>✓ Video: {selectedVideo.fileName||"Selected video"}</Text>}
-            {!!createPhotos.length&&<Text style={styles.selectedTitle}>✓ {createPhotos.length} photo(s) selected</Text>}
-            {createPhotos.length>0&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginTop:12}}>{createPhotos.map((photo,index)=><Image key={`${photo.uri}-${index}`} source={{uri:photo.uri}} style={{width:76,height:76,borderRadius:10,marginRight:8}}/>)}</ScrollView>}
-            {action("Next",()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Upload ke liye pehle Videos ya All se video select karein.");setCreateStep("selected");},false)}
-          </View>
-        </>}
-
-        {createStep==="selected" && <>
-          <Text style={styles.pageSubtitle}>Check your selected video before editing</Text>
-          <View style={styles.card}>
-            {selectedVideo?.uri?<><Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:360,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/><Text style={styles.smallMuted}>{selectedVideo.fileName||"Selected video"}</Text></>:<Text style={styles.helpText}>Abhi video select nahi hui.</Text>}
-            {action("Choose / Change Video",()=>setCreateStep("gallery"),true)}
-            {action("⚡ AutoCut",()=>Alert.alert("AutoCut","AutoCut processing is not connected in this Expo Snack build. A native video-processing engine is required."),true)}
-            {action("Next: Edit Video",()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("editor");})}
-          </View>
-        </>}
-
-        {createStep==="editor" && <>
-          <Text style={styles.pageSubtitle}>Preview and prepare your video</Text>
-          <View style={styles.card}>
-            {selectedVideo?.uri&&<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:340,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>}
-            <Text style={styles.sectionTitle}>Editing tools</Text>
-            <View style={styles.buttonRow}><Button title="✂️ Trim" secondary onPress={()=>Alert.alert("Trim","Video trimming ke liye alag video-editing package setup karna hoga.")}/><Button title="✨ Filters" secondary onPress={()=>Alert.alert("Filters","Rendered filters ke liye video editor package setup karna hoga.")}/></View>
-            <View style={styles.buttonRow}><Button title="📝 Text" secondary onPress={()=>Alert.alert("Text overlay","Video par text render karne ke liye video editor package setup karna hoga.")}/><Button title="🖼️ Add Photos" secondary onPress={choosePhotosForPost}/></View>
-            <Button title="♫ Add Sound" secondary onPress={()=>{setSoundReturnPage("Create");setPage("Sound");}}/>
-            <Button title="Your Story" secondary onPress={()=>Alert.alert("Your Story","Story publishing is not connected yet. Your selected video can still be published as a regular post.")}/>
-            <Text style={styles.helpText}>Note: Is build mein video preview aur sound selection kaam karte hain. Trim, filters aur photo/text overlays abhi actual video file mein render nahi hote; unke liye extra editor package setup hoga.</Text>
-            {action("Next: Post Settings",()=>setCreateStep("post"))}
-          </View>
-        </>}
-
-        {createStep==="post" && <>
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Description</Text>
-            <TextInput style={[styles.input,styles.captionInput]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
-            <Text style={styles.fieldLabel}>Cover</Text>
-            <Button title="Choose cover from Gallery" secondary onPress={choosePostCoverImage}/>
-            {postCoverImage&&<Image source={{uri:postCoverImage}} style={{width:"100%",height:150,borderRadius:12,marginTop:8}}/>}
-            <Text style={styles.fieldLabel}>Hashtags</Text>
-            <TextInput style={styles.input} placeholder="#trending #viral" placeholderTextColor={C.gray} value={postHashtags} onChangeText={setPostHashtags}/>
-            <Text style={styles.fieldLabel}>Mention</Text>
-            <TextInput style={styles.input} placeholder="@username" placeholderTextColor={C.gray} value={postMention} onChangeText={setPostMention}/>
-            <Text style={styles.fieldLabel}>Location</Text>
-            <TextInput style={styles.input} placeholder="Add location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>
-            <Text style={styles.fieldLabel}>Add link</Text>
-            <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
-            <Text style={styles.fieldLabel}>Audience</Text>
-            <TouchableOpacity style={styles.selectedBox} onPress={()=>setCreateStep("privacy")}><Text style={styles.selectedTitle}>{privacy}  › Change audience</Text></TouchableOpacity>
-            <View style={styles.buttonRow}><Button title="More Options" secondary onPress={()=>setCreateStep("more")} style={{flex:1}}/><Button title={`Drafts (${drafts.length})`} secondary onPress={openDrafts} style={{flex:1}}/></View>
-            <Button title="Next: Publish" onPress={()=>setCreateStep("publish")}/>
-          </View>
-        </>}
-
-        {createStep==="privacy" && <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Who can watch this video?</Text>
-          {["Public","Friends","Only You","Private"].map(v=><TouchableOpacity key={v} style={styles.selectedBox} onPress={()=>{setPrivacy(v==="Only You"?"Private":v);setCreateStep("post");}}><Text style={styles.selectedTitle}>{privacy===v||(v==="Only You"&&privacy==="Private")?"🔘":"◯"}  {v}</Text></TouchableOpacity>)}
+          </View>}
+          <Button title="Continue" onPress={()=>{if(!selectedCreateMedia.length&&!selectedVideo?.uri&&!createPhotos.length)return Alert.alert("Select media","Pehle photo ya video select karein.");setCreateStep("selected");}}/>
         </View>}
 
-        {createStep==="more" && <View style={styles.card}>
-          <Text style={styles.sectionTitle}>More Options</Text>
-          {toggleRow("Allow comments",allowComments,setAllowComments)}
-          {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
-          <Text style={styles.fieldLabel}>Video language</Text>
+        {createStep==="selected"&&<View style={styles.card}>
+          <Text style={styles.sectionTitle} translate>▶ Video Preview</Text>
+          {selectedVideo?.uri?<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:360,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>:<Text style={styles.helpText} translate>Pehle video select karein.</Text>}
+          <Button title="Change Video" secondary onPress={()=>setCreateStep("gallery")}/>
+          {selectedSound ? <View style={{backgroundColor:C.card,borderRadius:14,padding:14,marginTop:14,gap:12}}>
+            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}} translate>🎵 Sound Mix</Text>
+            <View style={{gap:7}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>Selected Sound · {selectedSoundVolume}%</Text>
+              <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>−</Text></TouchableOpacity>
+                <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}><View style={{width:`${selectedSoundVolume}%`,height:9,backgroundColor:C.pink}}/></View>
+                <TouchableOpacity onPress={()=>setSelectedSoundVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>＋</Text></TouchableOpacity>
+              </View>
+            </View>
+            <View style={{gap:7}}>
+              <Text style={{color:C.white,fontWeight:"800"}}>Original Video Sound · {originalVideoVolume}%</Text>
+              <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>−</Text></TouchableOpacity>
+                <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}><View style={{width:`${originalVideoVolume}%`,height:9,backgroundColor:C.green}}/></View>
+                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>＋</Text></TouchableOpacity>
+              </View>
+            </View>
+            <Text style={{color:C.gray,fontSize:11}} translate>− aur ＋ se har awaaz 0% se 100% tak alag adjust karein.</Text>
+          </View> : null}
+          <Button title="Continue to Post Settings" onPress={()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("location");}}/>
+        </View>}
+
+        {createStep==="location"&&<View style={styles.card}>
+          <Text style={styles.sectionTitle} translate>📍 Add Location</Text>
+          <Text style={styles.helpText} translate>Apni video ki location likhein. Aap isay khaali bhi chhor sakte hain.</Text>
+          <TextInput style={styles.input} placeholder="Enter location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>
+          <Button title="Continue to Post" onPress={()=>setCreateStep("post")}/>
+        </View>}
+
+        {createStep==="post"&&<View style={styles.card}>
+          <Text style={styles.sectionTitle} translate>📝 Post Video</Text>
+          {selectedVideo?.uri&&<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:240,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>}
+          {selectedVideo?.uri&&<View style={{backgroundColor:"#171729",borderRadius:13,padding:13,marginBottom:14,borderWidth:1,borderColor:"#39334d"}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}} translate>🛡 Upload Safety & Quality Pre-check</Text>
+            <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginTop:5}} translate>Pehle audio track check, phir video technical quality check hota hai. Copyright fingerprint scan ke liye abhi external provider connect nahi hai—score copyright clearance nahi hai.</Text>
+            <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:10}}>
+              <Text style={{color:C.white,fontWeight:"800"}} translate>1. Copyright fingerprint check</Text>
+              <Text style={{color:audioPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{audioPrecheck?.score!=null?`Audio technical score: ${audioPrecheck.score}/100`:audioPrecheck?.message||"Abhi check nahi hua"}</Text>
+              {!!audioPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{audioPrecheck.message}</Text>}
+              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}} translate>Copyright fingerprint scan upload ke baad chalega</Text>
+            </View>
+            <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:8}}>
+              <Text style={{color:C.white,fontWeight:"800"}} translate>2. Video quality check</Text>
+              <Text style={{color:videoPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{videoPrecheck?.score!=null?`Technical quality score: ${videoPrecheck.score}/100`:videoPrecheck?.message||"Audio check ke baad chalega"}</Text>
+              {!!videoPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{videoPrecheck.message}</Text>}
+            </View>
+            <Button title={precheckRunning?"Checking...":audioPrecheck&&videoPrecheck?"Recheck Audio & Video":"Start Audio then Video Check"} secondary onPress={runUploadPrechecks} disabled={precheckRunning}/>
+            {precheckRunning&&<ActivityIndicator color={C.magenta} style={{marginTop:8}}/>}
+          </View>}
+          <Text style={styles.fieldLabel} translate>Caption</Text>
+          <TextInput style={[styles.input,styles.captionInput]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
+          <Text style={styles.fieldLabel} translate>Hashtags</Text>
+          <TextInput style={styles.input} placeholder="#video #fun" placeholderTextColor={C.gray} value={postHashtags} onChangeText={setPostHashtags}/>
+          <Text style={styles.fieldLabel} translate>Mention</Text>
+          <TextInput style={styles.input} placeholder="@username" placeholderTextColor={C.gray} value={postMention} onChangeText={setPostMention}/>
+          <Text style={styles.fieldLabel} translate>Location</Text>
+          <TextInput style={styles.input} placeholder="Enter location" placeholderTextColor={C.gray} value={postLocation} onChangeText={setPostLocation}/>
+          <Text style={styles.fieldLabel} translate>Who can watch?</Text>
+          {["Public","Friends","Private"].map(v=><TouchableOpacity key={v} style={styles.selectedBox} onPress={()=>setPrivacy(v)}><Text style={styles.selectedTitle}>{privacy===v?"🔘":"◯"}  {v}</Text></TouchableOpacity>)}
+          <Text style={styles.fieldLabel} translate>Allow comments</Text>
+          <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowComments(v=>!v)}><Text style={styles.selectedTitle}>{allowComments?"✓":"○"}  {allowComments?"Comments On":"Comments Off"}</Text></TouchableOpacity>
+          <Text style={styles.fieldLabel} translate>Allow reuse / remix</Text>
+          <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowReuse(v=>!v)}><Text style={styles.selectedTitle}>{allowReuse?"✓":"○"}  {allowReuse?"Reuse On":"Reuse Off"}</Text></TouchableOpacity>
+          <Text style={styles.fieldLabel} translate>Video language</Text>
           <View style={styles.buttonRow}>{["English","Urdu","Other"].map(v=><Button key={v} title={v} secondary={videoLanguage!==v} onPress={()=>setVideoLanguage(v)} style={{flex:1}}/>)}</View>
-          {toggleRow("AI-generated content",aiGenerated,setAiGenerated)}
-          <Button title="Save Options" onPress={()=>setCreateStep("post")}/>
-        </View>}
-
-        {createStep==="publish" && <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Ready to share?</Text>
-          {selectedVideo?.uri&&<Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:300,backgroundColor:"#000",borderRadius:14}} useNativeControls resizeMode={ResizeMode.CONTAIN}/>}
-          <Text style={styles.helpText}>Audience: {privacy}  •  Sound: {selectedSound||"Original Sound"}</Text>
+          <Text style={styles.fieldLabel} translate>Add link</Text>
+          <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
           <Button title={uploading?"Uploading...":"🚀 Publish Video"} onPress={uploadVideoPost} disabled={uploading}/>
           <Button title="Save as Draft" secondary onPress={saveCurrentDraft}/>
-          {uploading&&<View style={styles.uploadProgressBox}><View style={styles.uploadProgressHeader}><Text style={styles.uploadProgressTitle}>{uploadStage}</Text><Text style={styles.uploadPercent}>{uploadProgress}%</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${uploadProgress}%`}]}/></View><ActivityIndicator color={C.magenta} style={{marginTop:12}}/><Text style={styles.uploadHint}>Upload ke dauran app band na karein.</Text></View>}
+          {uploading&&<View style={styles.uploadProgressBox}><View style={styles.uploadProgressHeader}><Text style={styles.uploadProgressTitle}>{uploadStage}</Text><Text style={styles.uploadPercent}>{uploadProgress}%</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${uploadProgress}%`}]}/></View><ActivityIndicator color={C.magenta} style={{marginTop:12}}/><Text style={styles.uploadHint} translate>Upload ke dauran app band na karein.</Text></View>}
         </View>}
       </ScrollView>
     );
   }
 
-    function renderProfile() {
-    const profileVideos=profileTab==="Videos"
-      ?myPublicPosts
-      :profileTab==="Private"
-        ?privatePosts
-        :allReels.filter(post=>!!liked[post.id] && isRealVideoPost(post));
+    async function openUserProfile(profileId) {
+    if(!profileId||profileId===user?.id){setSelectedProfileId(null);setSelectedProfileData(null);setProfileTab("Videos");setPage("Profile");return;}
+    setSelectedProfileId(profileId);setSelectedProfileData(userProfiles[profileId]||null);setSelectedProfileFollowerCount(0);setProfileTab("Videos");setPage("Profile");
+    try{const [pr,fr,fg]=await Promise.all([fetch(`${DATABASE_URL}/users/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`),fetch(`${DATABASE_URL}/followers/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`),fetch(`${DATABASE_URL}/following/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`)]);const p=await pr.json(),f=await fr.json(),g=await fg.json();if(!pr.ok)throw new Error(p?.error||"Profile load nahi hui.");const clean={...(p&&typeof p==="object"?p:{}),followingCount:g&&typeof g==="object"?Object.keys(g).length:0};setSelectedProfileData(clean);setUserProfiles(old=>({...old,[profileId]:clean}));setSelectedProfileFollowerCount(f&&typeof f==="object"?Object.keys(f).length:0);}catch(error){Alert.alert("Profile",error.message||"Profile load nahi hui.");}
+  }
+
+  async function openDirectMessage(profileId,profile) {
+    if(!profileId||profileId===user?.id)return;const other=profile||userProfiles[profileId]||{};const chatId=[String(user.id),String(profileId)].sort().join("__");const chat={chatId,otherUserId:profileId,otherUsername:other.username||"User",lastMessageType:"text",lastMessageText:"",lastMessageAt:Date.now(),lastMessageSenderId:""};
+    try{if(await isBlockedBetweenUsers(user.id,profileId))throw new Error("Is user ke saath messaging block hai.");const a=await fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(chat)});if(!a.ok)throw new Error("Chat open nahi hui. Firebase Rules check karein.");const b=await fetch(`${DATABASE_URL}/userChats/${profileId}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...chat,otherUserId:user.id,otherUsername:username||"User"})});if(!b.ok)throw new Error("Doosre user ki Inbox update nahi hui.");setUserChats(old=>({...old,[chatId]:chat}));setSelectedChat(chat);setConversationMessages([]);setMessageDraft("");setPage("Inbox");await openInboxConversation(chat);}catch(error){Alert.alert("Message",error.message||"Chat open nahi hui.");}
+  }
+
+  async function chooseInboxMedia() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted) return Alert.alert("Permission","Gallery permission allow karein.");
+      const result=await ImagePicker.launchImageLibraryAsync({
+        mediaTypes:["images","videos"],
+        allowsEditing:false,
+        quality:0.9,
+        videoMaxDuration:300
+      });
+      if(!result.canceled&&result.assets?.length) {
+        const asset=result.assets[0];
+        const isVideo=asset.type==="video"||asset.mimeType?.startsWith("video/");
+        const isImage=asset.type==="image"||asset.mimeType?.startsWith("image/");
+        if(!isVideo&&!isImage) return Alert.alert("Media","Sirf photo ya video select karein.");
+        setInboxMediaDraft({...asset,mediaType:isVideo?"video":"image"});
+      }
+    } catch(error) {
+      Alert.alert("Gallery Error",error?.message||"Photo ya video select nahi hui.");
+    }
+  }
+
+  async function uploadInboxMediaToCloudinary(asset) {
+    const isVideo=asset.mediaType==="video";
+    const endpoint=isVideo?"video":"image";
+    const mimeType=asset.mimeType||(isVideo?"video/mp4":"image/jpeg");
+    const extension=(String(asset.fileName||"").split(".").pop()|| (isVideo?"mp4":"jpg")).toLowerCase();
+    const formData=new FormData();
+    formData.append("file",{
+      uri:asset.uri,
+      name:asset.fileName||("inbox-"+Date.now()+"."+extension),
+      type:mimeType
+    });
+    formData.append("upload_preset",UPLOAD_PRESET);
+    const response=await fetch("https://api.cloudinary.com/v1_1/"+CLOUD_NAME+"/"+endpoint+"/upload",{method:"POST",body:formData});
+    const data=await response.json();
+    if(!response.ok||!data?.secure_url) throw new Error(data?.error?.message||"Photo/video upload nahi hui.");
+    return data.secure_url;
+  }
+
+  async function copyInboxMediaLink(message) {
+    try {
+      if(!message?.mediaUrl) throw new Error("Media link available nahi hai.");
+      await Clipboard.setStringAsync(String(message.mediaUrl));
+      Alert.alert("Copied","Photo/video ka link copy ho gaya.");
+    } catch(error) {
+      Alert.alert("Copy failed",error?.message||"Media link copy nahi hua.");
+    }
+  }
+
+  async function downloadInboxMedia(message) {
+    try {
+      if(!message?.mediaUrl) throw new Error("Media download link available nahi hai.");
+      const permission=await MediaLibrary.requestPermissionsAsync();
+      if(!permission.granted) throw new Error("Gallery permission allow karein.");
+      const isVideo=message.mediaType==="video";
+      const extension=isVideo?"mp4":"jpg";
+      const localPath=FileSystem.cacheDirectory+"gen-live-inbox-"+Date.now()+"."+extension;
+      const downloaded=await FileSystem.downloadAsync(message.mediaUrl,localPath);
+      const info=await FileSystem.getInfoAsync(downloaded?.uri||localPath);
+      if(downloaded?.status!==200||!downloaded?.uri||!info?.exists||Number(info.size||0)<1) throw new Error("Media download complete nahi hui.");
+      await MediaLibrary.saveToLibraryAsync(downloaded.uri);
+      Alert.alert("Saved",isVideo?"Video Gallery mein save ho gayi.":"Photo Gallery mein save ho gayi.");
+    } catch(error) {
+      Alert.alert("Download failed",error?.message||"Photo/video save nahi hui.");
+    }
+  }
+
+  async function sendDirectMessage() {
+    const text=messageDraft.trim();
+    if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy)return;
+    setMessageSendingText(true);
+    try {
+      if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId)) throw new Error("Is user ke saath messaging block hai.");
+      let mediaUrl=null;
+      if(inboxMediaDraft) {
+        setInboxMediaBusy(true);
+        mediaUrl=await uploadInboxMediaToCloudinary(inboxMediaDraft);
+      }
+      const mediaType=inboxMediaDraft?.mediaType||null;
+      const previewText=mediaType==="video"?"🎬 Video":mediaType==="image"?"📷 Photo":text;
+      const now=Date.now();
+      const message={
+        type:mediaType?"media":"text",
+        ...(mediaUrl?{mediaUrl,mediaType}:{}),
+        senderId:user.id,
+        senderUsername:username||"User",
+        recipientId:selectedChat.otherUserId,
+        recipientUsername:selectedChat.otherUsername||"User",
+        text,createdAt:now,seen:false
+      };
+      const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)
+      });
+      const result=await r.json();
+      if(!r.ok||!result?.name) throw new Error(result?.error||"Message send nahi hua.");
+      const updated={...selectedChat,lastMessageType:mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
+      await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:(text||previewText).slice(0,120)});
+      await Promise.all([
+        fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})}),
+        fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})})
+      ]);
+      setConversationMessages(old=>[...old,{id:result.name,...message}]);
+      setSelectedChat(updated);
+      setUserChats(old=>({...old,[updated.chatId]:updated}));
+      setMessageDraft("");
+      setInboxMediaDraft(null);
+    } catch(error) {
+      Alert.alert("Message",error?.message||"Message send nahi hua.");
+    } finally {
+      setInboxMediaBusy(false);
+      setMessageSendingText(false);
+    }
+  }
+
+  function renderProfile() {
+    const viewingOther=!!selectedProfileId&&selectedProfileId!==user?.id;
+    const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{username,bio,location,profileImage,coverImage};
+    const shownUsername=shownProfile.username||"User";
+    const profileIsBlocked=viewingOther&&(blockedUsers.some(item=>item.id===selectedProfileId)||!!blockedByUsers[selectedProfileId]);
+    const shownPosts=viewingOther?(profileIsBlocked?[]:posts.filter(post=>post.ownerId===selectedProfileId&&post.privacy!=="Private"&&isRealVideoPost(post))):myPosts;
+    const profileVideos=viewingOther?shownPosts:(profileTab==="Videos"?myPublicPosts:profileTab==="Private"?privatePosts:profileTab==="Reposted"?myRepostedPosts:allReels.filter(post=>!!liked[post.id]&&isRealVideoPost(post)));
+
+    if(viewingOther) {
+      const otherYoutube=String(shownProfile.youtubeLink||"").trim();
+      const openOtherYoutube=()=>{
+        if(!otherYoutube)return Alert.alert("YouTube","Is user ne abhi YouTube channel link add nahi kiya.");
+        const url=otherYoutube.startsWith("http")?otherYoutube:`https://${otherYoutube}`;
+        Linking.openURL(url).catch(()=>Alert.alert("YouTube","YouTube channel open nahi hua."));
+      };
+      const otherFollowing=!!following[selectedProfileId];
+      const otherLikes=shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0);
+      return (
+        <ScrollView style={styles.pageScroll} contentContainerStyle={{paddingBottom:24}}>
+          <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
+            <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
+            <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
+            <TouchableOpacity onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
+          </View>
+          {shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
+          <View style={{paddingHorizontal:18,paddingTop:18}}>
+            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+              <View style={{flex:1,paddingRight:12}}>
+                <Text style={{color:C.white,fontSize:23,fontWeight:"900"}}>{shownUsername}</Text>
+                <Text style={{color:C.gray,fontSize:13,marginTop:4}}>@{String(shownUsername).replace(/^@/,"")}</Text>
+              </View>
+              <View style={{width:92,height:92,borderRadius:46,backgroundColor:C.card2,borderWidth:1,borderColor:C.magenta,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
+                {shownProfile.profileImage?<Image source={{uri:shownProfile.profileImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:34}} translate>👤</Text>}
+              </View>
+            </View>
+            <View style={{flexDirection:"row",justifyContent:"space-between",marginTop:22,marginBottom:18}}>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{Number(shownProfile.followingCount||0)}</Text><Text style={{color:C.gray,fontSize:12}} translate>Following</Text></View>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{selectedProfileFollowerCount}</Text><Text style={{color:C.gray,fontSize:12}} translate>Followers</Text></View>
+              <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{otherLikes}</Text><Text style={{color:C.gray,fontSize:12}} translate>Likes</Text></View>
+            </View>
+            <View style={{flexDirection:"row",gap:8,marginBottom:17}}>
+              <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed,{paddingVertical:12}]} onPress={()=>toggleFollow({ownerId:selectedProfileId,creator:shownUsername})}><Text style={styles.profileActionText}>{otherFollowing?"Following":"Follow"}</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>Message</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>▶ YouTube</Text></TouchableOpacity>
+            </View>
+            {!!shownProfile.bio&&<Text style={{color:C.white,fontSize:14,lineHeight:20,marginBottom:10}}>{shownProfile.bio}</Text>}
+            {!!shownProfile.location&&<Text style={{color:C.gray,fontSize:12,marginBottom:12}}>📍 {shownProfile.location}</Text>}
+          </View>
+          <View style={{flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#302d43",marginTop:4}}>
+            <View style={{flex:1,alignItems:"center",paddingVertical:12,borderBottomWidth:3,borderBottomColor:C.pink}}><Text style={{color:C.white,fontSize:13,fontWeight:"800"}} translate>▦ Videos</Text></View>
+          </View>
+          {profileVideos.length>0?(
+            <View style={styles.videoGrid}>
+              {profileVideos.map(item=>(
+                <TouchableOpacity key={item.id} style={styles.videoGridItem} onPress={()=>{if(item.videoUrl){recordPostView(item);setPlayingPost(item);}else Alert.alert("Video unavailable","Yeh video abhi play nahi ho sakti.");}}>
+                  <View style={styles.videoGridPlaceholder}>
+                    {getVideoThumbnail(item)?<Image source={{uri:getVideoThumbnail(item)}} style={styles.videoGridThumbnail}/>:<View style={styles.videoGridNoThumbnail}/>}
+                    <View style={styles.videoGridOverlay}><View style={styles.videoGridViewBadge}><Text style={styles.videoGridViewText}>▷ {Object.keys(item.viewsByUser||{}).length}</Text></View></View>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ):(
+            <View style={styles.emptyProfileVideos}><Text style={styles.emptyProfileTitle} translate>No public videos yet</Text><Text style={styles.emptyText} translate>Is user ki public videos yahan nazar aayengi.</Text></View>
+          )}
+        </ScrollView>
+      );
+    }
 
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
         <View style={styles.profileTopBar}>
-          <TouchableOpacity onPress={()=>setPage("Home")}><Text style={styles.profileTopIcon}>‹</Text></TouchableOpacity>
-          <Text style={styles.profileTopUsername}>@{username}</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:27,color:C.white}}>☰</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
+          <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
+          {!viewingOther&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:27,color:C.white}} translate>☰</Text></TouchableOpacity>}
         </View>
 
         <View style={styles.profileCoverWrap}>
-          {coverImage ? (
-            <Image source={{uri:coverImage}} style={styles.profileCoverImage}/>
+          {shownProfile.coverImage ? (
+            <Image source={{uri:shownProfile.coverImage}} style={styles.profileCoverImage}/>
           ) : (
             <View style={styles.profileCoverPlaceholder}/>
           )}
@@ -1950,60 +4401,58 @@ export default function App() {
 
         <View style={styles.profileMain}>
           <View style={styles.profileAvatarBig}>
-            {profileImage ? (
-              <Image source={{uri:profileImage}} style={styles.profileAvatarImage}/>
+            {shownProfile.profileImage ? (
+              <Image source={{uri:shownProfile.profileImage}} style={styles.profileAvatarImage}/>
             ) : (
-              <Text style={{fontSize:42}}>👤</Text>
+              <Text style={{fontSize:42}} translate>👤</Text>
             )}
           </View>
-          <Text style={styles.profileName}>@{username}</Text>
-          {location ? <Text style={styles.profileLocation}>📍 {location}</Text> : null}
-          <Text style={styles.profileBio}>{bio}</Text>
+          <Text style={styles.profileName}>@{shownUsername}</Text>
+          {shownProfile.location ? <Text style={styles.profileLocation}>📍 {shownProfile.location}</Text> : null}
+          <Text style={styles.profileBio}>{shownProfile.bio||"Welcome to my Gen Video Live profile! 👑"}</Text>
 
           <View style={styles.statsRow}>
-            <View style={styles.stat}><Text style={styles.statNumber}>{myPosts.length}</Text><Text style={styles.statLabel}>Posts</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.length}</Text><Text style={styles.statLabel} translate>Posts</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{followerCount}</Text><Text style={styles.statLabel}>Followers</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?selectedProfileFollowerCount:followerCount}</Text><Text style={styles.statLabel} translate>Followers</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{Object.keys(following).length}</Text><Text style={styles.statLabel}>Following</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?Number(shownProfile.followingCount||0):Object.keys(following).length}</Text><Text style={styles.statLabel} translate>Following</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{myPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel}>Likes</Text></View>
+            <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
 
           <View style={styles.profileButtons}>
-            <TouchableOpacity
-              style={styles.profileActionButton}
-              onPress={()=>{
-                setEditUsername(username);
-                setEditBio(bio);
-                setEditLocation(location);
-                setEditProfileImage(profileImage);
-                setEditCoverImage(coverImage);
-                setPage("EditProfile");
-              }}
-            >
-              <Text style={styles.profileActionText}>Edit Profile</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.profileActionButton} onPress={()=>Share.share({message:`Check out @${username} on Gen Video Live!`})}>
-              <Text style={styles.profileActionText}>Share Profile</Text>
-            </TouchableOpacity>
+            {viewingOther ? (
+              <>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={styles.profileActionText} translate>Message</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>toggleFollow({ownerId:selectedProfileId,creator:shownUsername})}><Text style={styles.profileActionText}>{following[selectedProfileId]?"Following":"Follow"}</Text></TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{setEditUsername(username);setEditBio(bio);setEditLocation(location);setEditProfileImage(profileImage);setEditCoverImage(coverImage);setEditYoutubeLink(youtubeLink);setPage("EditProfile");}}><Text style={styles.profileActionText} translate>Edit Profile</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>youtubeLink?Linking.openURL(youtubeLink.startsWith("http")?youtubeLink:`https://${youtubeLink}`).catch(()=>Alert.alert("YouTube","YouTube link open nahi hua.")):Alert.alert("YouTube","Edit Profile mein pehle apna YouTube channel link save karein.")}>
+                  <Text style={styles.profileActionText} translate>▶ YouTube</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.profileTabBar}>
-          {["Videos","Liked","Private"].map(tab=>(
+        {!viewingOther&&<View style={styles.profileTabBar}>
+          {["Videos","Reposted","Liked","Private"].map(tab=>(
             <TouchableOpacity
               key={tab}
               style={styles.profileTab}
               onPress={()=>setProfileTab(tab)}
             >
               <Text style={[styles.profileTabText,profileTab===tab&&styles.profileTabActive]}>
-                {tab==="Videos"?"▦ Videos":tab==="Liked"?"♡ Liked":"🔒 Private"}
+                {tab==="Videos"?"▦ Videos":tab==="Reposted"?"🔁 Reposted":tab==="Liked"?"♡ Liked":"🔒 Private"}
               </Text>
               {profileTab===tab&&<View style={styles.profileTabUnderline}/>}
             </TouchableOpacity>
           ))}
-        </View>
+        </View>}
 
         {profileVideos.length>0?(
           <View style={styles.videoGrid}>
@@ -2023,14 +4472,14 @@ export default function App() {
                     <View style={styles.videoGridNoThumbnail}/>
                   )}
                   <View style={styles.videoGridOverlay}>
-                    {item.ownerId===user?.id&&profileTab!=="Liked"&&(
+                    {item.ownerId===user?.id&&profileTab!=="Liked"&&profileTab!=="Reposted"&&(
                       <TouchableOpacity
                         style={styles.profileDeleteButton}
                         onPress={()=>confirmDeletePost(item)}
                         accessibilityRole="button"
                         accessibilityLabel="Delete your post"
                       >
-                        <Text style={styles.profileDeleteText}>•••</Text>
+                        <Text style={styles.profileDeleteText} translate>•••</Text>
                       </TouchableOpacity>
                     )}
                     <View style={styles.videoGridViewBadge}>
@@ -2044,15 +4493,15 @@ export default function App() {
         ):(
           <View style={styles.emptyProfileVideos}>
             <Text style={{fontSize:42}}>
-              {profileTab==="Private"?"🔒":profileTab==="Liked"?"❤️":"🎬"}
+              {profileTab==="Private"?"🔒":profileTab==="Liked"?"❤️":profileTab==="Reposted"?"🔁":"🎬"}
             </Text>
             <Text style={styles.emptyProfileTitle}>
-              {profileTab==="Videos"?"No videos yet":profileTab==="Liked"?"No liked videos":"No private videos"}
+              {profileTab==="Videos"?"No videos yet":profileTab==="Liked"?"No liked videos":profileTab==="Reposted"?"No reposts yet":"No private videos"}
             </Text>
             <Text style={styles.smallMuted}>
-              {profileTab==="Liked"?"Videos you like will appear here.":"Your uploaded videos will appear here."}
+              {profileTab==="Liked"?"Videos you like will appear here.":profileTab==="Reposted"?"Videos you repost will appear here.":"Your uploaded videos will appear here."}
             </Text>
-            {profileTab==="Videos"&&<Button title="＋ Create Video" onPress={()=>setPage("Create")}/>}
+            {profileTab==="Videos"&&<Button title="＋ Create Video" onPress={()=>{setCreateStep("camera");setPage("Create");}}/>}
           </View>
         )}
       </ScrollView>
@@ -2078,19 +4527,23 @@ export default function App() {
           onFollow={()=>toggleFollow(reel)}
           onComment={()=>openComments(reel)}
           onQuickReaction={(emoji)=>postQuickReaction(reel,emoji)}
+          shareCount={shareCounts[reel.id]||0}
+          repostCount={repostCounts[reel.id]||0}
+          reposted={!!myReposts[reel.id]}
           onShare={()=>shareReel(reel)}
+          onRepost={()=>toggleRepost(reel)}
           onSound={()=>openSound(reel)}
           isOwner={reel.ownerId===user?.id}
           onDelete={()=>confirmDeletePost(reel)}
         />
         <TouchableOpacity onPress={()=>setPlayingPost(null)} style={styles.playerBackOverlay}>
-          <Text style={styles.playerBackOverlayText}>‹</Text>
+          <Text style={styles.playerBackOverlayText} translate>‹</Text>
         </TouchableOpacity>
         <View style={styles.playerViewsBar}>
           <Text style={styles.playerViewsText}>▷ {Object.keys(reel.viewsByUser||{}).length.toLocaleString()} views</Text>
           {reel.ownerId===user?.id&&(
             <TouchableOpacity style={styles.playerInsightsButton} onPress={()=>Alert.alert("Video insights", "Total views: "+Object.keys(reel.viewsByUser||{}).length)}>
-              <Text style={styles.playerInsightsText}>▣ More insights</Text>
+              <Text style={styles.playerInsightsText} translate>▣ More insights</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -2102,37 +4555,41 @@ export default function App() {
     return (
       <KeyboardAvoidingView style={styles.pageScroll} behavior={Platform.OS==="ios"?"padding":undefined}>
         <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
-          <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back</Text></TouchableOpacity>
-          <Text style={styles.pageTitle}>Edit Profile</Text>
+          <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back</Text></TouchableOpacity>
+          <Text style={styles.pageTitle} translate>Edit Profile</Text>
 
-          <Text style={styles.fieldLabel}>Cover Image</Text>
+          <Text style={styles.fieldLabel} translate>Cover Image</Text>
           <TouchableOpacity style={styles.editCoverPreview} onPress={chooseCoverImage}>
             {editCoverImage ? (
               <Image source={{uri:editCoverImage}} style={styles.editCoverImage}/>
             ) : (
-              <Text style={styles.imagePickerText}>＋ Choose Cover Image</Text>
+              <Text style={styles.imagePickerText} translate>＋ Choose Cover Image</Text>
             )}
           </TouchableOpacity>
           <Button title="Change Cover Image" secondary onPress={chooseCoverImage}/>
 
-          <Text style={styles.fieldLabel}>Profile Image</Text>
+          <Text style={styles.fieldLabel} translate>Profile Image</Text>
           <TouchableOpacity style={styles.editAvatarPreview} onPress={chooseProfileImage}>
             {editProfileImage ? (
               <Image source={{uri:editProfileImage}} style={styles.editAvatarImage}/>
             ) : (
-              <Text style={{fontSize:38}}>👤</Text>
+              <Text style={{fontSize:38}} translate>👤</Text>
             )}
           </TouchableOpacity>
           <Button title="Change Profile Image" secondary onPress={chooseProfileImage}/>
 
-          <Text style={styles.fieldLabel}>Username</Text>
+          <Text style={styles.fieldLabel} translate>Username</Text>
+          <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginBottom:8}} translate>Username change karne ke baad dobara change karne ke liye 60 din intezar karna hoga. Profile photo, cover photo aur bio kabhi bhi update kar sakte hain.</Text>
           <TextInput style={styles.input} value={editUsername} onChangeText={setEditUsername} placeholder="Your username" placeholderTextColor={C.gray} autoCapitalize="none"/>
 
-          <Text style={styles.fieldLabel}>Bio</Text>
+          <Text style={styles.fieldLabel} translate>Bio</Text>
           <TextInput style={[styles.input,{height:100,textAlignVertical:"top"}]} value={editBio} onChangeText={setEditBio} multiline placeholder="Your bio" placeholderTextColor={C.gray}/>
 
-          <Text style={styles.fieldLabel}>Location</Text>
+          <Text style={styles.fieldLabel} translate>Location</Text>
           <TextInput style={styles.input} value={editLocation} onChangeText={setEditLocation} placeholder="Your location" placeholderTextColor={C.gray}/>
+
+          <Text style={styles.fieldLabel} translate>YouTube Channel Link</Text>
+          <TextInput style={styles.input} value={editYoutubeLink} onChangeText={setEditYoutubeLink} placeholder="https://www.youtube.com/@YourChannel" placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} keyboardType="url"/>
 
           <Button title={loading?"Saving...":"Save Profile"} onPress={saveProfile} disabled={loading}/>
           {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
@@ -2143,47 +4600,392 @@ export default function App() {
   }
 
   function renderSound() {
-    const soundReels=allReels.filter(reel=>(reel.music||"Original Sound")===soundTitle);
+    const soundReels=allReels.filter(reel=>soundSourcePostId ? (reel.id===soundSourcePostId||reel.soundSourcePostId===soundSourcePostId) : (reel.music||"Original Sound")===soundTitle);
+    const filteredSoundReels=soundReels.filter(reel=>{
+      const q=soundSearchText.trim().toLowerCase();
+      return !q || (reel.caption||"").toLowerCase().includes(q) || (reel.creator||"").toLowerCase().includes(q);
+    });
+    const sourceReel=soundReels.find(reel=>reel.id===soundSourcePostId)||soundReels[0];
+    const soundDuration=sourceReel?.duration ? Math.round(Number(sourceReel.duration))+"s" : "Original sound";
+    const soundImage=soundAvatarUrl||sourceReel?.coverUrl||"";
 
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
-        <TouchableOpacity onPress={()=>setPage(soundReturnPage)}><Text style={styles.backText}>‹ Back</Text></TouchableOpacity>
-        <View style={styles.soundHero}>
-          <SpinningDisc avatarUrl={soundAvatarUrl}/>
-          <Text style={styles.soundTitle}>{soundTitle}</Text>
-          <View style={styles.soundCreatorRow}>
-            {soundAvatarUrl ? (
-              <Image source={{uri:soundAvatarUrl}} style={styles.soundCreatorAvatar}/>
-            ) : null}
-            <Text style={styles.soundCreator}>Original sound • @{soundCreator}</Text>
+      <View style={{flex:1,backgroundColor:"#fff"}}>
+        <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:18}}>
+          <View style={{height:62,flexDirection:"row",alignItems:"center",paddingHorizontal:16,gap:12}}>
+            <TouchableOpacity onPress={()=>setPage(soundReturnPage)} style={{width:34,height:42,justifyContent:"center"}}><Text style={{fontSize:34,color:"#111",lineHeight:38}} translate>‹</Text></TouchableOpacity>
+            <View style={{flex:1,height:44,borderWidth:1.5,borderColor:"#999",borderRadius:13,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8}}>
+              <Text style={{fontSize:22,color:"#555"}} translate>⌕</Text>
+              <TextInput value={soundSearchText} onChangeText={setSoundSearchText} placeholder={soundTitle} placeholderTextColor="#888" style={{flex:1,color:"#111",fontSize:15,padding:0}}/>
+            </View>
+            <TouchableOpacity onPress={()=>Share.share({message:`${soundTitle} by @${soundCreator} on Gen Video Live`})} style={{width:34,alignItems:"center"}}><Text style={{fontSize:27,color:"#111"}} translate>↗</Text></TouchableOpacity>
           </View>
-          <Button title="＋ Use This Sound" onPress={()=>{setSelectedSound(soundTitle);setPage(soundReturnPage);}}/>
-          <Button title="↗ Share Sound" secondary onPress={()=>Share.share({message:`${soundTitle} on Gen Video Live`})}/>
-        </View>
-        <Text style={styles.sectionTitle}>Videos using this sound</Text>
-        {soundReels.length>0?soundReels.map(reel=>(
-          <View key={reel.id} style={styles.soundVideoRow}>
-            <Text style={{fontSize:28}}>{reel.videoUrl?"▶":reel.emoji||"🎬"}</Text>
-            <View style={{flex:1}}>
-              <Text style={styles.creatorName}>@{reel.creator}</Text>
-              <Text style={styles.smallMuted}>{reel.caption}</Text>
+
+          <View style={{paddingHorizontal:22,paddingTop:20,paddingBottom:14}}>
+            <View style={{flexDirection:"row",alignItems:"center",gap:18}}>
+              <View style={{width:116,height:116,borderRadius:58,borderWidth:5,borderColor:"#12c9df",padding:4,backgroundColor:"#fff"}}>
+                <View style={{flex:1,borderRadius:50,borderWidth:4,borderColor:"#19d5a6",overflow:"hidden",backgroundColor:"#292033",alignItems:"center",justifyContent:"center"}}>
+                  {soundImage?<Image source={{uri:soundImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:38}} translate>🎵</Text>}
+                </View>
+              </View>
+              <View style={{flex:1}}>
+                <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+                  <Text style={{color:"#111",fontSize:22,fontWeight:"900",lineHeight:28,flex:1}} numberOfLines={3}>{soundTitle}</Text>
+                  {sourceReel&&(sourceReel.ownerId===user?.id||sourceReel.userId===user?.id)?<TouchableOpacity onPress={()=>{setRenameSoundText(soundTitle);setRenameSoundOpen(v=>!v);}} style={{width:36,height:36,borderRadius:18,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#111"}} translate>✎</Text></TouchableOpacity>:null}
+                </View>
+                <Text style={{color:"#888",fontSize:16,marginTop:7}}>{soundCreator}</Text>
+              </View>
+            </View>
+            {renameSoundOpen?<View style={{marginTop:14,padding:12,borderRadius:12,backgroundColor:"#f3f3f3",gap:9}}>
+              <Text style={{color:"#111",fontSize:14,fontWeight:"800"}} translate>Sound ka naya naam</Text>
+              <TextInput value={renameSoundText} onChangeText={setRenameSoundText} placeholder="Sound name" placeholderTextColor="#888" maxLength={60} style={{height:46,borderRadius:10,borderWidth:1,borderColor:"#bbb",paddingHorizontal:12,color:"#111",backgroundColor:"#fff"}}/>
+              <View style={{flexDirection:"row",gap:8}}>
+                <TouchableOpacity onPress={()=>setRenameSoundOpen(false)} style={{flex:1,height:42,borderRadius:10,backgroundColor:"#ddd",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#111",fontWeight:"800"}} translate>Cancel</Text></TouchableOpacity>
+                <TouchableOpacity disabled={renamingSound||!renameSoundText.trim()} onPress={async()=>{
+                  const nextName=renameSoundText.trim();
+                  if(!nextName)return;
+                  setRenamingSound(true);
+                  try {
+                    const sourceId=sourceReel?.id||soundSourcePostId;
+                    if(sourceId&&user?.token) {
+                      const response=await fetch(DATABASE_URL+"/posts/"+sourceId+".json?auth="+encodeURIComponent(user.token),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({music:nextName})});
+                      if(!response.ok)throw new Error("Sound ka naam save nahi ho saka.");
+                      setPosts(old=>old.map(post=>post.id===sourceId?{...post,music:nextName}:post));
+                    }
+                    setSoundTitle(nextName);
+                    setRenameSoundOpen(false);
+                    Alert.alert("Saved","Sound ka naya naam save ho gaya.");
+                  } catch(error){Alert.alert("Save Error",error.message||"Sound name save nahi hua.");}
+                  finally{setRenamingSound(false);}
+                }} style={{flex:1,height:42,borderRadius:10,backgroundColor:"#ff2458",alignItems:"center",justifyContent:"center",opacity:renamingSound||!renameSoundText.trim()?0.55:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{renamingSound?"Saving...":"Save Name"}</Text></TouchableOpacity>
+              </View>
+            </View>:null}
+            <View style={{flexDirection:"row",alignItems:"center",marginTop:28,gap:9}}>
+              <Text style={{color:"#111",fontSize:16}}>▶ {soundDuration}</Text>
+              <View style={{height:24,width:1,backgroundColor:"#ccc"}}/>
+              <Text style={{color:"#111",fontSize:15,flex:1}} numberOfLines={1}>Original sound by: <Text style={{fontWeight:"800"}}>{soundCreator}</Text></Text>
+              <Text style={{color:"#888",fontSize:13}}>{soundReels.length} posts</Text>
+            </View>
+            <View style={{flexDirection:"row",gap:10,marginTop:23}}>
+              <TouchableOpacity onPress={()=>Alert.alert("Jam Sound","Jam Sound feature abhi available nahi hai.")} style={{flex:1,height:52,borderRadius:28,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
+                <Text style={{fontSize:21,color:"#111"}} translate>♫</Text><Text style={{fontSize:15,fontWeight:"800",color:"#111"}} translate>Jam Sound</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setSoundSaved(v=>!v)} style={{flex:1,height:52,borderRadius:28,backgroundColor:"#f0f0f0",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
+                <Text style={{fontSize:21,color:"#111"}}>{soundSaved?"♥":"♧"}</Text><Text style={{fontSize:15,fontWeight:"800",color:"#111"}}>{soundSaved?"Saved":"Save"}</Text>
+              </TouchableOpacity>
             </View>
           </View>
-        )):<Text style={styles.smallMuted}>Is sound ke saath videos yahan show hongi.</Text>}
+
+          <View style={{height:1,backgroundColor:"#eee",marginTop:4}}/>
+          <View style={{paddingHorizontal:12,paddingTop:16}}>
+            <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:3,paddingBottom:12}}>
+              <Text style={{fontSize:18,fontWeight:"900",color:"#111"}} translate>Videos using this sound</Text>
+              <Text style={{fontSize:12,color:"#888"}}>{filteredSoundReels.length} videos</Text>
+            </View>
+            {filteredSoundReels.length>0?<View style={{flexDirection:"row",flexWrap:"wrap",gap:2}}>
+              {filteredSoundReels.map(reel=>(
+                <TouchableOpacity key={reel.id} onPress={()=>{setPlayingPost(reel);setPage("Home");setFeedTab("For You");}} style={{width:"32.9%",aspectRatio:0.72,backgroundColor:"#ddd",overflow:"hidden"}}>
+                  {getVideoThumbnail(reel)?<Image source={{uri:getVideoThumbnail(reel)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} translate>🎬</Text></View>}
+                  {reel.id===soundSourcePostId?<View style={{position:"absolute",top:7,left:6,backgroundColor:"#ff315f",paddingHorizontal:7,paddingVertical:3,borderRadius:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}} translate>Original</Text></View>:null}
+                  <View style={{position:"absolute",left:6,bottom:7,flexDirection:"row",alignItems:"center",gap:4}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900",textShadowColor:"#000",textShadowRadius:4}}>▶ {reel.views||0}</Text></View>
+                </TouchableOpacity>
+              ))}
+            </View>:<Text style={{color:"#777",textAlign:"center",paddingVertical:35}} translate>Is sound ke saath videos yahan show hongi.</Text>}
+          </View>
+        </ScrollView>
+        <View style={{height:Platform.OS==="android"?104:84,backgroundColor:"#fff",borderTopWidth:1,borderTopColor:"#eee",paddingHorizontal:16,paddingTop:10,paddingBottom:Platform.OS==="android"?30:8,flexDirection:"row",gap:10}}>
+          <TouchableOpacity onPress={()=>setSoundSaved(v=>!v)} style={{flex:1,borderRadius:28,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
+            <Text style={{fontSize:19,color:"#111"}} translate>♫</Text><Text style={{fontSize:16,fontWeight:"900",color:"#111"}} translate>Jam Sound</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setSelectedSound(soundTitle);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setPage("Create");setCreateStep("camera");chooseVideoFromGallery();}} style={{flex:1,borderRadius:28,backgroundColor:"#ff2458",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
+            <Text style={{fontSize:19,color:"#fff"}} translate>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#fff"}} translate>Use sound</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  async function saveDataStoragePrefs(next) {
+    try { await AsyncStorage.setItem("genVideoLive.dataStorage.v1",JSON.stringify(next)); }
+    catch(e) { Alert.alert("Settings","Preference save nahi ho saki."); }
+  }
+
+  async function measureCacheBytes(uri) {
+    if(!uri)return 0;
+    let total=0;
+    try{
+      const names=await FileSystem.readDirectoryAsync(uri);
+      for(const name of names){
+        const child=uri+name;
+        const info=await FileSystem.getInfoAsync(child);
+        if(info.isDirectory) total+=await measureCacheBytes(child);
+        else total+=Number(info.size||0);
+      }
+    }catch(e){}
+    return total;
+  }
+
+  async function clearAppCache() {
+    if(!FileSystem.cacheDirectory)return;
+    Alert.alert("Clear cache","Temporary cached files clear ho jayengi. Aapke uploaded posts aur account delete nahi honge.",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Clear",style:"destructive",onPress:async()=>{
+        setCacheClearing(true);
+        try{
+          const root=FileSystem.cacheDirectory;
+          const names=await FileSystem.readDirectoryAsync(root);
+          for(const name of names){try{await FileSystem.deleteAsync(root+name,{idempotent:true});}catch(e){}}
+          setCacheBytes(0);
+          Alert.alert("Cache cleared","Temporary cache clear ho gayi.");
+        }catch(e){Alert.alert("Cache","Cache clear nahi ho saki.");}
+        finally{setCacheClearing(false);}
+      }}
+    ]);
+  }
+
+  function renderDataStorage() {
+    const bytes=cacheBytes<1024*1024?(cacheBytes/1024).toFixed(0)+" KB":(cacheBytes/(1024*1024)).toFixed(1)+" MB";
+    const toggle=(value,onPress)=> <TouchableOpacity onPress={onPress} style={[styles.storageSwitch,{backgroundColor:value?C.green:"#555"}]}><View style={[styles.storageSwitchKnob,{alignSelf:value?"flex-end":"flex-start"}]}/></TouchableOpacity>;
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Data & Storage</Text>
+        <Text style={styles.pageSubtitle} translate>Video playback aur temporary storage control karein</Text>
+        <View style={styles.storageCard}>
+          <Text style={styles.storageSectionTitle} translate>📶 Data usage</Text>
+          <View style={styles.storageOption}>
+            <View style={{flex:1,paddingRight:12}}>
+              <Text style={styles.storageOptionTitle} translate>Data Saver</Text>
+              <Text style={styles.storageOptionHint} translate>On karne par videos automatic play nahi hongi</Text>
+            </View>
+            {toggle(dataSaver,()=>{const next=!dataSaver;setDataSaver(next);saveDataStoragePrefs({dataSaver:next,autoPlayVideos});})}
+          </View>
+          <View style={styles.storageOption}>
+            <View style={{flex:1,paddingRight:12}}>
+              <Text style={styles.storageOptionTitle} translate>Auto-play videos</Text>
+              <Text style={styles.storageOptionHint} translate>Feed mein video khud chalne dein</Text>
+            </View>
+            {toggle(autoPlayVideos,()=>{const next=!autoPlayVideos;setAutoPlayVideos(next);saveDataStoragePrefs({dataSaver,autoPlayVideos:next});})}
+          </View>
+        </View>
+        <View style={styles.storageCard}>
+          <Text style={styles.storageSectionTitle} translate>🗂 Storage</Text>
+          <View style={styles.storageOption}>
+            <View style={{flex:1}}>
+              <Text style={styles.storageOptionTitle} translate>Temporary cache</Text>
+              <Text style={styles.storageOptionHint} translate>App ke temporary files ka istemal</Text>            </View>
+            <Text style={styles.storageBytes}>{bytes}</Text>
+          </View>
+          <TouchableOpacity style={styles.clearCacheButton} onPress={clearAppCache} disabled={cacheClearing}>
+            {cacheClearing?<ActivityIndicator color="#fff"/>:<Text style={styles.clearCacheText} translate>Clear cache</Text>}
+          </TouchableOpacity>
+          <Text style={styles.storageFootnote} translate>Clear cache se account, uploaded videos, likes ya messages delete nahi honge.</Text>
+        </View>
       </ScrollView>
     );
   }
 
+  async function openPrivacySecurity() {
+    setPage("PrivacySecurity");
+    if(!user?.token)return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/privacySettings.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();
+      if(response.ok&&data&&typeof data==="object")setPrivacySettings(old=>({...old,...data}));
+    } catch(error) { console.log("PRIVACY SETTINGS LOAD ERROR:",error.message); }
+  }
+
+  async function savePrivacyChoice(key,value) {
+    const next={...privacySettings,[key]:value};
+    setPrivacySettings(next);
+    if(!user?.token)return;
+    setPrivacySaving(true);
+    try {
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/privacySettings.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)
+      });
+      if(!response.ok)throw new Error("Privacy setting save nahi hui.");
+    } catch(error) { Alert.alert("Privacy & Security",error.message||"Setting save nahi hui."); }
+    finally { setPrivacySaving(false); }
+  }
+
+  async function changeAccountPassword() {
+    if(!currentPassword||!newPassword||!confirmNewPassword)return Alert.alert("Password","Tamam password fields fill karein.");
+    if(newPassword.length<6)return Alert.alert("Password","Naya password kam az kam 6 characters ka hona chahiye.");
+    if(newPassword!==confirmNewPassword)return Alert.alert("Password","New password aur confirm password match nahi karte.");
+    if(!user?.token)return;
+    setPasswordChanging(true);
+    try {
+      const signInResponse=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email:user.email,password:currentPassword,returnSecureToken:true})
+      });
+      const signInData=await signInResponse.json();
+      if(!signInResponse.ok)throw new Error(signInData.error?.message||"Current password sahi nahi hai.");
+      const response=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({idToken:signInData.idToken,password:newPassword,returnSecureToken:true})
+      });
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error?.message||"Password change nahi hua.");
+      const updatedUser={...user,token:data.idToken||signInData.idToken,refreshToken:data.refreshToken||signInData.refreshToken||user.refreshToken};
+      setUser(updatedUser);
+      await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify(updatedUser));
+      setCurrentPassword("");setNewPassword("");setConfirmNewPassword("");
+      setPage("PrivacySecurity");
+      Alert.alert("Password Changed","Aapka password successfully change ho gaya.");
+    } catch(error) { Alert.alert("Password Error",error.message||"Password change nahi hua."); }
+    finally { setPasswordChanging(false); }
+  }
+
+  function renderPrivacySecurity() {
+    const groups=[
+      {key:"messages",title:"Who can message me?",options:["Everyone","Only Me","Friends","Publicly"]},
+      {key:"comments",title:"Who can comment?",options:["Everyone","Only Friends","Followers"]},
+      {key:"tagMe",title:"Who can tag me?",options:["Everyone","Friends","Followers"]}
+    ];
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Privacy & Security</Text>
+        {groups.map(group=>(
+          <View key={group.key} style={{backgroundColor:C.card,borderRadius:14,padding:14,marginBottom:13,borderWidth:1,borderColor:C.card2}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900",marginBottom:12}}>{group.title}</Text>
+            <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+              {group.options.map(option=>(
+                <TouchableOpacity key={option} onPress={()=>savePrivacyChoice(group.key,option)} style={{paddingHorizontal:12,paddingVertical:9,borderRadius:20,backgroundColor:privacySettings[group.key]===option?C.magenta:C.card2,borderWidth:1,borderColor:privacySettings[group.key]===option?C.magenta:"#484257"}}>
+                  <Text style={{color:C.white,fontSize:12,fontWeight:"800"}}>{option}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
+        <View style={{backgroundColor:C.card,borderRadius:14,padding:14,marginBottom:13,borderWidth:1,borderColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+          <View style={{flex:1}}>
+            <Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>Active Status</Text>
+            <Text style={{color:C.gray,fontSize:12,marginTop:4}}>Show when you are active</Text>
+          </View>
+          <TouchableOpacity onPress={()=>savePrivacyChoice("activeStatus",!privacySettings.activeStatus)} style={{width:54,height:30,borderRadius:18,padding:3,justifyContent:"center",backgroundColor:privacySettings.activeStatus?C.green:"#555"}}>
+            <View style={{width:24,height:24,borderRadius:12,backgroundColor:"#fff",alignSelf:privacySettings.activeStatus?"flex-end":"flex-start"}}/>
+          </TouchableOpacity>
+          <Text style={{color:C.white,marginLeft:9,fontWeight:"800"}}>{privacySettings.activeStatus?"ON":"OFF"}</Text>
+        </View>
+        <TouchableOpacity onPress={()=>setPage("PasswordChange")} style={{backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+          <Text style={{fontSize:20,marginRight:12}}>🔑</Text><Text style={{color:C.white,fontSize:15,fontWeight:"900",flex:1}}>Change Password</Text><Text style={{color:C.gray,fontSize:22}}>›</Text>
+        </TouchableOpacity>
+        {privacySaving&&<Text style={{color:C.gray,fontSize:11,marginTop:10}}>Saving privacy settings…</Text>}
+      </ScrollView>
+    );
+  }
+
+  function renderPasswordChange() {
+    const fieldStyle={backgroundColor:C.card,borderWidth:1,borderColor:C.card2,borderRadius:12,padding:14,color:C.white,marginBottom:12,fontSize:14};
+    return (
+      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+        <TouchableOpacity onPress={()=>setPage("PrivacySecurity")}><Text style={styles.backText} translate>‹ Back to Privacy & Security</Text></TouchableOpacity>
+        <Text style={styles.pageTitle}>Change Password</Text>
+        <TextInput style={fieldStyle} value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TextInput style={fieldStyle} value={newPassword} onChangeText={setNewPassword} placeholder="New password (minimum 6 characters)" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TextInput style={fieldStyle} value={confirmNewPassword} onChangeText={setConfirmNewPassword} placeholder="Confirm new password" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
+        <TouchableOpacity disabled={passwordChanging} onPress={changeAccountPassword} style={{backgroundColor:C.magenta,padding:15,borderRadius:12,alignItems:"center",marginTop:6,opacity:passwordChanging?0.6:1}}>
+          {passwordChanging?<ActivityIndicator color="#fff"/>:<RNText style={{color:"#fff",fontWeight:"900"}}>Update Password</RNText>}
+        </TouchableOpacity>
+      </ScrollView>
+    );
+  }
+
+  async function loadAdminSupportInbox() {
+    if(!user?.token){setAdminSupportError("Admin session expire ho gaya. Dobara login karein.");return;}
+    setAdminSupportLoading(true);setAdminSupportError("");
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/admin/support/threads`,{method:"GET",headers:{"Authorization":`Bearer ${user.token}`,"Accept":"application/json"}});
+      const raw=await response.text();let data={};
+      try{data=raw?JSON.parse(raw):{};}catch{throw new Error("Server ka response samajh nahi aaya.");}
+      if(!response.ok) throw new Error(data?.error||"Support Inbox load nahi hua.");
+      setAdminSupportThreads(Array.isArray(data.items)?data.items:[]);
+    } catch(error){setAdminSupportError(error?.message||"Support Inbox load nahi hua.");}
+    finally{setAdminSupportLoading(false);}
+  }
+
+  async function sendAdminSupportReply(uid) {
+    const message=String(adminSupportReplies[uid]||"").trim();
+    if(!message||adminSupportSending[uid])return;
+    setAdminSupportSending(previous=>({...previous,[uid]:true}));
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/admin/support/reply`,{method:"POST",headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({uid,message})});
+      const raw=await response.text();let data={};
+      try{data=raw?JSON.parse(raw):{};}catch{throw new Error("Server ka response samajh nahi aaya.");}
+      if(!response.ok||!data.ok)throw new Error(data?.error||"Reply send nahi hua.");
+      setAdminSupportReplies(previous=>({...previous,[uid]:""}));
+      await loadAdminSupportInbox();
+      RNAlert.alert("Reply sent","Aapka jawab user ko bhej diya gaya hai.");
+    } catch(error){RNAlert.alert("Support Inbox",error?.message||"Reply send nahi hua.");}
+    finally{setAdminSupportSending(previous=>({...previous,[uid]:false}));}
+  }
+
+  function renderAdminPanel() {
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Admin Panel</Text>
+        <TouchableOpacity onPress={()=>setAdminPanelReload(value=>value+1)} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
+      </View>
+      <WebView
+        key={adminPanelReload}
+        source={{uri:"https://gen-video-live-moderation.sijawalk333.workers.dev/admin"}}
+        style={{flex:1,backgroundColor:C.bg}}
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled
+        thirdPartyCookiesEnabled
+        startInLoadingState
+        renderLoading={()=> <View style={{flex:1,backgroundColor:C.bg,alignItems:"center",justifyContent:"center"}}><ActivityIndicator color={C.magenta} size="large"/><Text style={{color:C.gray,marginTop:10}}>Admin Panel load ho raha hai...</Text></View>}
+        onError={()=>RNAlert.alert("Admin Panel","Admin Panel load nahi hua. Internet check karke Refresh dabayein.")}
+      />
+    </View>;
+  }
+
+  function renderAdminSupportInbox() {
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Support Inbox</Text>
+        <TouchableOpacity onPress={loadAdminSupportInbox} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
+      </View>
+      {adminSupportError? <TouchableOpacity onPress={loadAdminSupportInbox} style={{margin:12,padding:12,backgroundColor:C.card,borderRadius:10}}><Text style={{color:"#ff8a8a"}}>{adminSupportError}</Text><Text style={{color:C.magenta,marginTop:6}}>Dobara try karein</Text></TouchableOpacity>:null}
+      {adminSupportLoading&&adminSupportThreads.length===0?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:35}}/>:
+      <ScrollView style={{flex:1}} contentContainerStyle={{padding:12,paddingBottom:30}}>
+        {!adminSupportLoading&&adminSupportThreads.length===0&&!adminSupportError?<Text style={{color:C.gray,textAlign:"center",marginTop:40}}>Abhi koi Support message nahi hai.</Text>:null}
+        {adminSupportThreads.map(thread=><View key={thread.uid} style={{backgroundColor:C.card,borderRadius:14,padding:12,marginBottom:12}}>
+          <Text style={{color:C.gold,fontSize:14,fontWeight:"900"}}>{thread.username||"User"}</Text>
+          <Text style={{color:C.gray,fontSize:10,marginTop:3}}>User ID: {thread.uid}</Text>
+          {(thread.messages||[]).map(message=><View key={message.id} style={{alignSelf:message.senderType==="user"?"flex-start":"flex-end",maxWidth:"94%",backgroundColor:message.senderType==="user"?"#303047":"#472044",padding:10,borderRadius:10,marginTop:8}}>
+            <Text style={{color:C.white,fontSize:13,lineHeight:19}}>{message.text||message.message||""}</Text>
+            <Text style={{color:"#aaa",fontSize:9,marginTop:4}}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
+          </View>)}
+          <TextInput value={adminSupportReplies[thread.uid]||""} onChangeText={value=>setAdminSupportReplies(previous=>({...previous,[thread.uid]:value}))} placeholder="User ko jawab likhein..." placeholderTextColor={C.gray} multiline maxLength={2000} style={{marginTop:12,minHeight:44,maxHeight:100,backgroundColor:C.card2,borderRadius:10,padding:11,color:C.white}}/>
+          <TouchableOpacity disabled={!String(adminSupportReplies[thread.uid]||"").trim()||!!adminSupportSending[thread.uid]} onPress={()=>sendAdminSupportReply(thread.uid)} style={{marginTop:8,backgroundColor:C.pink,padding:12,borderRadius:10,alignItems:"center",opacity:!String(adminSupportReplies[thread.uid]||"").trim()||adminSupportSending[thread.uid]?0.5:1}}>
+            {adminSupportSending[thread.uid]?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send Reply</Text>}
+          </TouchableOpacity>
+        </View>)}
+      </ScrollView>}
+    </View>;
+  }
+
   function renderSettings() {
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
-        <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back to Profile</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>Settings</Text>
+      <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+        <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back to Profile</Text></TouchableOpacity>
+        <Text style={styles.pageTitle} translate>Settings</Text>
 
         <View style={styles.accountCard}>
-          <View style={styles.settingsAvatar}><Text style={{fontSize:28}}>👤</Text></View>
+          <TouchableOpacity style={styles.settingsAvatar} onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Profile");loadMyProfile();loadPosts();loadLikeSave();}}>
+            {profileImage?<Image source={{uri:profileImage}} style={{width:"100%",height:"100%",borderRadius:30}}/>:<Text style={{fontSize:28}} translate>👤</Text>}
+          </TouchableOpacity>
           <View style={{flex:1}}>
-            <Text style={styles.accountName}>{username}</Text>
+            <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Profile");loadMyProfile();loadPosts();loadLikeSave();}}>
+              <Text style={styles.accountName}>{username}</Text>
+            </TouchableOpacity>
             <Text style={styles.accountEmail}>{user?.email}</Text>
           </View>
         </View>
@@ -2193,41 +4995,88 @@ export default function App() {
           ["🔐","Privacy & Security"],
           ["🚫","Blocked Users"],
           ["🌙","Appearance / Dark Mode"],
-          ["🌐","Language: Urdu / English"],
+          ["🌐","App Language"],
           ["📦","Data & Storage"],
           ["❓","Help & Support"]
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
-            <Text style={styles.settingTitle}>{item[1]}</Text>
-            <Text style={styles.settingArrow}>›</Text>
+            <View style={{flex:1}}>
+              <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
+              {item[1]==="App Language"&&<Text style={styles.smallMuted}>{appLanguage==="auto"?"Automatic (device)":appLanguage}</Text>}
+            </View>
+            <Text style={styles.settingArrow} translate>›</Text>
           </TouchableOpacity>
         ))}
 
+        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
+          <TouchableOpacity style={styles.settingRow} onPress={()=>{setPage("AdminSupportInbox");loadAdminSupportInbox();}}>
+            <Text style={styles.settingIcon}>🎧</Text>
+            <View style={{flex:1}}>
+              <Text style={styles.settingTitle}>Support Inbox</Text>
+              <Text style={styles.smallMuted}>Users ke messages aur replies</Text>
+            </View>
+            <Text style={styles.settingArrow}>›</Text>
+          </TouchableOpacity>
+        )}
+        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
+          <TouchableOpacity style={styles.settingRow} onPress={()=>setPage("AdminPanel")}>
+            <Text style={styles.settingIcon}>🛡️</Text>
+            <View style={{flex:1}}>
+              <Text style={styles.settingTitle} translate>Admin Panel</Text>
+              <Text style={styles.smallMuted}>App ke andar Admin Review</Text>
+            </View>
+            <Text style={styles.settingArrow} translate>›</Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.logoutButton} onPress={logout}>
-          <Text style={styles.logoutText}>🚪 Log Out</Text>
+          <Text style={styles.logoutText} translate>🚪 Log Out</Text>
         </TouchableOpacity>
-        <Text style={styles.smallMuted}>Gen Video Live • Version 1.0</Text>
+        <Text style={styles.smallMuted} translate>Gen Video Live • Version 1.0</Text>
       </ScrollView>
     );
   }
+
+  if(showIntro) return (
+    <View style={styles.launchScreen}>
+      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
+      <Image source={require("./assets/icon.png")} style={[styles.launchLogo,{width:220,height:220,marginBottom:24}]} resizeMode="contain"/>
+      <Animated.Text style={[styles.introWord,{opacity:introGen,transform:[{translateY:introGen.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introGen.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>GEN</Animated.Text>
+      <Animated.Text style={[styles.introWord,{color:"#58cfff",opacity:introVideo,transform:[{translateY:introVideo.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introVideo.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>VIDEO</Animated.Text>
+      <Animated.Text style={[styles.introWord,{color:"#d9aaff",opacity:introLive,transform:[{translateY:introLive.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introLive.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>LIVE</Animated.Text>
+      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
+    </View>
+  );
 
   if(sessionLoading) return (
     <View style={styles.launchScreen}>
       <StatusBar backgroundColor="#100019" barStyle="light-content"/>
       <Image source={require("./assets/icon.png")} style={styles.launchLogo} resizeMode="contain"/>
-      <Text style={styles.launchTitle}>GEN VIDEO LIVE</Text>
-      <Text style={styles.launchSubtitle}>WATCH • CREATE • CONNECT</Text>
+      <Text style={styles.launchTitle} translate>GEN VIDEO LIVE</Text>
+      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
       <ActivityIndicator size="small" color={C.magenta} style={{marginTop:22}}/>
     </View>
   );
 
+  if(!languageReady) return (
+    <View style={styles.launchScreen}><StatusBar backgroundColor={C.bg} barStyle="light-content"/><ActivityIndicator color={C.magenta}/></View>
+  );
+
+  if(!user&&!languageSetupDone) return renderLanguageSelection(true);
   if(!user) return renderLogin();
 
   if(playingPost) return (
-    <View style={styles.app}>
+    <View style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]}>
       <StatusBar backgroundColor="#000" barStyle="light-content" hidden={true}/>
       {renderVideoPlayer()}
+      <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setShareModalVisible(false)}>
+        <KeyboardAvoidingView style={styles.shareModalRoot} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+          <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
+          <View style={styles.shareSheet}>{renderShareSheetContent()}</View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <Modal visible={commentsVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setCommentsVisible(false)}>
         <View style={styles.commentsModalRoot}>
           <TouchableOpacity style={styles.commentsBackdrop} activeOpacity={1} onPress={()=>setCommentsVisible(false)}/>
@@ -2235,40 +5084,40 @@ export default function App() {
             <View style={styles.commentsSheet}>
               <View style={styles.commentsHeader}>
                 <Text style={styles.commentsTitle}>{comments.length} comments</Text>
-                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
-              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
+              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
                 <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
-                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
+                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
                       <View style={styles.commentBody}>
                         <View style={styles.commentNameRow}>
                           <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
-                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge}>Creator</Text>}
+                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge} translate>Creator</Text>}
                         </View>
-                        {!!comment.text&&<Text style={styles.commentMessage}>{comment.text}</Text>}
+                        {!!comment.text&&<TranslatableText text={comment.text} style={styles.commentMessage}/> }
                         {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
                         <View style={styles.commentActions}>
                           <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
-                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText}>Reply</Text></TouchableOpacity>
-                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText}>Delete</Text></TouchableOpacity>}
+                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText} translate>Reply</Text></TouchableOpacity>
+                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText} translate>Delete</Text></TouchableOpacity>}
                         </View>
                       </View>
                     </View>
                   ))}
-                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}}>💬</Text><Text style={styles.commentsMuted}>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
+                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}} translate>💬</Text><Text style={styles.commentsMuted} translate>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
                 </ScrollView>
               )}
               <View style={styles.commentComposer}>
-                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage}>×</Text></TouchableOpacity></View>}
+                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage} translate>×</Text></TouchableOpacity></View>}
                 <View style={styles.commentInputRow}>
-                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text>👤</Text></View>}
+                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text translate>👤</Text></View>}
                   <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon}>▧</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon}>@</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon} translate>▧</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon} translate>@</Text></TouchableOpacity>
                   <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
-                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText}>↑</Text>}
+                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText} translate>↑</Text>}
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2280,8 +5129,9 @@ export default function App() {
   );
 
   return (
+    <GestureHandlerRootView style={{flex:1}}>
     <View style={styles.app}>
-      <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
+      <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
       {page==="Explore"&&renderExplore()}
@@ -2291,6 +5141,27 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="AdminPanel"&&renderAdminPanel()}
+      {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
+      {page==="PrivacySecurity"&&renderPrivacySecurity()}
+      {page==="PasswordChange"&&renderPasswordChange()}
+      {page==="Appearance"&&renderAppearance()}
+      {page==="BlockedUsers"&&renderBlockedUsers()}
+      {page==="DataStorage"&&renderDataStorage()}
+      {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpSupportChat"&&renderHelpChat()}
+      {page==="VideoDetails"&&renderVideoDetails()}
+
+      <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
+        {renderLanguageSelection(false)}
+      </Modal>
+
+      <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent onRequestClose={()=>setShareModalVisible(false)}>
+        <View style={styles.shareModalRoot}>
+          <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
+          <View style={styles.shareSheet}>{renderShareSheetContent()}</View>
+        </View>
+      </Modal>
 
       <Modal visible={commentsVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setCommentsVisible(false)}>
         <View style={styles.commentsModalRoot}>
@@ -2299,40 +5170,40 @@ export default function App() {
             <View style={styles.commentsSheet}>
               <View style={styles.commentsHeader}>
                 <Text style={styles.commentsTitle}>{comments.length} comments</Text>
-                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
-              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
+              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
                 <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
-                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
+                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
                       <View style={styles.commentBody}>
                         <View style={styles.commentNameRow}>
                           <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
-                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge}>Creator</Text>}
+                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge} translate>Creator</Text>}
                         </View>
-                        {!!comment.text&&<Text style={styles.commentMessage}>{comment.text}</Text>}
+                        {!!comment.text&&<TranslatableText text={comment.text} style={styles.commentMessage}/> }
                         {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
                         <View style={styles.commentActions}>
                           <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
-                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText}>Reply</Text></TouchableOpacity>
-                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText}>Delete</Text></TouchableOpacity>}
+                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText} translate>Reply</Text></TouchableOpacity>
+                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText} translate>Delete</Text></TouchableOpacity>}
                         </View>
                       </View>
                     </View>
                   ))}
-                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}}>💬</Text><Text style={styles.commentsMuted}>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
+                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}} translate>💬</Text><Text style={styles.commentsMuted} translate>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
                 </ScrollView>
               )}
               <View style={styles.commentComposer}>
-                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage}>×</Text></TouchableOpacity></View>}
+                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage} translate>×</Text></TouchableOpacity></View>}
                 <View style={styles.commentInputRow}>
-                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text>👤</Text></View>}
+                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text translate>👤</Text></View>}
                   <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon}>▧</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon}>@</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon} translate>▧</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon} translate>@</Text></TouchableOpacity>
                   <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
-                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText}>↑</Text>}
+                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText} translate>↑</Text>}
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2341,17 +5212,27 @@ export default function App() {
         </View>
       </Modal>
 
-      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&(
+      {!!uploadToastMessage&&(
+        <View pointerEvents="none" style={{position:"absolute",left:20,right:20,bottom:Platform.OS==="android"?34:18,alignItems:"center",zIndex:9999,elevation:20}}>
+          <View style={{backgroundColor:"#252333",borderRadius:24,paddingHorizontal:20,paddingVertical:13,borderWidth:1,borderColor:"#51445f",maxWidth:"100%"}}>
+            <Text style={{color:"#fff",fontSize:14,fontWeight:"800",textAlign:"center"}}>{uploadToastMessage}</Text>
+          </View>
+        </View>
+      )}
+
+      {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
-          <NavItem icon="create" label="Create+" active={page==="Create"} onPress={()=>setPage("Create")}/>
-          <NavItem icon="inbox" label="Inbox" active={page==="Inbox"} onPress={()=>setPage("Inbox")}/>
+          <NavItem icon="create" label="Create+" active={page==="Create"} onPress={()=>{setCreateStep("camera");setPage("Create");}}/>
+          <NavItem icon="inbox" label="Inbox" active={page==="Inbox"} onPress={()=>{setPage("Inbox");loadSocialRecords();}}/>
           <NavItem
             icon="profile"
             label="Profile"
             active={page==="Profile"}
             onPress={()=>{
+              setSelectedProfileId(null);
+              setSelectedProfileData(null);
               setPage("Profile");
               loadMyProfile();
               loadPosts();
@@ -2361,19 +5242,21 @@ export default function App() {
         </View>
       )}
     </View>
+    </GestureHandlerRootView>
   );
 }
 
 // STYLES
-const styles=StyleSheet.create({
+const createStyles=()=>StyleSheet.create({
   app:{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||24):0,paddingBottom:Platform.OS==="android"?24:0},
   launchScreen:{flex:1,backgroundColor:"#100019",alignItems:"center",justifyContent:"center",padding:24},
   launchLogo:{width:150,height:150,marginBottom:18},
   launchTitle:{color:C.white,fontSize:24,fontWeight:"900",letterSpacing:2},
   launchSubtitle:{color:C.magenta,fontSize:11,fontWeight:"800",letterSpacing:2,marginTop:9},
+  introWord:{color:"#ffffff",fontSize:34,fontWeight:"900",letterSpacing:7,marginTop:2,textShadowColor:"#258dff",textShadowRadius:16},
   screen:{flex:1,backgroundColor:C.bg},
   authScreen:{flex:1,backgroundColor:C.bg},
-  authContent:{flexGrow:1,justifyContent:"center",padding:22},
+  authContent:{flexGrow:1,justifyContent:"center",padding:22,paddingBottom:42},
   crown:{fontSize:54,textAlign:"center",marginBottom:8},
   authTitle:{color:C.white,fontSize:30,fontWeight:"900",textAlign:"center"},
   authSubtitle:{color:C.magenta,textAlign:"center",marginTop:7,marginBottom:28},
@@ -2410,11 +5293,11 @@ const styles=StyleSheet.create({
   reelBottom:{position:"absolute",left:15,right:88,bottom:25,zIndex:3},
   creatorName:{color:C.white,fontSize:15,fontWeight:"900"},
   caption:{color:C.white,fontSize:13,lineHeight:19,marginTop:8,marginBottom:11},
-  audioLine:{flexDirection:"row",alignItems:"center",backgroundColor:"rgba(0,0,0,0.5)",alignSelf:"flex-start",paddingHorizontal:10,paddingVertical:7,borderRadius:20},
+  audioLine:{flexDirection:"row",alignItems:"center",backgroundColor:"rgba(0,0,0,0.62)",alignSelf:"flex-start",paddingHorizontal:10,paddingVertical:7,borderRadius:20,maxWidth:"100%",marginTop:1},
   musicNote:{color:C.magenta,fontSize:17,marginRight:7},
-  music:{color:C.white,fontSize:12,fontWeight:"700",maxWidth:160},
+  music:{color:C.white,fontSize:12,fontWeight:"700",maxWidth:185},
   audioArrow:{color:C.white,marginLeft:8,fontSize:18},
-  actionStack:{position:"absolute",right:8,bottom:16,alignItems:"center",gap:9,zIndex:4},
+  actionStack:{position:"absolute",right:8,bottom:18,alignItems:"center",gap:9,zIndex:4},
   postMoreButton:{width:34,height:30,borderRadius:15,backgroundColor:"rgba(0,0,0,0.58)",alignItems:"center",justifyContent:"center",marginBottom:2},
   postMoreText:{color:C.white,fontSize:16,fontWeight:"900",letterSpacing:1,lineHeight:18},
   profileDeleteButton:{position:"absolute",top:5,right:5,zIndex:5,width:27,height:25,borderRadius:13,backgroundColor:"rgba(0,0,0,0.72)",alignItems:"center",justifyContent:"center"},
@@ -2479,10 +5362,10 @@ const styles=StyleSheet.create({
   bookmarkIcon:{width:16,height:20,borderWidth:2,borderBottomWidth:0,borderTopLeftRadius:2,borderTopRightRadius:2,position:"relative",marginTop:1},
   bookmarkCutLeft:{position:"absolute",width:9,height:2,bottom:1,left:-1,transform:[{rotate:38}]},
   bookmarkCutRight:{position:"absolute",width:9,height:2,bottom:1,right:-1,transform:[{rotate:-38}]},
-  discButton:{marginTop:2,marginBottom:4},
-  disc:{width:42,height:42,borderRadius:21,backgroundColor:"#15151d",borderWidth:4,borderColor:"#393944",alignItems:"center",justifyContent:"center"},
-  discCenter:{width:16,height:16,borderRadius:8,backgroundColor:C.magenta,alignItems:"center",justifyContent:"center",overflow:"hidden"},
-  discAvatar:{width:16,height:16,borderRadius:8},
+  audioDiscButton:{width:54,height:54,borderRadius:27,backgroundColor:"rgba(0,0,0,0.72)",borderWidth:2,borderColor:"rgba(255,255,255,0.65)",alignItems:"center",justifyContent:"center",marginTop:3,elevation:5},
+  disc:{width:46,height:46,borderRadius:23,backgroundColor:"#15151d",borderWidth:4,borderColor:"#393944",alignItems:"center",justifyContent:"center"},
+  discCenter:{width:25,height:25,borderRadius:13,backgroundColor:C.magenta,alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  discAvatar:{width:25,height:25,borderRadius:13},
   emptyFeed:{alignItems:"center",justifyContent:"center",padding:25,backgroundColor:C.bg},
   emptyText:{color:C.gray,textAlign:"center",marginTop:15,fontSize:14},
   bottomNav:{height:Platform.OS==="android"?90:66,paddingBottom:Platform.OS==="android"?24:0,backgroundColor:"#151522",borderTopWidth:1,borderTopColor:"#2b293b",flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:2},
@@ -2508,7 +5391,7 @@ const styles=StyleSheet.create({
   createNavWhite:{width:34,height:25,borderRadius:7,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"},
   createNavPlus:{fontSize:25,lineHeight:27,color:"#111111",fontWeight:"500",marginTop:-2},
   pageScroll:{flex:1,backgroundColor:C.bg},
-  pageContent:{padding:16,paddingBottom:35},
+  pageContent:{padding:16,paddingBottom:Platform.OS==="android"?90:45},
   pageTitle:{color:C.white,fontSize:26,fontWeight:"900",marginBottom:7},
   pageSubtitle:{color:C.gray,marginBottom:18},
   card:{backgroundColor:C.card,borderRadius:18,padding:16,marginTop:14,borderWidth:1,borderColor:"#302d43"},
@@ -2551,9 +5434,10 @@ const styles=StyleSheet.create({
   statNumber:{color:C.white,fontSize:18,fontWeight:"900"},
   statLabel:{color:C.gray,fontSize:10,marginTop:4},
   statDivider:{height:27,width:1,backgroundColor:"#39364c"},
-  profileButtons:{flexDirection:"row",width:"100%",gap:8,marginTop:14},
-  profileActionButton:{flex:1,backgroundColor:C.card2,borderRadius:9,paddingVertical:11,alignItems:"center"},
-  profileActionText:{color:C.white,fontSize:12,fontWeight:"800"},
+  profileButtons:{flexDirection:"row",width:"100%",gap:6,marginTop:14},
+  profileActionButton:{flex:1,backgroundColor:C.card2,borderRadius:8,paddingVertical:8,alignItems:"center",justifyContent:"center"},
+  profileActionButtonRed:{backgroundColor:"#d92f4b"},
+  profileActionText:{color:C.white,fontSize:10,fontWeight:"800"},
   profileTabBar:{flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#302d43",marginTop:20},
   profileTab:{flex:1,alignItems:"center",paddingVertical:12},
   profileTabText:{color:C.gray,fontSize:12,fontWeight:"700"},
@@ -2598,6 +5482,17 @@ const styles=StyleSheet.create({
   friendsEmpty:{alignItems:"center",justifyContent:"center",padding:28,minHeight:210},
   exploreThumb:{width:65,height:75,borderRadius:10,alignItems:"center",justifyContent:"center"},
   exploreMusic:{color:C.magenta,fontSize:11,marginTop:5},
+  storageCard:{backgroundColor:C.card,borderRadius:16,padding:16,marginTop:16,borderWidth:1,borderColor:"#343044"},
+  storageSectionTitle:{color:C.white,fontSize:16,fontWeight:"900",marginBottom:8},
+  storageOption:{flexDirection:"row",alignItems:"center",paddingVertical:15,borderBottomWidth:1,borderBottomColor:"#373346"},
+  storageOptionTitle:{color:C.white,fontSize:14,fontWeight:"800"},
+  storageOptionHint:{color:C.gray,fontSize:11,lineHeight:16,marginTop:5},
+  storageSwitch:{width:48,height:28,borderRadius:16,padding:3,justifyContent:"center"},
+  storageSwitchKnob:{width:22,height:22,borderRadius:11,backgroundColor:"#fff"},
+  storageBytes:{color:C.green,fontSize:14,fontWeight:"900"},
+  clearCacheButton:{backgroundColor:"#3a1c2b",borderRadius:10,padding:13,alignItems:"center",marginTop:15},
+  clearCacheText:{color:"#ff7892",fontSize:14,fontWeight:"900"},
+  storageFootnote:{color:C.gray,fontSize:11,lineHeight:16,marginTop:10},
   settingRow:{flexDirection:"row",alignItems:"center",paddingVertical:15,borderBottomWidth:1,borderBottomColor:"#333044"},
   settingIcon:{fontSize:19,width:38},
   settingTitle:{color:C.white,flex:1,fontWeight:"700"},
@@ -2615,5 +5510,120 @@ const styles=StyleSheet.create({
   playerInsightsButton:{backgroundColor:"#292932",borderRadius:22,paddingHorizontal:15,paddingVertical:10},
   playerInsightsText:{color:C.white,fontSize:13,fontWeight:"700"},
   playerBackOverlay:{position:"absolute",top:12,left:14,width:42,height:42,zIndex:20,justifyContent:"center",alignItems:"center",backgroundColor:"rgba(0,0,0,0.18)",borderRadius:22},
-  playerBackOverlayText:{color:C.white,fontSize:34,fontWeight:"300",lineHeight:38}
+  playerBackOverlayText:{color:C.white,fontSize:34,fontWeight:"300",lineHeight:38},
+  repostAttribution:{color:C.magenta,fontSize:11,fontWeight:"800",marginBottom:5},
+  inboxPage:{flex:1,backgroundColor:C.bg},
+  inboxHeader:{height:66,paddingHorizontal:18,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  inboxHeaderAction:{width:42,height:42,alignItems:"center",justifyContent:"center"},
+  inboxHeaderIcon:{color:C.white,fontSize:29,fontWeight:"800"},
+  inboxHeaderCenter:{flexDirection:"row",alignItems:"center",gap:9},
+  inboxStatus:{flexDirection:"row",alignItems:"center",gap:5,backgroundColor:C.card,borderRadius:12,paddingHorizontal:8,paddingVertical:5},
+  inboxStatusDot:{width:8,height:8,borderRadius:4,backgroundColor:"#28d17c"},
+  inboxStatusText:{color:C.gray,fontSize:10,fontWeight:"700"},
+  inboxBack:{color:C.magenta,fontSize:34,marginRight:14},
+  inboxTitle:{color:C.white,fontSize:21,fontWeight:"900"},
+  inboxList:{paddingBottom:28},
+  inboxSearchWrap:{marginHorizontal:16,marginBottom:10,flexDirection:"row",alignItems:"center",backgroundColor:C.card,borderRadius:13,paddingHorizontal:12},
+  inboxSearchInput:{flex:1,color:C.white,paddingVertical:11,fontSize:14},
+  inboxSearchClose:{color:C.gray,fontSize:18,padding:8},
+  inboxPeopleSection:{paddingTop:10,paddingBottom:16},
+  inboxPeopleHeading:{paddingHorizontal:18,flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:12},
+  inboxSectionTitle:{color:C.white,fontSize:15,fontWeight:"900"},
+  inboxSectionHint:{color:C.gray,fontSize:11},
+  inboxPeopleRow:{paddingHorizontal:14,gap:13},
+  inboxPersonItem:{width:76,alignItems:"center"},
+  inboxCreateCircle:{width:62,height:62,borderRadius:31,backgroundColor:C.card2,borderWidth:1.5,borderColor:C.magenta,alignItems:"center",justifyContent:"center"},
+  inboxCreatePlus:{color:C.magenta,fontSize:34,lineHeight:38},
+  inboxStoryRing:{width:68,height:68,borderRadius:34,borderWidth:2.5,borderColor:C.magenta,alignItems:"center",justifyContent:"center"},
+  inboxPersonAvatar:{width:58,height:58,borderRadius:29,backgroundColor:C.card2,alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  inboxPersonAvatarImage:{width:58,height:58,borderRadius:29},
+  inboxPersonFallback:{fontSize:23},
+  inboxPersonName:{color:C.white,fontSize:11,fontWeight:"700",marginTop:7,maxWidth:74,textAlign:"center"},
+  inboxFilters:{flexDirection:"row",alignItems:"center",paddingHorizontal:14,paddingVertical:12,gap:8,borderBottomWidth:1,borderBottomColor:"#302b40"},
+  inboxFilterChip:{backgroundColor:C.card,borderRadius:13,paddingHorizontal:16,paddingVertical:10},
+  inboxFilterActive:{backgroundColor:"#263c4b"},
+  inboxFilterText:{color:C.white,fontSize:13,fontWeight:"700"},
+  inboxFilterTextActive:{color:"#67d7f0"},
+  inboxFilterIcon:{marginLeft:"auto",width:38,height:38,alignItems:"center",justifyContent:"center"},
+  inboxFilterIconText:{color:C.white,fontSize:25},
+  inboxRequestRow:{flexDirection:"row",alignItems:"flex-start",paddingHorizontal:17,paddingVertical:14,borderBottomWidth:1,borderBottomColor:"#242032",gap:12},
+  inboxRequestActions:{flexDirection:"row",gap:9,marginTop:10},
+  inboxAcceptButton:{backgroundColor:C.magenta,borderRadius:9,paddingHorizontal:15,paddingVertical:8},
+  inboxAcceptText:{color:"#fff",fontSize:12,fontWeight:"900"},
+  inboxIgnoreButton:{backgroundColor:C.card2,borderRadius:9,paddingHorizontal:15,paddingVertical:8},
+  inboxIgnoreText:{color:C.white,fontSize:12,fontWeight:"800"},
+  inboxChatRow:{flexDirection:"row",alignItems:"center",paddingHorizontal:17,paddingVertical:14,borderBottomWidth:1,borderBottomColor:"#242032",gap:12},
+  inboxAvatar:{width:58,height:58,borderRadius:29,backgroundColor:C.card2,alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  inboxAvatarImage:{width:58,height:58,borderRadius:29},
+  inboxChatName:{color:C.white,fontSize:15,fontWeight:"800"},
+  inboxPreview:{color:C.gray,fontSize:12,marginTop:5},
+  inboxChatMeta:{alignItems:"flex-end",gap:7},
+  inboxUnreadDot:{width:9,height:9,borderRadius:5,backgroundColor:C.magenta},
+  inboxTime:{color:C.gray,fontSize:10},
+  inboxEmpty:{alignItems:"center",paddingHorizontal:28,paddingVertical:55},
+  inboxEmptyIcon:{color:C.magenta,fontSize:42,marginBottom:10},
+  inboxEmptyTitle:{color:C.white,fontSize:16,fontWeight:"900"},
+  inboxEmptyText:{color:C.gray,fontSize:12,textAlign:"center",marginTop:7,lineHeight:18},
+  inboxChatRow:{flexDirection:"row",alignItems:"center",paddingVertical:13,borderBottomWidth:1,borderBottomColor:"#302b40",gap:12},
+  inboxAvatar:{width:46,height:46,borderRadius:23,backgroundColor:C.card2,alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  inboxAvatarImage:{width:46,height:46,borderRadius:23},
+  inboxChatName:{color:C.white,fontSize:14,fontWeight:"800"},
+  inboxPreview:{color:C.gray,fontSize:12,marginTop:5},
+  inboxTime:{color:C.gray,fontSize:10},
+  messageList:{flex:1},
+  messageListContent:{padding:14,gap:12,flexGrow:1,justifyContent:"flex-end"},
+  messageBubble:{maxWidth:"88%",padding:11,borderRadius:15},
+  myMessageBubble:{alignSelf:"flex-end",backgroundColor:"#472044"},
+  theirMessageBubble:{alignSelf:"flex-start",backgroundColor:C.card},
+  messageVideoCard:{flexDirection:"row",alignItems:"center",gap:10,backgroundColor:"#161622",borderRadius:11,padding:10,minWidth:210},
+  messageVideoIcon:{color:C.magenta,fontSize:25},
+  messageVideoCreator:{color:C.white,fontWeight:"900",fontSize:12},
+  messageVideoCaption:{color:C.gray,fontSize:11,marginTop:4},
+  inboxMediaCard:{width:240,maxWidth:"100%",marginTop:3},
+  inboxMediaPreview:{width:240,height:220,borderRadius:11,backgroundColor:"#090910"},
+  inboxMediaActions:{flexDirection:"row",gap:8,marginTop:7},
+  inboxMediaAction:{backgroundColor:"#30263c",paddingHorizontal:11,paddingVertical:7,borderRadius:9},
+  inboxMediaActionText:{color:C.white,fontSize:11,fontWeight:"800"},
+  inboxMediaDraftRow:{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:14,paddingTop:8},
+  inboxMediaDraftImage:{width:54,height:54,borderRadius:8},
+  inboxMediaDraftVideo:{width:54,height:54,borderRadius:8,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
+  inboxPlusButton:{width:42,height:42,borderRadius:21,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"},
+  inboxPlusText:{color:C.white,fontSize:28,fontWeight:"500",lineHeight:30},
+  messageText:{color:C.white,fontSize:14,marginTop:7},
+  messageTime:{color:"#aaa",fontSize:9,textAlign:"right",marginTop:7},
+  messageComposer:{flexDirection:"row",alignItems:"center",paddingHorizontal:12,paddingVertical:9,borderTopWidth:1,borderTopColor:"#302b40",gap:8},
+  messageComposerInput:{flex:1,minHeight:42,maxHeight:100,backgroundColor:C.card,borderRadius:20,paddingHorizontal:14,paddingVertical:9,color:C.white,fontSize:14},
+  messageSendButton:{backgroundColor:"#d92f4b",borderRadius:18,paddingHorizontal:15,paddingVertical:11},
+  messageSendText:{color:C.white,fontSize:12,fontWeight:"900"},
+  shareModalRoot:{flex:1,justifyContent:"flex-end"},
+  shareBackdrop:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(0,0,0,0.65)"},
+  shareSheet:{backgroundColor:"#fff",borderTopLeftRadius:28,borderTopRightRadius:28,paddingHorizontal:16,paddingTop:14,paddingBottom:28,height:"88%",maxHeight:"88%"},
+  tiktokShareHeader:{height:42,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  shareSearchIcon:{fontSize:32,color:"#111",width:38},
+  tiktokShareTitle:{fontSize:20,fontWeight:"900",color:"#111"},
+  tiktokShareClose:{fontSize:34,color:"#111",width:38,textAlign:"right"},
+  tiktokSearchInput:{height:40,backgroundColor:"#f3f3f3",borderRadius:10,paddingHorizontal:14,color:"#111",marginTop:6,marginBottom:10},
+  shareFriendsRow:{gap:14,paddingVertical:8,minHeight:112},
+  shareFriend:{width:76,alignItems:"center",gap:7},
+  shareFriendAvatar:{width:68,height:68,borderRadius:34},
+  shareFriendAvatarFallback:{width:68,height:68,borderRadius:34,backgroundColor:"#e6e6e6",alignItems:"center",justifyContent:"center"},
+  shareFriendName:{color:"#111",fontSize:12,maxWidth:76,textAlign:"center"},
+  shareDivider:{height:1,backgroundColor:"#e7e7e7",marginVertical:10},
+  shareActionRow:{flexDirection:"row",justifyContent:"space-between",gap:5,marginVertical:12},
+  shareActionItem:{flex:1,alignItems:"center",minWidth:0,gap:7},
+  shareActionCircle:{width:54,height:54,borderRadius:27,alignItems:"center",justifyContent:"center"},
+  shareActionGlyph:{fontSize:29,color:"#fff",fontWeight:"700"},
+  shareActionLabel:{fontSize:10,color:"#111",textAlign:"center"},
+  shareUtilityCircle:{width:54,height:54,borderRadius:27,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center"},
+  shareUtilityGlyph:{fontSize:23,color:"#555",fontWeight:"800"},
+  shareMessageInput:{height:42,borderRadius:10,backgroundColor:"#f4f4f4",paddingHorizontal:12,color:"#111",marginTop:8},
+  shareSheetScroll:{flex:1},
+  shareSheetScrollContent:{flexGrow:1,paddingBottom:32},
+  shareSheetHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:10},
+  shareSheetTitle:{color:C.white,fontSize:19,fontWeight:"900"},
+  shareClose:{color:C.white,fontSize:30},
+  recipientRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#302b40",gap:10},
+  recipientName:{color:C.white,fontSize:14,fontWeight:"700",flex:1},
+  recipientSend:{color:C.magenta,fontSize:13,fontWeight:"900"}
 });
+let styles=createStyles();

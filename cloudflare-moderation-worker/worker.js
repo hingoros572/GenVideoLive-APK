@@ -1,0 +1,695 @@
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS, GET",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store"
+};
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: corsHeaders
+  });
+
+const SAFE_MODELS =
+  "nudity-2.1,violence,gore-2.0,weapon,offensive,self-harm,recreational_drug,audio-moderation";
+
+const AUDIO_CATEGORIES =
+  "sexual,insult,discriminatory,email,phone_number,link,extremism,weapon,medical,drug,self_harm,violence,platform_evasion,off_platform_mention,content_trade,money_transaction,minor";
+
+const RISK_KEY =
+  /(sexual_activity|sexual_display|erotica|violence|gore|weapon|offensive|self.?harm|recreational.?drug|hate|insult|discriminatory)/i;
+
+function safeMessage(error) {
+  return error?.message || "Moderation service error.";
+}
+
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+async function verifyFirebaseToken(token, apiKey) {
+  // The Firebase Web API key is public client configuration. Try the Worker
+  // secret first, then the exact key used by the Android app if the secret
+  // was accidentally configured with a different project's key.
+  const appApiKey = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
+  const keys = [...new Set([apiKey, appApiKey].filter(Boolean))];
+  let lastCode = "UNKNOWN";
+
+  for (const key of keys) {
+    const response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" +
+        encodeURIComponent(key),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: token })
+      }
+    );
+    const data = await readJson(response);
+    if (response.ok && data.users?.[0]?.localId) return data.users[0];
+    lastCode = data.error?.message || "HTTP_" + response.status;
+    // A different key can fix API_KEY_INVALID; token errors won't improve
+    // by trying another key, but keep the response diagnostic precise.
+    if (!String(lastCode).includes("API_KEY_INVALID")) break;
+  }
+  throw new Error("Firebase token verify failed: " + lastCode);
+}
+
+function collectVisualRiskScores(value, output = [], path = "") {
+  if (!value || typeof value !== "object") return output;
+
+  for (const [key, child] of Object.entries(value)) {
+    const nextPath = path ? path + "." + key : key;
+
+    if (typeof child === "number" && RISK_KEY.test(key)) {
+      output.push({
+        category: nextPath,
+        score: child
+      });
+    } else if (child && typeof child === "object") {
+      collectVisualRiskScores(child, output, nextPath);
+    }
+  }
+
+  return output;
+}
+
+async function sightengineCheck(videoUrl, env) {
+  if (!env.SIGHTENGINE_API_USER || !env.SIGHTENGINE_API_SECRET) {
+    throw new Error("Sightengine API secrets configure nahi hain.");
+  }
+
+  const form = new FormData();
+
+  form.set("stream_url", videoUrl);
+  form.set("models", SAFE_MODELS);
+  form.set("audio_categories", AUDIO_CATEGORIES);
+  form.set("api_user", env.SIGHTENGINE_API_USER);
+  form.set("api_secret", env.SIGHTENGINE_API_SECRET);
+
+  const response = await fetch(
+    "https://api.sightengine.com/1.0/video/check-sync.json",
+    {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(65000)
+    }
+  );
+
+  const data = await readJson(response);
+
+  if (!response.ok || data.status !== "success") {
+    throw new Error(
+      data.error?.message ||
+      data.error ||
+      "Sightengine scan complete nahi hui."
+    );
+  }
+
+  // Visual results: data.frames
+  const frames = data.data?.frames || data.frames;
+
+  if (!Array.isArray(frames)) {
+    throw new Error("Sightengine visual scan result confirm nahi hua.");
+  }
+
+  const visualRisks = [];
+
+  for (const frame of frames) {
+    collectVisualRiskScores(frame, visualRisks);
+  }
+
+  const highVisualRisks = visualRisks.filter(
+    item => item.score >= 0.80
+  );
+
+  // Audio results: data.audio
+  const audio = data.data?.audio || data.audio;
+
+  if (
+    !audio ||
+    !Array.isArray(audio.detected_categories)
+  ) {
+    throw new Error("Sightengine audio scan result confirm nahi hua.");
+  }
+
+  const audioCategories = audio.detected_categories;
+  const audioDetections = audio.detections || {};
+
+  const audioFlags = audioCategories.map(category => ({
+    category,
+    details: audioDetections[category]?.details || [],
+    severity: audioDetections[category]?.severity || "unknown"
+  }));
+
+  const flagged =
+    highVisualRisks.length > 0 ||
+    audioCategories.length > 0;
+
+  return {
+    status: flagged ? "flagged" : "passed",
+    visualRisks: highVisualRisks.slice(0, 30),
+    audioFlags: audioFlags.slice(0, 30),
+    requestId: data.request?.id || null
+  };
+}
+
+async function acrcloudCheck(videoUrl, env) {
+  if (
+    !env.ACRCLOUD_HOST ||
+    !env.ACRCLOUD_ACCESS_KEY ||
+    !env.ACRCLOUD_ACCESS_SECRET
+  ) {
+    throw new Error("ACRCloud fingerprint secrets configure nahi hain.");
+  }
+
+  const host = env.ACRCLOUD_HOST
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+
+  if (!/^[a-zA-Z0-9.-]+$/.test(host)) {
+    throw new Error("ACRCloud host value valid nahi hai.");
+  }
+
+  const mediaResponse = await fetch(videoUrl, {
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!mediaResponse.ok) {
+    throw new Error("Cloudinary video download nahi hui.");
+  }
+
+  const bytes = await mediaResponse.arrayBuffer();
+
+  // ACRCloud sample must be below 5 MB.
+  if (!bytes.byteLength || bytes.byteLength >= 5 * 1024 * 1024) {
+    throw new Error(
+      "ACRCloud sample 5 MB se kam nahi hai; manual review zaroori hai."
+    );
+  }
+
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const dataType = "audio";
+  const signatureVersion = "1";
+
+  const signText = [
+    "POST",
+    "/v1/identify",
+    env.ACRCLOUD_ACCESS_KEY,
+    dataType,
+    signatureVersion,
+    timestamp
+  ].join("\n");
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.ACRCLOUD_ACCESS_SECRET),
+    {
+      name: "HMAC",
+      hash: "SHA-1"
+    },
+    false,
+    ["sign"]
+  );
+
+  const signatureBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signText)
+  );
+
+  const signature = btoa(
+    String.fromCharCode(...new Uint8Array(signatureBytes))
+  );
+
+  const form = new FormData();
+
+  form.set(
+    "sample",
+    new Blob([bytes], { type: "video/mp4" }),
+    "upload.mp4"
+  );
+
+  form.set("sample_bytes", String(bytes.byteLength));
+  form.set("access_key", env.ACRCLOUD_ACCESS_KEY);
+  form.set("timestamp", timestamp);
+  form.set("signature", signature);
+  form.set("data_type", dataType);
+  form.set("signature_version", signatureVersion);
+
+  const response = await fetch(
+    "https://" + host + "/v1/identify",
+    {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(30000)
+    }
+  );
+
+  const data = await readJson(response);
+
+  if (!response.ok) {
+    throw new Error("ACRCloud fingerprint request fail hui.");
+  }
+
+  const resultCode = data.status?.code;
+
+  if (resultCode !== 0 && resultCode !== 1001) {
+    throw new Error(
+      data.status?.msg || "ACRCloud response confirm nahi hua."
+    );
+  }
+
+  const tracks = data.metadata?.music || [];
+
+  return {
+    status: tracks.length ? "match_found" : "no_match",
+    tracks: tracks.slice(0, 5).map(track => ({
+      title: track.title || "",
+      artists: (track.artists || [])
+        .map(artist => artist.name)
+        .slice(0, 5),
+      album: track.album?.name || "",
+      isrc: track.external_ids?.isrc || ""
+    })),
+    code: resultCode
+  };
+}
+
+let cachedAdminToken = "";
+let cachedAdminTokenExpiry = 0;
+
+function base64Url(value) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+async function getFirebaseAdminToken(env) {
+  if (cachedAdminToken && Date.now() < cachedAdminTokenExpiry - 60000) return cachedAdminToken;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON secret missing hai.");
+  let service;
+  try { service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON); }
+  catch { throw new Error("Firebase service account JSON parse nahi hua."); }
+  if (!service.client_email || !service.private_key || !service.token_uri) {
+    throw new Error("Firebase service account JSON mein required fields missing hain.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = base64Url(JSON.stringify({alg:"RS256",typ:"JWT"})) + "." +
+    base64Url(JSON.stringify({
+      iss:service.client_email,
+      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database",
+      aud:service.token_uri, iat:now, exp:now+3600
+    }));
+  const pem = service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+  const binary = atob(pem);
+  const keyBytes = new Uint8Array(binary.length);
+  for (let i=0;i<binary.length;i++) keyBytes[i]=binary.charCodeAt(i);
+  const privateKey = await crypto.subtle.importKey("pkcs8",keyBytes,
+    {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",privateKey,new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64Url(new Uint8Array(signature));
+  const form = new URLSearchParams({
+    grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer", assertion
+  });
+  const response = await fetch(service.token_uri,{
+    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form
+  });
+  const data = await readJson(response);
+  if (!response.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || "Firebase Admin access token nahi mila.");
+  }
+  cachedAdminToken=data.access_token;
+  cachedAdminTokenExpiry=Date.now()+Number(data.expires_in||3600)*1000;
+  return cachedAdminToken;
+}
+
+async function firebaseRequest(env,path,method,value) {
+  const base=(env.FIREBASE_DATABASE_URL||"").replace(/\/$/,"");
+  if(!base) throw new Error("FIREBASE_DATABASE_URL missing hai.");
+  const token=await getFirebaseAdminToken(env);
+  const response=await fetch(base+"/"+path+".json",{
+    method,
+    headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+    body:value===undefined?undefined:JSON.stringify(value)
+  });
+  const data=await readJson(response);
+  if(!response.ok) throw new Error(data?.error||"Firebase Admin database request fail hui.");
+  return data;
+}
+async function saveQueue(env,record) {
+  const data=await firebaseRequest(env,"contentSafetyQueue","POST",record);
+  if(!data?.name) throw new Error("Firebase review queue mein record save nahi hua.");
+  return data.name;
+}
+async function updateQueue(env,queueId,patch) {
+  await firebaseRequest(env,"contentSafetyQueue/"+queueId,"PATCH",patch);
+}
+
+async function listPendingQueue(env) {
+ const data=await firebaseRequest(env,"contentSafetyQueue","GET");
+ return Object.entries(data||{}).filter(([id,x])=>x&&x.moderationStatus==="pending_review"&&!x.postId).map(([id,x])=>({id,...x})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+}
+async function requireAdmin(request,env) {
+ if(!env.ADMIN_UID) throw new Error("ADMIN_UID secret configure nahi hai.");
+ const h=request.headers.get("Authorization")||"",token=h.startsWith("Bearer ")?h.slice(7):"";
+ if(!token) throw new Error("Admin login zaroori hai.");
+ const user=await verifyFirebaseToken(token,env.FIREBASE_API_KEY);
+ if(user.localId!==env.ADMIN_UID) throw new Error("Is account ko admin access nahi hai.");
+ return user;
+}
+function adminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Admin</title><style>
+ body{font-family:Arial;background:#10101a;color:white;padding:16px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.support-link{display:block;text-align:center;text-decoration:none;background:#e7b94b;color:#10101a;font-weight:bold;padding:14px;border-radius:9px;margin:12px 0}.card{background:#1c1c2b;padding:12px;margin:12px 0;border-radius:12px}video{width:100%;max-height:350px;background:black}.actions{display:flex;gap:8px}.actions button{flex:1}.muted{background:#44445a}#status{color:#e7b94b}</style></head><body>
+ <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+ <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
+ <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
+ $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
+ async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+ async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}}catch(e){$("status").textContent=e.message}}
+ $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};</script></body></html>`;
+}
+async function publishPost(env,postData) {
+  const data=await firebaseRequest(env,"posts","POST",postData);
+  if(!data?.name) throw new Error("Approved video Firebase posts mein publish nahi hui.");
+  return data.name;
+}
+
+
+function supportAdminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Support</title><style>
+ body{font-family:Arial;background:#10101a;color:white;padding:14px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:10px 0;border-radius:12px}.msg{padding:9px;margin:6px 0;border-radius:9px;background:#303047}.user{color:#ffd27a}.reply{background:#472044}small{color:#aaa}#status{color:#e7b94b}
+ </style></head><body><h2>Gen Video Live — Support Inbox</h2>
+ <section id="login"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button onclick="login()">Admin Login</button></section>
+ <section id="panel" hidden><button onclick="load()">Refresh Support Inbox</button><div id="status">Login karein</div><div id="items"></div></section>
+ <script>
+ const API_KEY=${JSON.stringify(apiKey)};let token="";const $=id=>document.getElementById(id);
+ async function login(){try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email: $("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;loginBox();await load()}catch(e){alert(e.message)}}
+ function loginBox(){document.getElementById("login").hidden=true;document.getElementById("panel").hidden=false}
+ async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+ async function load(){try{$("status").textContent="Messages load ho rahe hain...";let d=await call("/admin/support/threads");$("items").replaceChildren();$("status").textContent=d.items.length+" support conversation(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.username+" ("+x.uid+")";card.append(h);for(let m of x.messages){let p=document.createElement("div");p.className="msg "+(m.senderType==="user"?"user":"reply");p.textContent=(m.senderType==="user"?"User: ":"Support: ")+(m.text||"");p.dataset.copyText=String(m.text||"");p.title="Long press to copy message";if(m.imageUrl){let img=document.createElement("img");img.src=m.imageUrl;img.alt="User screenshot";img.style.display="block";img.style.maxWidth="100%";img.style.maxHeight="320px";img.style.objectFit="contain";img.style.marginTop="8px";img.style.borderRadius="8px";p.append(img)}let pressTimer=null;let copiedAt=0;const copyThisMessage=async()=>{if(Date.now()-copiedAt<700)return;copiedAt=Date.now();const text=p.dataset.copyText||"";try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text)}else{const t=document.createElement("textarea");t.value=text;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();document.execCommand("copy");t.remove()}$("status").textContent="Message text copied"}catch(e){$("status").textContent="Copy nahi ho saka; dobara long press karein"}};p.addEventListener("touchstart",()=>{pressTimer=setTimeout(copyThisMessage,550)},{passive:true});p.addEventListener("touchend",()=>clearTimeout(pressTimer));p.addEventListener("touchmove",()=>clearTimeout(pressTimer));p.addEventListener("contextmenu",e=>{e.preventDefault();copyThisMessage()});card.append(p)}let input=document.createElement("input");input.placeholder="User ko reply likhein";card.append(input);let btn=document.createElement("button");btn.textContent="Send Reply";btn.onclick=async()=>{try{btn.disabled=true;await call("/admin/support/reply",{uid:x.uid,message:input.value});input.value="";await load()}catch(e){alert(e.message)}finally{btn.disabled=false}};card.append(btn);$("items").append(card)}}catch(e){$("status").textContent=e.message}}
+ </script></body></html>`;
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: corsHeaders
+      });
+    }
+
+    const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({
+        ok: true,
+        service: "Gen Video Live Moderation",
+        configured: {
+          firebase:
+            !!env.FIREBASE_API_KEY &&
+            !!env.FIREBASE_DATABASE_URL &&
+            !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
+          admin: !!env.ADMIN_UID,
+          workersAI: !!env.AI,
+          sightengine:
+            !!env.SIGHTENGINE_API_USER &&
+            !!env.SIGHTENGINE_API_SECRET,
+          acrcloud:
+            !!env.ACRCLOUD_HOST &&
+            !!env.ACRCLOUD_ACCESS_KEY &&
+            !!env.ACRCLOUD_ACCESS_SECRET
+        }
+      });
+    }
+
+
+
+    // Authenticated Help Support and AI Help Chat API.
+    if ((url.pathname === "/help/history" && request.method === "GET") ||
+        (url.pathname === "/help/chat" && request.method === "POST")) {
+      try {
+        const auth=request.headers.get("Authorization")||"";
+        const token=auth.startsWith("Bearer ")?auth.slice(7):"";
+        if(!token) return json({error:"Login required."},401);
+        const account=await verifyFirebaseToken(token,env.FIREBASE_API_KEY);
+        const uid=account.localId;
+        const kind=url.pathname==="/help/history"?(url.searchParams.get("type")||"support"):"";
+        let body={};
+        if(request.method==="POST") body=await request.json();
+        const type=request.method==="POST"?String(body.type||"support"):kind;
+        if(!["support","ai"].includes(type)) return json({error:"Chat type invalid."},400);
+        const path=type==="ai"?"aiHelpChat":"helpSupportChat";
+        if(request.method==="GET") {
+          const items=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          return json({ok:true,items:items||{}});
+        }
+        const message=String(body.message||"").trim();
+        const imageUrl=String(body.imageUrl||"").trim();
+        if((!message&&!imageUrl)||message.length>2000) return json({error:"Message ya screenshot bhejein. Text 2000 characters se zyada nahi ho sakta."},400);
+        if(imageUrl) {
+          let image;
+          try { image=new URL(imageUrl); } catch { return json({error:"Screenshot URL valid nahi hai."},400); }
+          if(image.protocol!=="https:"||image.hostname!=="res.cloudinary.com"||!image.pathname.startsWith("/esfbp8hc/image/upload/")) {
+            return json({error:"Sirf Gen Video Live ke secure screenshot uploads allowed hain."},400);
+          }
+        }
+        const userRecord={text:message,...(imageUrl?{imageUrl}:{}),senderId:uid,senderName:String(body.senderName||account.displayName||"User").slice(0,60),senderType:"user",createdAt:Date.now()};
+        const saved=await firebaseRequest(env,"users/"+uid+"/"+path,"POST",userRecord);
+        if(!saved?.name) throw new Error("Message save nahi hua.");
+        let aiReply=null;
+        if(type==="ai") {
+          if(!env.AI) return json({ok:true,saved:true,aiConfigured:false,messageId:saved.name,error:"Cloudflare Workers AI binding configure nahi hai. Admin se AI binding enable karwani hogi."},503);
+          const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          const recent=Object.values(history||{}).slice(-12).map(x=>{
+            const role=x.senderType==="ai"?"assistant":"user";
+            const text=String(x.text||"").slice(0,2000);
+            if(!x.imageUrl) return {role,content:text};
+            const parts=[];
+            if(text) parts.push({type:"text",text});
+            else parts.push({type:"text",text:"Please inspect this attached screenshot and explain the visible Gen Video Live issue."});
+            parts.push({type:"image_url",image_url:{url:x.imageUrl}});
+            return {role,content:parts};
+          }).filter(x=>Array.isArray(x.content)||String(x.content||"").trim());
+          try {
+            const result=await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[
+              {role:"system",content:"You are the official Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu; otherwise reply in the user's language. Be concise, respectful, and give practical step-by-step help.\n\nCONFIRMED GEN VIDEO LIVE FACTS:\n- The Live feature unlocks only when the account reaches at least 1,000 real followers. Below 1,000 followers, Live stays locked. Do not say the requirement is unknown.\n- Users can sign up and log in with their account.\n- The app has a vertical video feed and a Create (+) flow for video uploads.\n- Video upload supports selecting a video from the phone gallery, adding a caption, choosing who can watch (Public or Private), and uploading/posting.\n- The server enforces an upload video duration of 10 to 30 seconds. If a video is outside this range, explain that it must be between 10 and 30 seconds.\n- Help Support is available for contacting the human support team.\n\nANSWERING RULES:\n- Use only the confirmed facts above and information established in the conversation. Never invent a button, menu, policy, fee, feature, follower requirement, or account status.\n- If a detail is not confirmed, say honestly that you cannot confirm it and direct the user to Help Support; do not guess.\n- For the Live follower question, clearly answer: 1,000 real followers.\n- For video upload questions, explain: open Create (+), select the gallery video, add a caption if desired, choose Public or Private, then upload/post. Mention the 10–30 second duration rule.\n- Ask only one clear follow-up question when necessary.\n- Never claim you changed account data, checked a user's private account, or performed an action unless a tool actually confirmed it.\n- When the user attaches a screenshot, inspect the image carefully, describe only what is visible, and give safe step-by-step troubleshooting. Do not claim to see hidden account data or infer private information from the screenshot.\n- For account-specific issues, payment disputes, reports, or safety complaints, direct the user to Help Support for a human agent."},
+              ...recent
+            ]});
+            const rawReply =
+              result?.response ??
+              result?.result?.response ??
+              result?.choices?.[0]?.message?.content ??
+              result?.result?.choices?.[0]?.message?.content ??
+              result?.output_text ??
+              result?.result?.output_text;
+            if(typeof rawReply!=="string" || !rawReply.trim()) {
+              throw new Error("AI model ne pehchanne wala text response nahi diya.");
+            }
+            aiReply=rawReply.trim().slice(0,4000);
+            const aiRecord={text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()};
+            await firebaseRequest(env,"users/"+uid+"/"+path,"POST",aiRecord);
+          } catch(aiFailure) {
+            // User ka sawal pehle hi save ho chuka hai; AI failure ko message-send failure na banayein.
+            return json({ok:true,saved:true,messageId:saved.name,reply:null,aiError:safeMessage(aiFailure)});
+          }
+        }
+        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply});
+      } catch(e) { return json({error:safeMessage(e)},400); }
+    }
+
+    if(request.method==="GET" && url.pathname==="/admin/support/threads") {
+      try {
+        await requireAdmin(request,env);
+        const users=await firebaseRequest(env,"users","GET");
+        const items=[];
+        for(const [uid,profile] of Object.entries(users||{})) {
+          const messages=profile?.helpSupportChat;
+          if(!messages||typeof messages!=="object") continue;
+          const list=Object.entries(messages).map(([id,m])=>({id,...m})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+          if(list.length) items.push({uid,username:profile.username||profile.displayName||list[0]?.senderName||"User",messages:list});
+        }
+        items.sort((a,b)=>(b.messages[b.messages.length-1]?.createdAt||0)-(a.messages[a.messages.length-1]?.createdAt||0));
+        return json({ok:true,items});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/support/reply") {
+      try {
+        await requireAdmin(request,env);
+        const b=await request.json(),uid=String(b.uid||""),message=String(b.message||"").trim();
+        if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!message||message.length>2000) return json({error:"User ya message valid nahi."},400);
+        const record={text:message,senderId:env.ADMIN_UID,senderName:"Gen Video Live Support",senderType:"support",createdAt:Date.now()};
+        const saved=await firebaseRequest(env,"users/"+uid+"/helpSupportChat","POST",record);
+        return json({ok:true,id:saved?.name||null});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="GET" && url.pathname==="/admin/support") {
+      return new Response(supportAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+
+    if(request.method==="GET" && url.pathname==="/admin") return new Response(adminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    if(request.method==="GET" && url.pathname==="/admin/queue") {
+      try { await requireAdmin(request,env); return json({ok:true,items:await listPendingQueue(env)}); }
+      catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/review") {
+      try {
+        await requireAdmin(request,env);
+        const b=await request.json(),id=String(b.queueId||""),decision=String(b.decision||"");
+        if(!/^[A-Za-z0-9_-]{5,100}$/.test(id)||!["approve","reject"].includes(decision)) return json({error:"Review request valid nahi hai."},400);
+        const record=await firebaseRequest(env,"contentSafetyQueue/"+id,"GET");
+        if(!record||record.moderationStatus!=="pending_review") return json({error:"Review item pending nahi hai ya process ho chuka hai."},409);
+        const patch={moderationStatus:decision==="approve"?"approved":"rejected",status:decision==="approve"?"approved":"rejected",reviewedAt:Date.now()};
+        if(decision==="approve") {
+          if(!record.postData?.videoUrl||!record.postData?.ownerId) return json({error:"Queue post data mukammal nahi."},400);
+          const postId=await publishPost(env,{...record.postData,moderationStatus:"approved",moderationEngine:"cloudflare-manual-review",moderatedAt:Date.now()});
+          patch.postId=postId;patch.publishedAt=Date.now();
+        }
+        await updateQueue(env,id,patch);return json({ok:true,decision,postId:patch.postId||null});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+
+    if (
+      request.method !== "POST" ||
+      url.pathname !== "/moderate"
+    ) {
+      return json({ error: "Not found" }, 404);
+    }
+
+    const auth = request.headers.get("Authorization") || "";
+    const token = auth.startsWith("Bearer ")
+      ? auth.slice(7)
+      : "";
+
+    if (!token || !env.FIREBASE_API_KEY) {
+      return json({
+        error: "Firebase authentication configuration missing hai."
+      }, 401);
+    }
+
+    let account;
+    let body;
+
+    try {
+      account = await verifyFirebaseToken(
+        token,
+        env.FIREBASE_API_KEY
+      );
+
+      body = await request.json();
+    } catch (error) {
+      return json({
+        error: safeMessage(error)
+      }, 401);
+    }
+
+    const postData = body.postData && typeof body.postData === "object" ? body.postData : null;
+    const checks = body.checks && typeof body.checks === "object" ? body.checks : {};
+    const copyrightEnabled = checks.copyright === true;
+    const videoQualityEnabled = checks.videoQuality === true;
+    if (!postData || typeof postData.videoUrl !== "string") return json({error:"postData.videoUrl missing hai."},400);
+    if (videoQualityEnabled && postData.videoQualityCheckResult?.status !== "passed") {
+      return json({error:"Video quality check complete/pass nahi hua. Post publish nahi ho sakti."},400);
+    }
+    if (String(postData.ownerId || postData.userId || "") !== account.localId) {
+      return json({error:"Post owner aur login account match nahi karte."},403);
+    }
+    const videoUrl=postData.videoUrl;
+    let parsed;
+    try { parsed=new URL(videoUrl); } catch { return json({error:"Video URL valid nahi hai."},400); }
+    if(parsed.protocol!=="https:" || parsed.hostname!=="res.cloudinary.com" ||
+      !parsed.pathname.startsWith("/esfbp8hc/video/upload/")) {
+      return json({error:"Sirf Gen Video Live ke apne Cloudinary video uploads scan ho sakte hain."},400);
+    }
+
+    // Enforce the same duration rule on the server; never trust the app's local check alone.
+    const videoDuration = Number(postData.duration);
+    if(!Number.isFinite(videoDuration) || videoDuration < 10 || videoDuration > 30) {
+      return json({
+        error:"Video duration 10 se 30 seconds ke darmiyan honi chahiye. Video publish nahi ho sakti."
+      },400);
+    }
+
+    const record={
+      reporterId:account.localId,
+      reporterUsername:account.displayName||String(postData.creator||"User"),
+      category:"Automatic upload moderation",
+      description:"Video upload pre-publication scan",
+      targetUrl:videoUrl,
+      createdAt:Date.now(),
+      status:"pending_review",
+      moderationStatus:"pending_review",
+      engine:"cloudflare-moderation-v3",
+      providerResults:{},
+      decisionReasons:[],
+      postData
+    };
+    try {
+      const [safety,copyright]=await Promise.allSettled([
+        sightengineCheck(videoUrl,env),
+        copyrightEnabled
+          ? acrcloudCheck(videoUrl,env)
+          : Promise.resolve({status:"skipped",tracks:[]})
+      ]);
+      if(safety.status==="fulfilled") record.providerResults.sightengine=safety.value;
+      else record.decisionReasons.push("AI safety scan: "+safeMessage(safety.reason));
+      if(copyright.status==="fulfilled") record.providerResults.acrcloud=copyright.value;
+      else record.decisionReasons.push("Copyright scan: "+safeMessage(copyright.reason));
+
+      const unsafe=safety.status==="fulfilled"&&safety.value.status==="flagged";
+      const copyrightMatch=copyright.status==="fulfilled"&&copyright.value.status==="match_found";
+      const copyrightPassed = !copyrightEnabled ||
+        (copyright.status==="fulfilled"&&copyright.value.status==="no_match");
+      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed;
+      if(unsafe) record.decisionReasons.push("Unsafe content indicators mile; manual review zaroori hai.");
+      if(copyrightMatch) record.decisionReasons.push("Music fingerprint match mila; rights verification manual review mein hogi.");
+      record.moderationStatus=passed?"approved":"pending_review";
+      record.status=record.moderationStatus;
+
+      const queueId=await saveQueue(env,record);
+      if(record.moderationStatus==="approved") {
+        try {
+          const publishedPost={...postData,moderationStatus:"approved",
+            moderationEngine:"cloudflare-moderation-v3",moderatedAt:Date.now()};
+          const postId=await publishPost(env,publishedPost);
+          await updateQueue(env,queueId,{postId,publishedAt:Date.now(),
+            moderationStatus:"approved",status:"approved"});
+          return json({ok:true,decision:"approved",queueId,postId,
+            safety:"passed",copyright:copyrightEnabled?"no_match":"skipped",reasons:[]});
+        } catch(publishError) {
+          record.moderationStatus="pending_review";
+          record.status="pending_review";
+          record.decisionReasons.push("Automatic publish fail hui: "+safeMessage(publishError));
+          await updateQueue(env,queueId,{moderationStatus:"pending_review",
+            status:"pending_review",decisionReasons:record.decisionReasons});
+        }
+      }
+      return json({ok:true,decision:"pending_review",queueId,
+        safety:record.providerResults.sightengine?.status||"pending_review",
+        copyright:record.providerResults.acrcloud?.status||"pending_review",
+        reasons:record.decisionReasons});
+    } catch(error) {
+      record.decisionReasons.push(safeMessage(error));
+      try {
+        const queueId=await saveQueue(env,record);
+        return json({ok:true,decision:"pending_review",queueId,
+          safety:record.providerResults.sightengine?.status||"pending_review",
+          copyright:record.providerResults.acrcloud?.status||"pending_review",
+          reasons:record.decisionReasons});
+      } catch(queueError) {
+        return json({error:"Moderation complete nahi hui aur review queue save nahi ho saki.",
+          details:safeMessage(queueError)},503);
+      }
+    }
+  }
+};
