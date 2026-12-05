@@ -384,6 +384,22 @@ async function publishPost(env,postData) {
   return data.name;
 }
 
+
+function supportAdminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Support</title><style>
+ body{font-family:Arial;background:#10101a;color:white;padding:14px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:10px 0;border-radius:12px}.msg{padding:9px;margin:6px 0;border-radius:9px;background:#303047}.user{color:#ffd27a}.reply{background:#472044}small{color:#aaa}#status{color:#e7b94b}
+ </style></head><body><h2>Gen Video Live — Support Inbox</h2>
+ <section id="login"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button onclick="login()">Admin Login</button></section>
+ <section id="panel" hidden><button onclick="load()">Refresh Support Inbox</button><div id="status">Login karein</div><div id="items"></div></section>
+ <script>
+ const API_KEY=${JSON.stringify(apiKey)};let token="";
+ async function login(){try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+API_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email.value,password:password.value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;loginBox();await load()}catch(e){alert(e.message)}}
+ function loginBox(){document.getElementById("login").hidden=true;document.getElementById("panel").hidden=false}
+ async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+ async function load(){try{status.textContent="Messages load ho rahe hain...";let d=await call("/admin/support/threads");items.replaceChildren();status.textContent=d.items.length+" support conversation(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.username+" ("+x.uid+")";card.append(h);for(let m of x.messages){let p=document.createElement("div");p.className="msg "+(m.senderType==="user"?"user":"reply");p.textContent=(m.senderType==="user"?"User: ":"Support: ")+(m.text||"");card.append(p)}let input=document.createElement("input");input.placeholder="User ko reply likhein";card.append(input);let btn=document.createElement("button");btn.textContent="Send Reply";btn.onclick=async()=>{try{btn.disabled=true;await call("/admin/support/reply",{uid:x.uid,message:input.value});input.value="";await load()}catch(e){alert(e.message)}finally{btn.disabled=false}};card.append(btn);items.append(card)}}catch(e){status.textContent=e.message}}
+ </script></body></html>`;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -415,6 +431,77 @@ export default {
       });
     }
 
+
+
+    // Authenticated Help Support and AI Help Chat API.
+    if ((url.pathname === "/help/history" && request.method === "GET") ||
+        (url.pathname === "/help/chat" && request.method === "POST")) {
+      try {
+        const auth=request.headers.get("Authorization")||"";
+        const token=auth.startsWith("Bearer ")?auth.slice(7):"";
+        if(!token) return json({error:"Login required."},401);
+        const account=await verifyFirebaseToken(token,env.FIREBASE_API_KEY);
+        const uid=account.localId;
+        const kind=url.pathname==="/help/history"?(url.searchParams.get("type")||"support"):"";
+        let body={};
+        if(request.method==="POST") body=await request.json();
+        const type=request.method==="POST"?String(body.type||"support"):kind;
+        if(!["support","ai"].includes(type)) return json({error:"Chat type invalid."},400);
+        const path=type==="ai"?"aiHelpChat":"helpSupportChat";
+        if(request.method==="GET") {
+          const items=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          return json({ok:true,items:items||{}});
+        }
+        const message=String(body.message||"").trim();
+        if(!message||message.length>2000) return json({error:"Message 1 se 2000 characters ka hona chahiye."},400);
+        const userRecord={text:message,senderId:uid,senderName:String(body.senderName||account.displayName||"User").slice(0,60),senderType:"user",createdAt:Date.now()};
+        const saved=await firebaseRequest(env,"users/"+uid+"/"+path,"POST",userRecord);
+        if(!saved?.name) throw new Error("Message save nahi hua.");
+        let aiReply=null;
+        if(type==="ai") {
+          if(!env.AI) return json({ok:true,saved:true,aiConfigured:false,messageId:saved.name,error:"Cloudflare Workers AI binding configure nahi hai. Admin se AI binding enable karwani hogi."},503);
+          const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          const recent=Object.values(history||{}).slice(-12).map(x=>({role:x.senderType==="ai"?"assistant":"user",content:String(x.text||"").slice(0,2000)}));
+          const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[
+            {role:"system",content:"You are Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu. Give accurate app help, ask one clear question if needed, never claim to change account data or access private records. For account-specific or safety complaints, direct the user to Help Support for a human agent. Be concise and respectful."},
+            ...recent
+          ]});
+          aiReply=String(result?.response||result?.result?.response||"Maazrat, abhi jawab tayyar nahi ho saka. Help Support par message bhej dein.").slice(0,4000);
+          const aiRecord={text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()};
+          await firebaseRequest(env,"users/"+uid+"/"+path,"POST",aiRecord);
+        }
+        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply});
+      } catch(e) { return json({error:safeMessage(e)},400); }
+    }
+
+    if(request.method==="GET" && url.pathname==="/admin/support/threads") {
+      try {
+        await requireAdmin(request,env);
+        const users=await firebaseRequest(env,"users","GET");
+        const items=[];
+        for(const [uid,profile] of Object.entries(users||{})) {
+          const messages=profile?.helpSupportChat;
+          if(!messages||typeof messages!=="object") continue;
+          const list=Object.entries(messages).map(([id,m])=>({id,...m})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+          if(list.length) items.push({uid,username:profile.username||profile.displayName||list[0]?.senderName||"User",messages:list});
+        }
+        items.sort((a,b)=>(b.messages[b.messages.length-1]?.createdAt||0)-(a.messages[a.messages.length-1]?.createdAt||0));
+        return json({ok:true,items});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/support/reply") {
+      try {
+        await requireAdmin(request,env);
+        const b=await request.json(),uid=String(b.uid||""),message=String(b.message||"").trim();
+        if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!message||message.length>2000) return json({error:"User ya message valid nahi."},400);
+        const record={text:message,senderId:env.ADMIN_UID,senderName:"Gen Video Live Support",senderType:"support",createdAt:Date.now()};
+        const saved=await firebaseRequest(env,"users/"+uid+"/helpSupportChat","POST",record);
+        return json({ok:true,id:saved?.name||null});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="GET" && url.pathname==="/admin/support") {
+      return new Response(supportAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
 
     if(request.method==="GET" && url.pathname==="/admin") return new Response(adminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
     if(request.method==="GET" && url.pathname==="/admin/queue") {
