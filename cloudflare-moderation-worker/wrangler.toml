@@ -9,3 +9,6 @@ FIREBASE_DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.fir
 
 [secrets]
 required = ["FIREBASE_API_KEY", "SIGHTENGINE_API_USER", "SIGHTENGINE_API_SECRET", "ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET"]
+
+[ai]
+binding = "AI"
