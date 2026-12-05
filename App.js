@@ -3890,7 +3890,7 @@ export default function App() {
                 setAudioCopyrightCheckEnabled(value);
                 if(!value) setAudioPrecheck(null);
               })}
-              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
+              <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Copyright ON par upload ke baad fingerprint service se scan hoga. Video quality ON par post se pehle resolution, duration aur file details check hongi.</Text>
               {toggleRow("Allow comments",allowComments,setAllowComments)}
               {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
               <Text style={{color:"#111",fontWeight:"800",marginTop:12}} translate>Video language</Text>
