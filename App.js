@@ -22,6 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { WebView } from "react-native-webview";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -723,6 +724,7 @@ export default function App() {
   const [messageSendingText,setMessageSendingText] = useState(false);
 
   const [adminSupportThreads,setAdminSupportThreads] = useState([]);
+  const [adminPanelReload,setAdminPanelReload] = useState(0);
   const [adminSupportLoading,setAdminSupportLoading] = useState(false);
   const [adminSupportError,setAdminSupportError] = useState("");
   const [adminSupportReplies,setAdminSupportReplies] = useState({});
@@ -4772,6 +4774,28 @@ export default function App() {
     finally{setAdminSupportSending(previous=>({...previous,[uid]:false}));}
   }
 
+  function renderAdminPanel() {
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Admin Panel</Text>
+        <TouchableOpacity onPress={()=>setAdminPanelReload(value=>value+1)} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
+      </View>
+      <WebView
+        key={adminPanelReload}
+        source={{uri:"https://gen-video-live-moderation.sijawalk333.workers.dev/admin"}}
+        style={{flex:1,backgroundColor:C.bg}}
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled
+        thirdPartyCookiesEnabled
+        startInLoadingState
+        renderLoading={()=> <View style={{flex:1,backgroundColor:C.bg,alignItems:"center",justifyContent:"center"}}><ActivityIndicator color={C.magenta} size="large"/><Text style={{color:C.gray,marginTop:10}}>Admin Panel load ho raha hai...</Text></View>}
+        onError={()=>RNAlert.alert("Admin Panel","Admin Panel load nahi hua. Internet check karke Refresh dabayein.")}
+      />
+    </View>;
+  }
+
   function renderAdminSupportInbox() {
     return <View style={{flex:1,backgroundColor:C.bg}}>
       <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
@@ -4847,14 +4871,11 @@ export default function App() {
           </TouchableOpacity>
         )}
         {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
-          <TouchableOpacity
-            style={styles.settingRow}
-            onPress={()=>Linking.openURL("https://gen-video-live-moderation.sijawalk333.workers.dev/admin").catch(()=>RNAlert.alert("Admin Panel","Admin Page open nahi ho saka."))}
-          >
+          <TouchableOpacity style={styles.settingRow} onPress={()=>setPage("AdminPanel")}>
             <Text style={styles.settingIcon}>🛡️</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle} translate>Admin Panel</Text>
-              <Text style={styles.smallMuted}>Gen Video Live Admin Review</Text>
+              <Text style={styles.smallMuted}>App ke andar Admin Review</Text>
             </View>
             <Text style={styles.settingArrow} translate>›</Text>
           </TouchableOpacity>
@@ -4971,6 +4992,7 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="AdminPanel"&&renderAdminPanel()}
       {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
       {page==="PrivacySecurity"&&renderPrivacySecurity()}
       {page==="PasswordChange"&&renderPasswordChange()}
