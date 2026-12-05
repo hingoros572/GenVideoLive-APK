@@ -722,6 +722,11 @@ export default function App() {
   const messageScrollRef = useRef(null);
   const [messageSendingText,setMessageSendingText] = useState(false);
 
+  const [adminSupportThreads,setAdminSupportThreads] = useState([]);
+  const [adminSupportLoading,setAdminSupportLoading] = useState(false);
+  const [adminSupportError,setAdminSupportError] = useState("");
+  const [adminSupportReplies,setAdminSupportReplies] = useState({});
+  const [adminSupportSending,setAdminSupportSending] = useState({});
   const [page,setPage] = useState("Home");
   const [feedTab,setFeedTab] = useState("For You");
   const [profileTab,setProfileTab] = useState("Videos");
@@ -4738,6 +4743,62 @@ export default function App() {
     );
   }
 
+  async function loadAdminSupportInbox() {
+    if(!user?.token){setAdminSupportError("Admin session expire ho gaya. Dobara login karein.");return;}
+    setAdminSupportLoading(true);setAdminSupportError("");
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/admin/support/threads`,{method:"GET",headers:{"Authorization":`Bearer ${user.token}`,"Accept":"application/json"}});
+      const raw=await response.text();let data={};
+      try{data=raw?JSON.parse(raw):{};}catch{throw new Error("Server ka response samajh nahi aaya.");}
+      if(!response.ok) throw new Error(data?.error||"Support Inbox load nahi hua.");
+      setAdminSupportThreads(Array.isArray(data.items)?data.items:[]);
+    } catch(error){setAdminSupportError(error?.message||"Support Inbox load nahi hua.");}
+    finally{setAdminSupportLoading(false);}
+  }
+
+  async function sendAdminSupportReply(uid) {
+    const message=String(adminSupportReplies[uid]||"").trim();
+    if(!message||adminSupportSending[uid])return;
+    setAdminSupportSending(previous=>({...previous,[uid]:true}));
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/admin/support/reply`,{method:"POST",headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({uid,message})});
+      const raw=await response.text();let data={};
+      try{data=raw?JSON.parse(raw):{};}catch{throw new Error("Server ka response samajh nahi aaya.");}
+      if(!response.ok||!data.ok)throw new Error(data?.error||"Reply send nahi hua.");
+      setAdminSupportReplies(previous=>({...previous,[uid]:""}));
+      await loadAdminSupportInbox();
+      RNAlert.alert("Reply sent","Aapka jawab user ko bhej diya gaya hai.");
+    } catch(error){RNAlert.alert("Support Inbox",error?.message||"Reply send nahi hua.");}
+    finally{setAdminSupportSending(previous=>({...previous,[uid]:false}));}
+  }
+
+  function renderAdminSupportInbox() {
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Support Inbox</Text>
+        <TouchableOpacity onPress={loadAdminSupportInbox} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
+      </View>
+      {adminSupportError? <TouchableOpacity onPress={loadAdminSupportInbox} style={{margin:12,padding:12,backgroundColor:C.card,borderRadius:10}}><Text style={{color:"#ff8a8a"}}>{adminSupportError}</Text><Text style={{color:C.magenta,marginTop:6}}>Dobara try karein</Text></TouchableOpacity>:null}
+      {adminSupportLoading&&adminSupportThreads.length===0?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:35}}/>:
+      <ScrollView style={{flex:1}} contentContainerStyle={{padding:12,paddingBottom:30}}>
+        {!adminSupportLoading&&adminSupportThreads.length===0&&!adminSupportError?<Text style={{color:C.gray,textAlign:"center",marginTop:40}}>Abhi koi Support message nahi hai.</Text>:null}
+        {adminSupportThreads.map(thread=><View key={thread.uid} style={{backgroundColor:C.card,borderRadius:14,padding:12,marginBottom:12}}>
+          <Text style={{color:C.gold,fontSize:14,fontWeight:"900"}}>{thread.username||"User"}</Text>
+          <Text style={{color:C.gray,fontSize:10,marginTop:3}}>User ID: {thread.uid}</Text>
+          {(thread.messages||[]).map(message=><View key={message.id} style={{alignSelf:message.senderType==="user"?"flex-start":"flex-end",maxWidth:"94%",backgroundColor:message.senderType==="user"?"#303047":"#472044",padding:10,borderRadius:10,marginTop:8}}>
+            <Text style={{color:C.white,fontSize:13,lineHeight:19}}>{message.text||message.message||""}</Text>
+            <Text style={{color:"#aaa",fontSize:9,marginTop:4}}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
+          </View>)}
+          <TextInput value={adminSupportReplies[thread.uid]||""} onChangeText={value=>setAdminSupportReplies(previous=>({...previous,[thread.uid]:value}))} placeholder="User ko jawab likhein..." placeholderTextColor={C.gray} multiline maxLength={2000} style={{marginTop:12,minHeight:44,maxHeight:100,backgroundColor:C.card2,borderRadius:10,padding:11,color:C.white}}/>
+          <TouchableOpacity disabled={!String(adminSupportReplies[thread.uid]||"").trim()||!!adminSupportSending[thread.uid]} onPress={()=>sendAdminSupportReply(thread.uid)} style={{marginTop:8,backgroundColor:C.pink,padding:12,borderRadius:10,alignItems:"center",opacity:!String(adminSupportReplies[thread.uid]||"").trim()||adminSupportSending[thread.uid]?0.5:1}}>
+            {adminSupportSending[thread.uid]?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send Reply</Text>}
+          </TouchableOpacity>
+        </View>)}
+      </ScrollView>}
+    </View>;
+  }
+
   function renderSettings() {
     return (
       <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
@@ -4776,7 +4837,7 @@ export default function App() {
         ))}
 
         {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
-          <TouchableOpacity style={styles.settingRow} onPress={()=>Linking.openURL("https://gen-video-live-moderation.sijawalk333.workers.dev/admin/support").catch(()=>RNAlert.alert("Support Inbox","Support Inbox open nahi ho saka."))}>
+          <TouchableOpacity style={styles.settingRow} onPress={()=>{setPage("AdminSupportInbox");loadAdminSupportInbox();}}>
             <Text style={styles.settingIcon}>🎧</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>Support Inbox</Text>
@@ -4910,6 +4971,7 @@ export default function App() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
       {page==="PrivacySecurity"&&renderPrivacySecurity()}
       {page==="PasswordChange"&&renderPasswordChange()}
       {page==="Appearance"&&renderAppearance()}
