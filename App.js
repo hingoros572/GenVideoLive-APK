@@ -2581,6 +2581,7 @@ export default function App() {
           setOriginalVideoVolume(70);
           setUploadProgress(100);
           setUploadStage("Video review queue mein submit ho gayi.");
+          await updateUploadNotification("Gen Video Live: Review pending","Aapki video checking ke liye submit ho gayi hai.");
           Alert.alert(
             "Video Submitted for Review",
             "Aapki video safety aur copyright review ke liye bhej di gayi hai. Approval se pehle video public feed mein nazar nahi aayegi.\n\nReview ID: "+(moderationData.queueId||"Saved")
