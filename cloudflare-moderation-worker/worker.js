@@ -420,6 +420,8 @@ export default {
             !!env.FIREBASE_API_KEY &&
             !!env.FIREBASE_DATABASE_URL &&
             !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
+          admin: !!env.ADMIN_UID,
+          workersAI: !!env.AI,
           sightengine:
             !!env.SIGHTENGINE_API_USER &&
             !!env.SIGHTENGINE_API_SECRET,
