@@ -868,6 +868,12 @@ export default function App() {
   const [safetyTargetUrl,setSafetyTargetUrl] = useState("");
   const [safetyImage,setSafetyImage] = useState(null);
   const [safetySubmitting,setSafetySubmitting] = useState(false);
+  const [helpChatType,setHelpChatType] = useState("support");
+  const [helpChatMessages,setHelpChatMessages] = useState([]);
+  const [helpChatDraft,setHelpChatDraft] = useState("");
+  const [helpChatLoading,setHelpChatLoading] = useState(false);
+  const [helpChatSending,setHelpChatSending] = useState(false);
+
   const [soundCreator,setSoundCreator] = useState("Gen Video Live");
   const [soundAvatarUrl,setSoundAvatarUrl] = useState("");
   const [soundSourceVideoUrl,setSoundSourceVideoUrl] = useState("");
@@ -3141,6 +3147,49 @@ export default function App() {
     } finally { setSafetySubmitting(false); }
   }
 
+  function helpChatPath(type) { return type==="ai"?"aiHelpChat":"helpSupportChat"; }
+
+  async function openHelpChat(type) {
+    if(!user?.id||!user?.token)return Alert.alert("Login required","Chat use karne ke liye login karein.");
+    setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatLoading(true);setPage("HelpSupportChat");
+    try {
+      const path=helpChatPath(type);
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/${path}.json?auth=${encodeURIComponent(user.token)}`);
+      const data=await response.json();if(!response.ok)throw new Error(data?.error||"Chat history load nahi hui.");
+      setHelpChatMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
+    }catch(error){Alert.alert("Chat",error.message||"Chat history load nahi hui.");}finally{setHelpChatLoading(false);}
+  }
+
+  async function sendHelpChatMessage() {
+    const message=helpChatDraft.trim();if(!message||helpChatSending||!user?.id||!user?.token)return;setHelpChatSending(true);
+    try {
+      const record={text:message,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:Date.now()};
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/${helpChatPath(helpChatType)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+      const result=await response.json();if(!response.ok||!result?.name)throw new Error(result?.error||"Message save nahi hua. Firebase permission check karein.");
+      setHelpChatMessages(previous=>[...previous,{id:result.name,...record}]);setHelpChatDraft("");
+    }catch(error){Alert.alert("Message send nahi hua",error.message||"Dobara koshish karein.");}finally{setHelpChatSending(false);}
+  }
+
+  function renderHelpChat() {
+    const isAI=helpChatType==="ai";
+    return <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
+      <View style={{flex:1,backgroundColor:C.bg}}>
+        <View style={{height:62,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+          <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+          <View style={{flex:1}}><Text style={{color:C.white,fontSize:17,fontWeight:"900"}}>{isAI?"AI Help Chat":"Help Support"}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>{isAI?"AI service connection pending":"Gen Video Live Support Inbox"}</Text></View><Text style={{fontSize:22}}>{isAI?"🤖":"🎧"}</Text>
+        </View>
+        <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"Secure AI provider abhi connect nahi hai. Messages Firebase mein save honge; AI replies provider connect hone ke baad milengi.":"Messages Support Inbox mein save honge. Support team ke replies ke liye admin reply system connect karna hoga."}</Text></View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
+          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal neeche likhein.":"Apna masla ya sawal neeche likhein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}><Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message||""}</Text><Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>)}
+        </ScrollView>
+        <View style={{flexDirection:"row",alignItems:"center",padding:10,borderTopWidth:1,borderTopColor:C.card2,gap:8}}>
+          <TextInput style={{flex:1,minHeight:44,maxHeight:110,backgroundColor:C.card,borderRadius:22,paddingHorizontal:15,paddingVertical:10,color:C.white}} value={helpChatDraft} onChangeText={setHelpChatDraft} placeholder="Message likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
+          <TouchableOpacity onPress={sendHelpChatMessage} disabled={helpChatSending||!helpChatDraft.trim()} style={{backgroundColor:C.pink,borderRadius:22,paddingHorizontal:17,paddingVertical:13,opacity:helpChatSending||!helpChatDraft.trim()?0.5:1}}>{helpChatSending?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send</Text>}</TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>;
+  }
+
   function renderHelpSupport() {
     return (
       <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
@@ -3149,6 +3198,12 @@ export default function App() {
         <Text style={styles.pageTitle} translate>Help & Support</Text>
         <Text style={styles.pageSubtitle} translate>Gen Video Live safety aur complaints center</Text>
         <View style={styles.card}>
+        <TouchableOpacity onPress={()=>openHelpChat("support")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:4}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🎧</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>Help Support</Text><Text style={styles.helpText}>Support team ke saath inbox-style chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={()=>openHelpChat("ai")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:10}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🤖</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>AI Help Chat</Text><Text style={styles.helpText}>AI Help ke saath chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
           <Text style={styles.sectionTitle} translate>🛡 AI Content Safety Engine</Text>
           <Text style={styles.helpText} translate>Yahan se video aur audio safety ke review requests manage honge.</Text>
           {SAFETY_CHECKS.map(item=>(
@@ -4829,7 +4884,8 @@ export default function App() {
       {page==="Appearance"&&renderAppearance()}
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
-      {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpSupport"&&renderHelpSupport()
+       {page==="HelpSupportChat"&&renderHelpChat()}}
       {page==="VideoDetails"&&renderVideoDetails()}
 
       <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
