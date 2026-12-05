@@ -769,8 +769,8 @@ export default function App() {
   const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
   const [postTitle,setPostTitle] = useState("");
-  const [videoQualityCheckEnabled,setVideoQualityCheckEnabled] = useState(true);
-  const [audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled] = useState(true);
+  const [videoQualityCheckEnabled,setVideoQualityCheckEnabled] = useState(false);
+  const [audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled] = useState(false);
   const [privacy,setPrivacy] = useState("Public");
   const [uploading,setUploading] = useState(false);
   const [uploadProgress,setUploadProgress] = useState(0);
@@ -2187,14 +2187,17 @@ export default function App() {
 
   // Upload-page technical pre-checks. Copyright fingerprinting and visual AI moderation
   // require a connected server provider; these local scores are not copyright verdicts.
-  async function runUploadPrechecks() {
-    if(!selectedVideo?.uri) return Alert.alert("Video required","Pehle gallery se video select karein.");
-    if(precheckRunning) return;
+  async function runUploadPrechecks(overrides={}) {
+    const checkAudio=overrides.copyright??audioCopyrightCheckEnabled;
+    const checkVideo=overrides.videoQuality??videoQualityCheckEnabled;
+    if(!selectedVideo?.uri) return false;
+    if(precheckRunning) return false;
     setPrecheckRunning(true);
-    if(audioCopyrightCheckEnabled) setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."}); else setAudioPrecheck(null);
-    if(videoQualityCheckEnabled) setVideoPrecheck({status:"checking",message:"Video technical quality check ho raha hai..."}); else setVideoPrecheck(null);
+    if(checkAudio) setAudioPrecheck({status:"checking",message:"Audio track check ho raha hai..."}); else setAudioPrecheck(null);
+    if(checkVideo) setVideoPrecheck({status:"checking",message:"Video technical quality check ho raha hai..."}); else setVideoPrecheck(null);
+    let qualityPassed=!checkVideo;
     try {
-      if(audioCopyrightCheckEnabled) {
+      if(checkAudio) {
         if(!MediaEngine.isAvailable()) {
           setAudioPrecheck({status:"unavailable",score:null,message:"Audio track verify nahi ho saka. Native audio checker available nahi hai."});
         } else {
@@ -2207,7 +2210,7 @@ export default function App() {
           setAudioPrecheck({status:audioScore>=45?"passed":"warning",score:audioScore,audioBytes,message:audioScore>=45?"Audio track mil gaya. Technical audio check complete.":"Audio track bohat chhota ya khamosh ho sakta hai."});
         }
       }
-      if(videoQualityCheckEnabled) {
+      if(checkVideo) {
         let videoScore=35;
         const width=Number(selectedVideo.width||0),height=Number(selectedVideo.height||0);
         const duration=Math.max(0,Number(selectedVideo.duration)||0);
@@ -2226,14 +2229,19 @@ export default function App() {
         try { const thumb=await VideoThumbnails.getThumbnailAsync(selectedVideo.uri,{time:0,quality:0.4}); thumbnailVerified=!!thumb?.uri; } catch(e) {}
         if(thumbnailVerified) videoScore+=5;
         videoScore=Math.max(1,Math.min(100,videoScore));
-        setVideoPrecheck({status:videoScore>=65?"passed":"warning",score:videoScore,width,height,size,duration,message:videoScore>=65?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
+        qualityPassed=videoScore>=65;
+        setVideoPrecheck({status:qualityPassed?"passed":"warning",score:videoScore,width,height,size,duration,message:qualityPassed?"Video technical quality check complete.":"Video resolution, duration ya file quality kam ho sakti hai."});
       }
     } catch(error) {
-      if(audioCopyrightCheckEnabled) setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
-      if(videoQualityCheckEnabled) setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
+      if(checkAudio) setAudioPrecheck(old=>old?.status==="passed"?old:{status:"warning",score:null,message:"Audio track check complete nahi ho saka: "+(error.message||"Unknown error")});
+      if(checkVideo) {
+        qualityPassed=false;
+        setVideoPrecheck({status:"error",score:null,message:"Video quality check complete nahi ho saka: "+(error.message||"Unknown error")});
+      }
     } finally {
       setPrecheckRunning(false);
     }
+    return qualityPassed;
   }
   // Cloudinary video upload
   function uploadToCloudinary(formData) {
@@ -2491,7 +2499,7 @@ export default function App() {
       };
 
       if(selectedVideo?.uri && videoQualityCheckEnabled && videoPrecheck?.status!=="passed") {
-        throw new Error("Video quality check ON hai. More options mein 'Run enabled checks' chala kar dobara Post karein.");
+        throw new Error("Video quality check ON hai, lekin quality check pass nahi hua. More options mein switch OFF karke ya behtar quality ki video select karke dobara try karein.");
       }
 
       let newPost=null;
@@ -3873,8 +3881,15 @@ export default function App() {
             <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}} translate>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
             {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
               <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>AI checks before publishing</Text>
-              {toggleRow("Video quality check",videoQualityCheckEnabled,setVideoQualityCheckEnabled)}
-              {toggleRow("Copyright check",audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled)}
+              {toggleRow("Video quality check",videoQualityCheckEnabled,(value)=>{
+                setVideoQualityCheckEnabled(value);
+                if(value) runUploadPrechecks({copyright:false,videoQuality:true});
+                else setVideoPrecheck(null);
+              })}
+              {toggleRow("Copyright check",audioCopyrightCheckEnabled,(value)=>{
+                setAudioCopyrightCheckEnabled(value);
+                if(!value) setAudioPrecheck(null);
+              })}
               <Text style={{color:"#666",fontSize:11,lineHeight:16,marginTop:8}} translate>Video score resolution, duration aur file details par based hai. Audio track check audio track ki mojoodgi/technical health dekhta hai. Asli copyright matching ke liye external fingerprint service abhi connect nahi hai.</Text>
               {toggleRow("Allow comments",allowComments,setAllowComments)}
               {toggleRow("Allow reuse / remix",allowReuse,setAllowReuse)}
@@ -3882,12 +3897,6 @@ export default function App() {
               <View style={{flexDirection:"row",gap:6,marginTop:8,marginBottom:12}}>{["English","Urdu","Other"].map(v=><TouchableOpacity key={v} onPress={()=>setVideoLanguage(v)} style={{flex:1,padding:10,borderRadius:9,backgroundColor:videoLanguage===v?C.pink:"#ddd",alignItems:"center"}}><Text style={{color:videoLanguage===v?"#fff":"#111",fontWeight:"800"}}>{v}</Text></TouchableOpacity>)}</View>
               <TextInput value={postLink} onChangeText={setPostLink} placeholder="Add link (optional)" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:10,padding:11,color:"#111",marginBottom:12}}/>
             </View>}
-            {(audioPrecheck||videoPrecheck)&&<View style={{backgroundColor:"#f3f3f3",borderRadius:13,padding:13,marginTop:13}}>
-              <Text style={{color:"#111",fontSize:15,fontWeight:"900"}} translate>Check report</Text>
-              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}} translate>Copyright fingerprint scan video upload ke baad moderation service par chalega; yeh local audio score copyright clearance nahi hai.</Text></View>}
-              {videoQualityCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Video quality check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{videoPrecheck?.score!=null?`Video quality score: ${videoPrecheck.score}/100`:checkStatus(videoPrecheck,"Video")}</Text>{!!videoPrecheck?.message&&<Text style={{color:"#a34b00",fontSize:11,marginTop:3}}>{videoPrecheck.message}</Text>}</View>}
-            </View>}
-            <TouchableOpacity onPress={runEnabledChecks} disabled={precheckRunning||!directVideo?.uri} style={{height:48,borderRadius:13,backgroundColor:"#222",alignItems:"center",justifyContent:"center",marginTop:13,opacity:precheckRunning?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{precheckRunning?"Checking...":"Run enabled checks"}</Text></TouchableOpacity>
             {precheckRunning&&<ActivityIndicator color={C.pink} style={{marginTop:8}}/>}
             {uploading&&<View style={{backgroundColor:"#f3f3f3",padding:12,borderRadius:12,marginTop:12}}><Text style={{color:"#111",fontWeight:"800"}}>{uploadStage} · {uploadProgress}%</Text><View style={{height:8,backgroundColor:"#ddd",borderRadius:8,marginTop:8,overflow:"hidden"}}><View style={{height:8,width:`${uploadProgress}%`,backgroundColor:C.pink}}/></View></View>}
             <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(directVideo?.uri&&videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(directVideo?.uri&&audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"↑  Post"}</Text></TouchableOpacity>
