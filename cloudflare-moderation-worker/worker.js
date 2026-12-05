@@ -497,7 +497,7 @@ export default {
           await updateQueue(env,queueId,{postId,publishedAt:Date.now(),
             moderationStatus:"approved",status:"approved"});
           return json({ok:true,decision:"approved",queueId,postId,
-            safety:"passed",copyright:"no_match",reasons:[]});
+            safety:"passed",copyright:copyrightEnabled?"no_match":"skipped",reasons:[]});
         } catch(publishError) {
           record.moderationStatus="pending_review";
           record.status="pending_review";
