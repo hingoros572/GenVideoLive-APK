@@ -426,7 +426,13 @@ export default {
     }
 
     const postData = body.postData && typeof body.postData === "object" ? body.postData : null;
+    const checks = body.checks && typeof body.checks === "object" ? body.checks : {};
+    const copyrightEnabled = checks.copyright === true;
+    const videoQualityEnabled = checks.videoQuality === true;
     if (!postData || typeof postData.videoUrl !== "string") return json({error:"postData.videoUrl missing hai."},400);
+    if (videoQualityEnabled && postData.videoQualityCheckResult?.status !== "passed") {
+      return json({error:"Video quality check complete/pass nahi hua. Post publish nahi ho sakti."},400);
+    }
     if (String(postData.ownerId || postData.userId || "") !== account.localId) {
       return json({error:"Post owner aur login account match nahi karte."},403);
     }
@@ -462,7 +468,10 @@ export default {
     };
     try {
       const [safety,copyright]=await Promise.allSettled([
-        sightengineCheck(videoUrl,env), acrcloudCheck(videoUrl,env)
+        sightengineCheck(videoUrl,env),
+        copyrightEnabled
+          ? acrcloudCheck(videoUrl,env)
+          : Promise.resolve({status:"skipped",tracks:[]})
       ]);
       if(safety.status==="fulfilled") record.providerResults.sightengine=safety.value;
       else record.decisionReasons.push("AI safety scan: "+safeMessage(safety.reason));
@@ -471,8 +480,9 @@ export default {
 
       const unsafe=safety.status==="fulfilled"&&safety.value.status==="flagged";
       const copyrightMatch=copyright.status==="fulfilled"&&copyright.value.status==="match_found";
-      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&
-        copyright.status==="fulfilled"&&copyright.value.status==="no_match";
+      const copyrightPassed = !copyrightEnabled ||
+        (copyright.status==="fulfilled"&&copyright.value.status==="no_match");
+      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed;
       if(unsafe) record.decisionReasons.push("Unsafe content indicators mile; manual review zaroori hai.");
       if(copyrightMatch) record.decisionReasons.push("Music fingerprint match mila; rights verification manual review mein hogi.");
       record.moderationStatus=passed?"approved":"pending_review";
