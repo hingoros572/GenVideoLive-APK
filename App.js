@@ -775,6 +775,8 @@ export default function App() {
   const [uploading,setUploading] = useState(false);
   const [uploadProgress,setUploadProgress] = useState(0);
   const [uploadStage,setUploadStage] = useState("");
+  const [uploadToastMessage,setUploadToastMessage] = useState("");
+  const uploadToastTimerRef = useRef(null);
   // Create/upload workflow pages and post metadata
   const [createStep,setCreateStep] = useState("camera");
   const [createPhotos,setCreatePhotos] = useState([]);
@@ -2365,6 +2367,12 @@ export default function App() {
     ]);
   }
 
+  function showUploadToast(message) {
+    setUploadToastMessage(message);
+    if(uploadToastTimerRef.current) clearTimeout(uploadToastTimerRef.current);
+    uploadToastTimerRef.current=setTimeout(()=>setUploadToastMessage(""),3500);
+  }
+
   async function uploadVideoPost() {
     if(!user?.token) return Alert.alert("Login required","Pehle login karein.");
     if(!selectedVideo?.uri && !createPhotos.length) return Alert.alert("Media required","Pehle kam az kam ek photo ya video select karein.");
@@ -2590,10 +2598,7 @@ export default function App() {
           setUploadProgress(100);
           setUploadStage("Video review queue mein submit ho gayi.");
           await updateUploadNotification("Gen Video Live: Review pending","Aapki video checking ke liye submit ho gayi hai.");
-          Alert.alert(
-            "Video Submitted for Review",
-            "Aapki video safety aur copyright review ke liye bhej di gayi hai. Approval se pehle video public feed mein nazar nahi aayegi.\n\nReview ID: "+(moderationData.queueId||"Saved")
-          );
+          showUploadToast("Post review ke liye submit ho gayi hai");
           return;
         }
 
@@ -2648,7 +2653,7 @@ export default function App() {
       setActiveReelIndex(0);
       setPage("Home");
       await updateUploadNotification("Gen Video Live: Upload complete","Aapki video post publish ho gayi hai.");
-      Alert.alert("🎉 Upload Successful!","Aapki photo/video post publish ho gayi hai. Aap seedha Home page par aa gaye hain.");
+      showUploadToast("Post successfully publish ho gayi hai");
 
 
     } catch(error) {
@@ -4847,6 +4852,14 @@ export default function App() {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      {!!uploadToastMessage&&(
+        <View pointerEvents="none" style={{position:"absolute",left:20,right:20,bottom:Platform.OS==="android"?34:18,alignItems:"center",zIndex:9999,elevation:20}}>
+          <View style={{backgroundColor:"#252333",borderRadius:24,paddingHorizontal:20,paddingVertical:13,borderWidth:1,borderColor:"#51445f",maxWidth:"100%"}}>
+            <Text style={{color:"#fff",fontSize:14,fontWeight:"800",textAlign:"center"}}>{uploadToastMessage}</Text>
+          </View>
+        </View>
+      )}
 
       {page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
