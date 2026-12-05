@@ -26,6 +26,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 const MODERATION_WORKER_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev/moderate";
+const HELP_CHAT_API_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev";
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
@@ -868,6 +869,12 @@ export default function App() {
   const [safetyTargetUrl,setSafetyTargetUrl] = useState("");
   const [safetyImage,setSafetyImage] = useState(null);
   const [safetySubmitting,setSafetySubmitting] = useState(false);
+  const [helpChatType,setHelpChatType] = useState("support");
+  const [helpChatMessages,setHelpChatMessages] = useState([]);
+  const [helpChatDraft,setHelpChatDraft] = useState("");
+  const [helpChatLoading,setHelpChatLoading] = useState(false);
+  const [helpChatSending,setHelpChatSending] = useState(false);
+
   const [soundCreator,setSoundCreator] = useState("Gen Video Live");
   const [soundAvatarUrl,setSoundAvatarUrl] = useState("");
   const [soundSourceVideoUrl,setSoundSourceVideoUrl] = useState("");
@@ -3141,6 +3148,55 @@ export default function App() {
     } finally { setSafetySubmitting(false); }
   }
 
+  function helpChatPath(type) { return type==="ai"?"aiHelpChat":"helpSupportChat"; }
+
+  async function openHelpChat(type) {
+    if(!user?.id||!user?.token)return Alert.alert("Login required","Chat use karne ke liye login karein.");
+    setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatLoading(true);setPage("HelpSupportChat");
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/help/history?type=${encodeURIComponent(type)}`,{headers:{"Authorization":`Bearer ${user.token}`}});
+      const data=await response.json();if(!response.ok)throw new Error(data?.error||"Chat history load nahi hui.");
+      const items=data?.items&&typeof data.items==="object"?Object.entries(data.items).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[];
+      setHelpChatMessages(items);
+    }catch(error){Alert.alert("Chat",error.message||"Chat history load nahi hui.");}finally{setHelpChatLoading(false);}
+  }
+
+  async function sendHelpChatMessage() {
+    const message=helpChatDraft.trim();if(!message||helpChatSending||!user?.id||!user?.token)return;setHelpChatSending(true);
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/help/chat`,{method:"POST",headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json"},body:JSON.stringify({type:helpChatType,message,senderName:username||"User"})});
+      const result=await response.json();
+      if(result?.saved) {
+        const localRecord={text:message,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:Date.now()};
+        setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(Date.now()),...localRecord}]);
+        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+Date.now(),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()+1}]);
+        setHelpChatDraft("");
+      }
+      if(!response.ok) throw new Error(result?.error||"Message send nahi hua.");
+      if(helpChatType==="support") Alert.alert("Message sent","Aapka message Support Team ko mil gaya hai.");
+    }catch(error){Alert.alert("Chat",error.message||"Message send nahi hua.");}finally{setHelpChatSending(false);}
+  }
+
+  function renderHelpChat() {
+    const isAI=helpChatType==="ai";
+    return <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
+      <View style={{flex:1,backgroundColor:C.bg}}>
+        <View style={{height:62,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+          <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+          <View style={{flex:1}}><Text style={{color:C.white,fontSize:17,fontWeight:"900"}}>{isAI?"AI Help Chat":"Help Support"}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>{isAI?"Gen Video Live AI Assistant":"Support Team Inbox"}</Text></View><Text style={{fontSize:22}}>{isAI?"🤖":"🎧"}</Text>
+        </View>
+        <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"AI aapke sawalon ka jawab dega. Agar AI service temporarily unavailable ho to Help Support par human team se rabta karein.":"Aapka message secure Support Inbox mein jayega. Support Team Admin Panel se jawab de sakti hai."}</Text></View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
+          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal neeche likhein.":"Apna masla ya sawal neeche likhein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}><Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message||""}</Text><Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>)}
+        </ScrollView>
+        <View style={{flexDirection:"row",alignItems:"center",padding:10,borderTopWidth:1,borderTopColor:C.card2,gap:8}}>
+          <TextInput style={{flex:1,minHeight:44,maxHeight:110,backgroundColor:C.card,borderRadius:22,paddingHorizontal:15,paddingVertical:10,color:C.white}} value={helpChatDraft} onChangeText={setHelpChatDraft} placeholder="Message likhein..." placeholderTextColor={C.gray} multiline maxLength={2000}/>
+          <TouchableOpacity onPress={sendHelpChatMessage} disabled={helpChatSending||!helpChatDraft.trim()} style={{backgroundColor:C.pink,borderRadius:22,paddingHorizontal:17,paddingVertical:13,opacity:helpChatSending||!helpChatDraft.trim()?0.5:1}}>{helpChatSending?<ActivityIndicator color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>Send</Text>}</TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>;
+  }
+
   function renderHelpSupport() {
     return (
       <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
@@ -3149,6 +3205,12 @@ export default function App() {
         <Text style={styles.pageTitle} translate>Help & Support</Text>
         <Text style={styles.pageSubtitle} translate>Gen Video Live safety aur complaints center</Text>
         <View style={styles.card}>
+        <TouchableOpacity onPress={()=>openHelpChat("support")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:4}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🎧</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>Help Support</Text><Text style={styles.helpText}>Support team ke saath inbox-style chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={()=>openHelpChat("ai")} style={[styles.card,{flexDirection:"row",alignItems:"center",marginTop:10}]}>
+          <Text style={{fontSize:25,marginRight:14}}>🤖</Text><View style={{flex:1}}><Text style={{color:C.white,fontSize:15,fontWeight:"900"}}>AI Help Chat</Text><Text style={styles.helpText}>AI Help ke saath chat karein</Text></View><Text style={{color:C.magenta,fontSize:26}}>›</Text>
+        </TouchableOpacity>
           <Text style={styles.sectionTitle} translate>🛡 AI Content Safety Engine</Text>
           <Text style={styles.helpText} translate>Yahan se video aur audio safety ke review requests manage honge.</Text>
           {SAFETY_CHECKS.map(item=>(
@@ -4700,6 +4762,16 @@ export default function App() {
         ))}
 
         {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
+          <TouchableOpacity style={styles.settingRow} onPress={()=>Linking.openURL("https://gen-video-live-moderation.sijawalk333.workers.dev/admin/support").catch(()=>RNAlert.alert("Support Inbox","Support Inbox open nahi ho saka."))}>
+            <Text style={styles.settingIcon}>🎧</Text>
+            <View style={{flex:1}}>
+              <Text style={styles.settingTitle}>Support Inbox</Text>
+              <Text style={styles.smallMuted}>Users ke messages aur replies</Text>
+            </View>
+            <Text style={styles.settingArrow}>›</Text>
+          </TouchableOpacity>
+        )}
+        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
           <TouchableOpacity
             style={styles.settingRow}
             onPress={()=>Linking.openURL("https://gen-video-live-moderation.sijawalk333.workers.dev/admin").catch(()=>RNAlert.alert("Admin Panel","Admin Page open nahi ho saka."))}
@@ -4830,6 +4902,7 @@ export default function App() {
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpSupportChat"&&renderHelpChat()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
       <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
