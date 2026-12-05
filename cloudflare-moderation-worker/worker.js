@@ -464,13 +464,18 @@ export default {
           if(!env.AI) return json({ok:true,saved:true,aiConfigured:false,messageId:saved.name,error:"Cloudflare Workers AI binding configure nahi hai. Admin se AI binding enable karwani hogi."},503);
           const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
           const recent=Object.values(history||{}).slice(-12).map(x=>({role:x.senderType==="ai"?"assistant":"user",content:String(x.text||"").slice(0,2000)}));
-          const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[
-            {role:"system",content:"You are Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu. Give accurate app help, ask one clear question if needed, never claim to change account data or access private records. For account-specific or safety complaints, direct the user to Help Support for a human agent. Be concise and respectful."},
-            ...recent
-          ]});
-          aiReply=String(result?.response||result?.result?.response||"Maazrat, abhi jawab tayyar nahi ho saka. Help Support par message bhej dein.").slice(0,4000);
-          const aiRecord={text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()};
-          await firebaseRequest(env,"users/"+uid+"/"+path,"POST",aiRecord);
+          try {
+            const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[
+              {role:"system",content:"You are Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu. Give accurate app help, ask one clear question if needed, never claim to change account data or access private records. For account-specific or safety complaints, direct the user to Help Support for a human agent. Be concise and respectful."},
+              ...recent
+            ]});
+            aiReply=String(result?.response||result?.result?.response||"Maazrat, abhi jawab tayyar nahi ho saka. Help Support par message bhej dein.").slice(0,4000);
+            const aiRecord={text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()};
+            await firebaseRequest(env,"users/"+uid+"/"+path,"POST",aiRecord);
+          } catch(aiFailure) {
+            // User ka sawal pehle hi save ho chuka hai; AI failure ko message-send failure na banayein.
+            return json({ok:true,saved:true,messageId:saved.name,reply:null,aiError:safeMessage(aiFailure)});
+          }
         }
         return json({ok:true,saved:true,messageId:saved.name,reply:aiReply});
       } catch(e) { return json({error:safeMessage(e)},400); }

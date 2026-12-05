@@ -3162,19 +3162,33 @@ export default function App() {
   }
 
   async function sendHelpChatMessage() {
-    const message=helpChatDraft.trim();if(!message||helpChatSending||!user?.id||!user?.token)return;setHelpChatSending(true);
+    const message=String(helpChatDraft||"").trim();
+    if(!message||helpChatSending)return;
+    if(!user?.id||!user?.token){Alert.alert("Login required","Chat use karne ke liye dobara login karein.");return;}
+    setHelpChatSending(true);
     try {
-      const response=await fetch(`${HELP_CHAT_API_URL}/help/chat`,{method:"POST",headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json"},body:JSON.stringify({type:helpChatType,message,senderName:username||"User"})});
-      const result=await response.json();
+      const response=await fetch(`${HELP_CHAT_API_URL}/help/chat`,{
+        method:"POST",
+        headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json","Accept":"application/json"},
+        body:JSON.stringify({type:helpChatType==="ai"?"ai":"support",message,senderName:username||"User"})
+      });
+      const raw=await response.text();
+      let result={};
+      try{result=raw?JSON.parse(raw):{};}catch{throw new Error("Server se sahi response nahi mila. Internet check karke dobara bhejein.");}
+      // AI reply fail ho tab bhi server par save hua user message chat mein dikhna chahiye.
       if(result?.saved) {
-        const localRecord={text:message,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:Date.now()};
-        setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(Date.now()),...localRecord}]);
-        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+Date.now(),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()+1}]);
+        const now=Date.now();
+        const localRecord={text:message,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
+        setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(now),...localRecord}]);
+        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
         setHelpChatDraft("");
       }
-      if(!response.ok) throw new Error(result?.error||"Message send nahi hua.");
+      if(!response.ok||!result?.saved) throw new Error(result?.error||"Message server par save nahi hua. Dobara try karein.");
       if(helpChatType==="support") Alert.alert("Message sent","Aapka message Support Team ko mil gaya hai.");
-    }catch(error){Alert.alert("Chat",error.message||"Message send nahi hua.");}finally{setHelpChatSending(false);}
+      else if(result.aiError) Alert.alert("Message sent","Aapka sawal save ho gaya hai, lekin AI jawab abhi nahi de saka. Thori dair baad dobara try karein.");
+    }catch(error){
+      Alert.alert("Chat",error?.message||"Message send nahi hua. Internet check karein.");
+    }finally{setHelpChatSending(false);}
   }
 
   function renderHelpChat() {
