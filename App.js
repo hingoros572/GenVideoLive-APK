@@ -693,6 +693,7 @@ export default function App() {
   const [confirmNewPassword,setConfirmNewPassword] = useState("");
   const [passwordChanging,setPasswordChanging] = useState(false);
   const [blockedUsers,setBlockedUsers] = useState([]);
+  const [blockedByUsers,setBlockedByUsers] = useState({});
   const [blockedUsersLoading,setBlockedUsersLoading] = useState(false);
   const [blockingUser,setBlockingUser] = useState(false);
   const [dataSaver,setDataSaver] = useState(false);
@@ -1441,9 +1442,24 @@ export default function App() {
     } catch(error){Alert.alert("Request error",error.message||"Request remove nahi hui.");}
   }
 
+  async function isBlockedBetweenUsers(firstId,secondId) {
+    if(!user?.token||!firstId||!secondId)return false;
+    try {
+      const paths=[
+        `users/${encodeURIComponent(firstId)}/blockedUsers/${encodeURIComponent(secondId)}.json`,
+        `users/${encodeURIComponent(secondId)}/blockedUsers/${encodeURIComponent(firstId)}.json`
+      ];
+      const responses=await Promise.all(paths.map(path=>fetch(`${DATABASE_URL}/${path}?auth=${encodeURIComponent(user.token)}`)));
+      const values=await Promise.all(responses.map(response=>response.json()));
+      if(responses.some(response=>!response.ok))throw new Error("Block status check nahi ho saka.");
+      return values.some(Boolean);
+    } catch(error) {console.log("BLOCK STATUS CHECK ERROR:",error.message);throw error;}
+  }
+
   async function openInboxConversation(chat) {
     setSelectedChat(chat);setConversationMessages([]);setConversationLoading(true);
     try {
+      if(await isBlockedBetweenUsers(user.id,chat.otherUserId)){setSelectedChat(null);throw new Error("Is user ke saath messaging block hai.");}
       const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(chat.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
       const data=await response.json();if(!response.ok)throw new Error(data?.error||"Messages load nahi hue.");
       setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
@@ -1455,6 +1471,7 @@ export default function App() {
     const post=shareTargetPost;if(!post||!recipient?.id||!user?.token||messageSending)return;
     setMessageSending(true);
     try {
+      if(await isBlockedBetweenUsers(user.id,recipient.id))throw new Error("Is user ke saath messaging ya video share band hai.");
       const chatId=[String(user.id),String(recipient.id)].sort().join("__"),now=Date.now();
       const message={type:"video",senderId:user.id,senderUsername:username||"User",recipientId:recipient.id,recipientUsername:recipient.username||"User",post:{postId:post.id,ownerId:post.ownerId||"",creator:post.creator||"Creator",caption:post.caption||"",videoUrl:post.videoUrl,thumbnailUrl:getVideoThumbnail(post)||""},text:messageText.trim(),createdAt:now,seen:false};
       const followsMeResponse=await fetch(`${DATABASE_URL}/followers/${user.id}/${recipient.id}.json?auth=${encodeURIComponent(user.token)}`);
@@ -1609,6 +1626,7 @@ export default function App() {
       loadLikeSave();
       loadEngagementCounts();
       loadSocialRecords();
+      loadBlockedUsers();
     }
   },[user]);
 
@@ -2869,6 +2887,7 @@ export default function App() {
           <TouchableOpacity style={styles.shareActionItem} onPress={()=>downloadWatermarkedVideo(shareTargetPost)} disabled={videoDownloadBusy}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>↓</Text></View><Text style={styles.shareActionLabel}>{videoDownloadBusy?"Downloading":"Download"}</Text></TouchableOpacity>
           <TouchableOpacity style={styles.shareActionItem} onPress={()=>{const p=shareTargetPost;setShareModalVisible(false);setSafetyCategory("Reported video review");setSafetyTargetUrl(p?.videoUrl||"");setSafetyDescription("Please review this video.");setPage("HelpSupport");}}><View style={styles.shareUtilityCircle}><Text style={styles.shareUtilityGlyph} translate>⚑</Text></View><Text style={styles.shareActionLabel} translate>Report</Text></TouchableOpacity>
         </View>
+        {shareTargetPost?.ownerId&&shareTargetPost.ownerId!==user?.id&&<TouchableOpacity disabled={blockingUser} onPress={blockSelectedUser} style={{backgroundColor:"#6b1f2d",borderRadius:12,paddingVertical:13,alignItems:"center",marginTop:8,opacity:blockingUser?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{blockingUser?"Blocking...":"🚫 Block User"}</Text></TouchableOpacity>}
         <TextInput style={styles.shareMessageInput} value={messageText} onChangeText={setMessageText} placeholder="Optional message..." placeholderTextColor="#777"/>
       </View>
     );
@@ -3224,20 +3243,22 @@ export default function App() {
   }
 
   function blockSelectedUser() {
-    if(!selectedProfileId||selectedProfileId===user?.id||blockingUser)return;
-    Alert.alert("Block User","Kya aap @"+(selectedProfileData?.username||userProfiles[selectedProfileId]?.username||"User")+" ko block karna chahte hain?",[
+    const targetId=shareTargetPost?.ownerId;
+    if(!targetId||targetId===user?.id||blockingUser)return;
+    const profile=userProfiles[targetId]||{};
+    const targetName=profile.username||shareTargetPost?.creator||"User";
+    Alert.alert("Block User","Kya aap @"+targetName+" ko block karna chahte hain?",[
       {text:"Cancel",style:"cancel"},
       {text:"Block",style:"destructive",onPress:async()=>{
         setBlockingUser(true);
         try {
-          const profile=selectedProfileData||userProfiles[selectedProfileId]||{};
-          const record={username:profile.username||"User",profileImage:profile.profileImage||"",blockedAt:Date.now()};
-          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(selectedProfileId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+          const record={username:targetName,profileImage:profile.profileImage||shareTargetPost?.avatarUrl||"",blockedAt:Date.now()};
+          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/blockedUsers/${encodeURIComponent(targetId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
           const result=await response.json();
           if(!response.ok)throw new Error(result?.error||"User block nahi hua.");
-          setBlockedUsers(old=>[{id:selectedProfileId,...record},...old.filter(item=>item.id!==selectedProfileId)]);
-          Alert.alert("Blocked","User aapki blocked list mein add ho gaya.");
-          setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");
+          setBlockedUsers(old=>[{id:targetId,...record},...old.filter(item=>item.id!==targetId)]);
+          setShareModalVisible(false);setShareTargetPost(null);
+          Alert.alert("Blocked","User block ho gaya. Iski videos aapke feed se hide hongi aur messages band honge.");
         } catch(error) {Alert.alert("Block User",error.message||"User block nahi hua.");}
         finally {setBlockingUser(false);}
       }}
@@ -3278,7 +3299,25 @@ export default function App() {
   }
 
   // Attach the correct creator's current profile image to their reels.
-  const publicPosts=posts.filter(post=>post.privacy!=="Private" && isRealVideoPost(post));
+  useEffect(()=>{
+    let cancelled=false;
+    async function loadReciprocalBlocks(){
+      if(!user?.token||!user?.id){setBlockedByUsers({});return;}
+      const creatorIds=[...new Set(posts.map(post=>post.ownerId).filter(id=>id&&id!==user.id))];
+      try {
+        const results=await Promise.all(creatorIds.map(async creatorId=>{
+          const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(creatorId)}/blockedUsers/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`);
+          if(!response.ok)return [creatorId,false];
+          return [creatorId,!!(await response.json())];
+        }));
+        if(!cancelled)setBlockedByUsers(Object.fromEntries(results));
+      } catch(error){console.log("RECIPROCAL BLOCK LOAD ERROR:",error.message);}
+    }
+    loadReciprocalBlocks();
+    return ()=>{cancelled=true;};
+  },[posts,user?.id,user?.token]);
+
+  const publicPosts=posts.filter(post=>post.privacy!=="Private" && isRealVideoPost(post) && !blockedUsers.some(item=>item.id===post.ownerId) && !blockedByUsers[post.ownerId]);
 
   const allReels=publicPosts.map(reel=>{
     const creatorProfile=reel.ownerId?userProfiles[reel.ownerId]:null;
@@ -4040,7 +4079,7 @@ export default function App() {
 
   async function sendDirectMessage() {
     const text=messageDraft.trim();if(!text||!selectedChat||messageSendingText)return;setMessageSendingText(true);
-    try{const now=Date.now(),message={type:"text",senderId:user.id,senderUsername:username||"User",recipientId:selectedChat.otherUserId,recipientUsername:selectedChat.otherUsername||"User",text,createdAt:now,seen:false};const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});const result=await r.json();if(!r.ok||!result?.name)throw new Error(result?.error||"Message send nahi hua.");const updated={...selectedChat,lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id};await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:text.slice(0,120)});await Promise.all([fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})}),fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})})]);setConversationMessages(old=>[...old,{id:result.name,...message}]);setSelectedChat(updated);setUserChats(old=>({...old,[updated.chatId]:updated}));setMessageDraft("");}catch(error){Alert.alert("Message",error.message||"Message send nahi hua.");}finally{setMessageSendingText(false);}
+    try{if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId))throw new Error("Is user ke saath messaging block hai.");const now=Date.now(),message={type:"text",senderId:user.id,senderUsername:username||"User",recipientId:selectedChat.otherUserId,recipientUsername:selectedChat.otherUsername||"User",text,createdAt:now,seen:false};const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});const result=await r.json();if(!r.ok||!result?.name)throw new Error(result?.error||"Message send nahi hua.");const updated={...selectedChat,lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id};await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:text.slice(0,120)});await Promise.all([fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})}),fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})})]);setConversationMessages(old=>[...old,{id:result.name,...message}]);setSelectedChat(updated);setUserChats(old=>({...old,[updated.chatId]:updated}));setMessageDraft("");}catch(error){Alert.alert("Message",error.message||"Message send nahi hua.");}finally{setMessageSendingText(false);}
   }
 
   function renderProfile() {
@@ -4087,7 +4126,6 @@ export default function App() {
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>Message</Text></TouchableOpacity>
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>▶ YouTube</Text></TouchableOpacity>
             </View>
-            <TouchableOpacity disabled={blockingUser} onPress={blockSelectedUser} style={{backgroundColor:"#6b1f2d",borderRadius:11,paddingVertical:12,alignItems:"center",marginBottom:16,opacity:blockingUser?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{blockingUser?"Blocking...":"🚫 Block User"}</Text></TouchableOpacity>
             {!!shownProfile.bio&&<Text style={{color:C.white,fontSize:14,lineHeight:20,marginBottom:10}}>{shownProfile.bio}</Text>}
             {!!shownProfile.location&&<Text style={{color:C.gray,fontSize:12,marginBottom:12}}>📍 {shownProfile.location}</Text>}
           </View>
