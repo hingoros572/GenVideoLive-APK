@@ -465,7 +465,7 @@ export default {
           const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
           const recent=Object.values(history||{}).slice(-12).map(x=>({role:x.senderType==="ai"?"assistant":"user",content:String(x.text||"").slice(0,2000)}));
           try {
-            const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[
+            const result=await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[
               {role:"system",content:"You are Gen Video Live app support assistant. Reply in simple Roman Urdu when the user writes Roman Urdu. Give accurate app help, ask one clear question if needed, never claim to change account data or access private records. For account-specific or safety complaints, direct the user to Help Support for a human agent. Be concise and respectful."},
               ...recent
             ]});
