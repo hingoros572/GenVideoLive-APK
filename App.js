@@ -719,6 +719,8 @@ export default function App() {
   const [selectedProfileData,setSelectedProfileData] = useState(null);
   const [selectedProfileFollowerCount,setSelectedProfileFollowerCount] = useState(0);
   const [messageDraft,setMessageDraft] = useState("");
+  const [inboxMediaDraft,setInboxMediaDraft] = useState(null);
+  const [inboxMediaBusy,setInboxMediaBusy] = useState(false);
   const [chatInputFocused,setChatInputFocused] = useState(false);
   const messageScrollRef = useRef(null);
   const [messageSendingText,setMessageSendingText] = useState(false);
@@ -3768,11 +3770,27 @@ export default function App() {
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
+            {message.type==="media"&&message.mediaUrl&&<View style={styles.inboxMediaCard}>
+              {message.mediaType==="video"?<Video source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} useNativeControls resizeMode={ResizeMode.CONTAIN} shouldPlay={false}/>:<Image source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} resizeMode="contain"/>}
+              <View style={styles.inboxMediaActions}>
+                <TouchableOpacity onPress={()=>downloadInboxMedia(message)} style={styles.inboxMediaAction}><Text style={styles.inboxMediaActionText}>↓ Download</Text></TouchableOpacity>
+                <TouchableOpacity onPress={()=>copyInboxMediaLink(message)} style={styles.inboxMediaAction}><Text style={styles.inboxMediaActionText}>Copy Link</Text></TouchableOpacity>
+              </View>
+            </View>}
             {!!message.text&&<TranslatableText text={message.text} style={styles.messageText} onLongPress={async()=>{try{await Clipboard.setStringAsync(String(message.text||""));Alert.alert("Copied","Message text copied.");}catch(error){Alert.alert("Copy failed","Message text copy nahi ho saka.");}}}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
           </View>)}
           {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
         </ScrollView>}
-        <View style={styles.messageComposer}><TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/><TouchableOpacity style={[styles.messageSendButton,(!messageDraft.trim()||messageSendingText)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||!messageDraft.trim()}><Text style={styles.messageSendText}>{messageSendingText?"...":"Send"}</Text></TouchableOpacity></View>
+        {!!inboxMediaDraft&&<View style={styles.inboxMediaDraftRow}>
+          {inboxMediaDraft.mediaType==="video"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.white,fontSize:24}}>▶</Text></View>:<Image source={{uri:inboxMediaDraft.uri}} style={styles.inboxMediaDraftImage}/>}
+          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":"Photo attached"}</Text>
+          <TouchableOpacity onPress={()=>setInboxMediaDraft(null)} disabled={messageSendingText}><Text style={{color:C.pink,fontSize:22,fontWeight:"900"}}>×</Text></TouchableOpacity>
+        </View>}
+        <View style={styles.messageComposer}>
+          <TouchableOpacity onPress={chooseInboxMedia} disabled={messageSendingText||inboxMediaBusy} style={styles.inboxPlusButton}><Text style={styles.inboxPlusText}>+</Text></TouchableOpacity>
+          <TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/>
+          <TouchableOpacity style={[styles.messageSendButton,((!messageDraft.trim()&&!inboxMediaDraft)||messageSendingText||inboxMediaBusy)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||inboxMediaBusy||(!messageDraft.trim()&&!inboxMediaDraft)}><Text style={styles.messageSendText}>{messageSendingText||inboxMediaBusy?"...":"Send"}</Text></TouchableOpacity>
+        </View>
       </KeyboardAvoidingView>
     );
     const chats=Object.entries(userChats).map(([chatId,item])=>({chatId,...item})).sort((a,b)=>(b.lastMessageAt||0)-(a.lastMessageAt||0));
@@ -3816,7 +3834,7 @@ export default function App() {
             const unread=chat.lastMessageSenderId&&chat.lastMessageSenderId!==user.id;
             return <TouchableOpacity key={chat.chatId} style={styles.inboxChatRow} onPress={()=>openInboxConversation(chat)}>
               <View style={styles.inboxAvatar}>{profile.profileImage?<Image source={{uri:profile.profileImage}} style={styles.inboxAvatarImage}/>:<Text translate>👤</Text>}</View>
-              <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageText||"Start a conversation"}</Text></View>
+              <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageType==="media"?(chat.lastMessageText||"📎 Media"):chat.lastMessageText||"Start a conversation"}</Text></View>
               <View style={styles.inboxChatMeta}>{unread&&<View style={styles.inboxUnreadDot}/>}<Text style={styles.inboxTime}>{chat.lastMessageAt?new Date(chat.lastMessageAt).toLocaleDateString():""}</Text></View>
             </TouchableOpacity>;
           })}
@@ -4181,9 +4199,119 @@ export default function App() {
     try{if(await isBlockedBetweenUsers(user.id,profileId))throw new Error("Is user ke saath messaging block hai.");const a=await fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(chat)});if(!a.ok)throw new Error("Chat open nahi hui. Firebase Rules check karein.");const b=await fetch(`${DATABASE_URL}/userChats/${profileId}/${encodeURIComponent(chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...chat,otherUserId:user.id,otherUsername:username||"User"})});if(!b.ok)throw new Error("Doosre user ki Inbox update nahi hui.");setUserChats(old=>({...old,[chatId]:chat}));setSelectedChat(chat);setConversationMessages([]);setMessageDraft("");setPage("Inbox");await openInboxConversation(chat);}catch(error){Alert.alert("Message",error.message||"Chat open nahi hui.");}
   }
 
+  async function chooseInboxMedia() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted) return Alert.alert("Permission","Gallery permission allow karein.");
+      const result=await ImagePicker.launchImageLibraryAsync({
+        mediaTypes:["images","videos"],
+        allowsEditing:false,
+        quality:0.9,
+        videoMaxDuration:300
+      });
+      if(!result.canceled&&result.assets?.length) {
+        const asset=result.assets[0];
+        const isVideo=asset.type==="video"||asset.mimeType?.startsWith("video/");
+        const isImage=asset.type==="image"||asset.mimeType?.startsWith("image/");
+        if(!isVideo&&!isImage) return Alert.alert("Media","Sirf photo ya video select karein.");
+        setInboxMediaDraft({...asset,mediaType:isVideo?"video":"image"});
+      }
+    } catch(error) {
+      Alert.alert("Gallery Error",error?.message||"Photo ya video select nahi hui.");
+    }
+  }
+
+  async function uploadInboxMediaToCloudinary(asset) {
+    const isVideo=asset.mediaType==="video";
+    const endpoint=isVideo?"video":"image";
+    const mimeType=asset.mimeType||(isVideo?"video/mp4":"image/jpeg");
+    const extension=(String(asset.fileName||"").split(".").pop()|| (isVideo?"mp4":"jpg")).toLowerCase();
+    const formData=new FormData();
+    formData.append("file",{
+      uri:asset.uri,
+      name:asset.fileName||("inbox-"+Date.now()+"."+extension),
+      type:mimeType
+    });
+    formData.append("upload_preset",UPLOAD_PRESET);
+    const response=await fetch("https://api.cloudinary.com/v1_1/"+CLOUD_NAME+"/"+endpoint+"/upload",{method:"POST",body:formData});
+    const data=await response.json();
+    if(!response.ok||!data?.secure_url) throw new Error(data?.error?.message||"Photo/video upload nahi hui.");
+    return data.secure_url;
+  }
+
+  async function copyInboxMediaLink(message) {
+    try {
+      if(!message?.mediaUrl) throw new Error("Media link available nahi hai.");
+      await Clipboard.setStringAsync(String(message.mediaUrl));
+      Alert.alert("Copied","Photo/video ka link copy ho gaya.");
+    } catch(error) {
+      Alert.alert("Copy failed",error?.message||"Media link copy nahi hua.");
+    }
+  }
+
+  async function downloadInboxMedia(message) {
+    try {
+      if(!message?.mediaUrl) throw new Error("Media download link available nahi hai.");
+      const permission=await MediaLibrary.requestPermissionsAsync();
+      if(!permission.granted) throw new Error("Gallery permission allow karein.");
+      const isVideo=message.mediaType==="video";
+      const extension=isVideo?"mp4":"jpg";
+      const localPath=FileSystem.cacheDirectory+"gen-live-inbox-"+Date.now()+"."+extension;
+      const downloaded=await FileSystem.downloadAsync(message.mediaUrl,localPath);
+      const info=await FileSystem.getInfoAsync(downloaded?.uri||localPath);
+      if(downloaded?.status!==200||!downloaded?.uri||!info?.exists||Number(info.size||0)<1) throw new Error("Media download complete nahi hui.");
+      await MediaLibrary.saveToLibraryAsync(downloaded.uri);
+      Alert.alert("Saved",isVideo?"Video Gallery mein save ho gayi.":"Photo Gallery mein save ho gayi.");
+    } catch(error) {
+      Alert.alert("Download failed",error?.message||"Photo/video save nahi hui.");
+    }
+  }
+
   async function sendDirectMessage() {
-    const text=messageDraft.trim();if(!text||!selectedChat||messageSendingText)return;setMessageSendingText(true);
-    try{if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId))throw new Error("Is user ke saath messaging block hai.");const now=Date.now(),message={type:"text",senderId:user.id,senderUsername:username||"User",recipientId:selectedChat.otherUserId,recipientUsername:selectedChat.otherUsername||"User",text,createdAt:now,seen:false};const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});const result=await r.json();if(!r.ok||!result?.name)throw new Error(result?.error||"Message send nahi hua.");const updated={...selectedChat,lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id};await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:text.slice(0,120)});await Promise.all([fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})}),fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:"text",lastMessageText:text,lastMessageAt:now,lastMessageSenderId:user.id})})]);setConversationMessages(old=>[...old,{id:result.name,...message}]);setSelectedChat(updated);setUserChats(old=>({...old,[updated.chatId]:updated}));setMessageDraft("");}catch(error){Alert.alert("Message",error.message||"Message send nahi hua.");}finally{setMessageSendingText(false);}
+    const text=messageDraft.trim();
+    if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy)return;
+    setMessageSendingText(true);
+    try {
+      if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId)) throw new Error("Is user ke saath messaging block hai.");
+      let mediaUrl=null;
+      if(inboxMediaDraft) {
+        setInboxMediaBusy(true);
+        mediaUrl=await uploadInboxMediaToCloudinary(inboxMediaDraft);
+      }
+      const mediaType=inboxMediaDraft?.mediaType||null;
+      const previewText=mediaType==="video"?"🎬 Video":mediaType==="image"?"📷 Photo":text;
+      const now=Date.now();
+      const message={
+        type:mediaType?"media":"text",
+        ...(mediaUrl?{mediaUrl,mediaType}:{}),
+        senderId:user.id,
+        senderUsername:username||"User",
+        recipientId:selectedChat.otherUserId,
+        recipientUsername:selectedChat.otherUsername||"User",
+        text,createdAt:now,seen:false
+      };
+      const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)
+      });
+      const result=await r.json();
+      if(!r.ok||!result?.name) throw new Error(result?.error||"Message send nahi hua.");
+      const updated={...selectedChat,lastMessageType:mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
+      await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:(text||previewText).slice(0,120)});
+      await Promise.all([
+        fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})}),
+        fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})})
+      ]);
+      setConversationMessages(old=>[...old,{id:result.name,...message}]);
+      setSelectedChat(updated);
+      setUserChats(old=>({...old,[updated.chatId]:updated}));
+      setMessageDraft("");
+      setInboxMediaDraft(null);
+    } catch(error) {
+      Alert.alert("Message",error?.message||"Message send nahi hua.");
+    } finally {
+      setInboxMediaBusy(false);
+      setMessageSendingText(false);
+    }
   }
 
   function renderProfile() {
@@ -5451,6 +5579,16 @@ const createStyles=()=>StyleSheet.create({
   messageVideoIcon:{color:C.magenta,fontSize:25},
   messageVideoCreator:{color:C.white,fontWeight:"900",fontSize:12},
   messageVideoCaption:{color:C.gray,fontSize:11,marginTop:4},
+  inboxMediaCard:{width:240,maxWidth:"100%",marginTop:3},
+  inboxMediaPreview:{width:240,height:220,borderRadius:11,backgroundColor:"#090910"},
+  inboxMediaActions:{flexDirection:"row",gap:8,marginTop:7},
+  inboxMediaAction:{backgroundColor:"#30263c",paddingHorizontal:11,paddingVertical:7,borderRadius:9},
+  inboxMediaActionText:{color:C.white,fontSize:11,fontWeight:"800"},
+  inboxMediaDraftRow:{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:14,paddingTop:8},
+  inboxMediaDraftImage:{width:54,height:54,borderRadius:8},
+  inboxMediaDraftVideo:{width:54,height:54,borderRadius:8,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
+  inboxPlusButton:{width:42,height:42,borderRadius:21,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"},
+  inboxPlusText:{color:C.white,fontSize:28,fontWeight:"500",lineHeight:30},
   messageText:{color:C.white,fontSize:14,marginTop:7},
   messageTime:{color:"#aaa",fontSize:9,textAlign:"right",marginTop:7},
   messageComposer:{flexDirection:"row",alignItems:"center",paddingHorizontal:12,paddingVertical:9,borderTopWidth:1,borderTopColor:"#302b40",gap:8},
