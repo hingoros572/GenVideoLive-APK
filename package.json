@@ -31,7 +31,8 @@
     "expo-video-thumbnails": "~10.0.7",
     "expo-speech": "~14.0.8",
     "expo-clipboard": "~8.0.7",
-    "expo-translate-text": "0.4.0"
+    "expo-translate-text": "0.4.0",
+    "expo-notifications": "~0.32.15"
   },
   "devDependencies": {
     "babel-preset-expo": "~54.0.10"
