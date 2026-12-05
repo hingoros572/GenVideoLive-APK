@@ -354,6 +354,30 @@ async function saveQueue(env,record) {
 async function updateQueue(env,queueId,patch) {
   await firebaseRequest(env,"contentSafetyQueue/"+queueId,"PATCH",patch);
 }
+
+async function listPendingQueue(env) {
+ const data=await firebaseRequest(env,"contentSafetyQueue","GET");
+ return Object.entries(data||{}).filter(([id,x])=>x&&x.moderationStatus==="pending_review"&&!x.postId).map(([id,x])=>({id,...x})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+}
+async function requireAdmin(request,env) {
+ if(!env.ADMIN_UID) throw new Error("ADMIN_UID secret configure nahi hai.");
+ const h=request.headers.get("Authorization")||"",token=h.startsWith("Bearer ")?h.slice(7):"";
+ if(!token) throw new Error("Admin login zaroori hai.");
+ const user=await verifyFirebaseToken(token,env.FIREBASE_API_KEY);
+ if(user.localId!==env.ADMIN_UID) throw new Error("Is account ko admin access nahi hai.");
+ return user;
+}
+function adminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Admin</title><style>
+ body{font-family:Arial;background:#10101a;color:white;padding:16px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:12px 0;border-radius:12px}video{width:100%;max-height:350px;background:black}.actions{display:flex;gap:8px}.actions button{flex:1}.muted{background:#44445a}#status{color:#e7b94b}</style></head><body>
+ <h2>Gen Video Live — Admin Review</h2><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+ <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
+ <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
+ $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
+ async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+ async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let v=document.createElement("video");v.controls=true;v.playsInline=true;v.src=x.postData?.videoUrl||x.targetUrl||"";card.append(v);let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}}catch(e){$("status").textContent=e.message}}
+ $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};</script></body></html>`;
+}
 async function publishPost(env,postData) {
   const data=await firebaseRequest(env,"posts","POST",postData);
   if(!data?.name) throw new Error("Approved video Firebase posts mein publish nahi hui.");
@@ -389,6 +413,29 @@ export default {
             !!env.ACRCLOUD_ACCESS_SECRET
         }
       });
+    }
+
+
+    if(request.method==="GET" && url.pathname==="/admin") return new Response(adminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    if(request.method==="GET" && url.pathname==="/admin/queue") {
+      try { await requireAdmin(request,env); return json({ok:true,items:await listPendingQueue(env)}); }
+      catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/review") {
+      try {
+        await requireAdmin(request,env);
+        const b=await request.json(),id=String(b.queueId||""),decision=String(b.decision||"");
+        if(!/^[A-Za-z0-9_-]{5,100}$/.test(id)||!["approve","reject"].includes(decision)) return json({error:"Review request valid nahi hai."},400);
+        const record=await firebaseRequest(env,"contentSafetyQueue/"+id,"GET");
+        if(!record||record.moderationStatus!=="pending_review") return json({error:"Review item pending nahi hai ya process ho chuka hai."},409);
+        const patch={moderationStatus:decision==="approve"?"approved":"rejected",status:decision==="approve"?"approved":"rejected",reviewedAt:Date.now()};
+        if(decision==="approve") {
+          if(!record.postData?.videoUrl||!record.postData?.ownerId) return json({error:"Queue post data mukammal nahi."},400);
+          const postId=await publishPost(env,{...record.postData,moderationStatus:"approved",moderationEngine:"cloudflare-manual-review",moderatedAt:Date.now()});
+          patch.postId=postId;patch.publishedAt=Date.now();
+        }
+        await updateQueue(env,id,patch);return json({ok:true,decision,postId:patch.postId||null});
+      } catch(e) { return json({error:safeMessage(e)},401); }
     }
 
     if (
