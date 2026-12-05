@@ -3883,7 +3883,7 @@ export default function App() {
             </View>}
             {(audioPrecheck||videoPrecheck)&&<View style={{backgroundColor:"#f3f3f3",borderRadius:13,padding:13,marginTop:13}}>
               <Text style={{color:"#111",fontSize:15,fontWeight:"900"}} translate>Check report</Text>
-              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}} translate>Copyright fingerprint result: service not connected; copyright clearance confirm nahi hui.</Text></View>}
+              {audioCopyrightCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Audio / copyright check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{audioPrecheck?.score!=null?`Audio track technical score: ${audioPrecheck.score}/100`:checkStatus(audioPrecheck,"Audio")}</Text><Text style={{color:"#9a6500",fontSize:11,marginTop:3}} translate>Copyright fingerprint scan video upload ke baad moderation service par chalega; yeh local audio score copyright clearance nahi hai.</Text></View>}
               {videoQualityCheckEnabled&&<View style={{paddingVertical:8}}><Text style={{color:"#111",fontWeight:"800"}} translate>Video quality check</Text><Text style={{color:"#444",fontSize:12,marginTop:4}}>{videoPrecheck?.score!=null?`Video quality score: ${videoPrecheck.score}/100`:checkStatus(videoPrecheck,"Video")}</Text>{!!videoPrecheck?.message&&<Text style={{color:"#a34b00",fontSize:11,marginTop:3}}>{videoPrecheck.message}</Text>}</View>}
             </View>}
             <TouchableOpacity onPress={runEnabledChecks} disabled={precheckRunning||!directVideo?.uri} style={{height:48,borderRadius:13,backgroundColor:"#222",alignItems:"center",justifyContent:"center",marginTop:13,opacity:precheckRunning?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{precheckRunning?"Checking...":"Run enabled checks"}</Text></TouchableOpacity>
@@ -3973,10 +3973,10 @@ export default function App() {
             <Text style={{color:C.white,fontSize:15,fontWeight:"900"}} translate>🛡 Upload Safety & Quality Pre-check</Text>
             <Text style={{color:C.gray,fontSize:11,lineHeight:17,marginTop:5}} translate>Pehle audio track check, phir video technical quality check hota hai. Copyright fingerprint scan ke liye abhi external provider connect nahi hai—score copyright clearance nahi hai.</Text>
             <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:10}}>
-              <Text style={{color:C.white,fontWeight:"800"}} translate>1. Audio / Copyright check</Text>
+              <Text style={{color:C.white,fontWeight:"800"}} translate>1. Copyright fingerprint check</Text>
               <Text style={{color:audioPrecheck?.status==="passed"?C.green:C.gray,fontSize:12,marginTop:5}}>{audioPrecheck?.score!=null?`Audio technical score: ${audioPrecheck.score}/100`:audioPrecheck?.message||"Abhi check nahi hua"}</Text>
               {!!audioPrecheck?.message&&<Text style={{color:C.gray,fontSize:11,marginTop:4}}>{audioPrecheck.message}</Text>}
-              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}} translate>Copyright result: Provider connection required</Text>
+              <Text style={{color:"#f0c46a",fontSize:10,marginTop:5}} translate>Copyright fingerprint scan upload ke baad chalega</Text>
             </View>
             <View style={{padding:10,backgroundColor:C.card2,borderRadius:10,marginTop:8}}>
               <Text style={{color:C.white,fontWeight:"800"}} translate>2. Video quality check</Text>
