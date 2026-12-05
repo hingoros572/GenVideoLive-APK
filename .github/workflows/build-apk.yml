@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/share-repost-inbox
+      - feature/ai-help-admin-connection
   pull_request:
     branches:
       - main
