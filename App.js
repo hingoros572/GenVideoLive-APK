@@ -312,7 +312,7 @@ async function translateUserGeneratedText(value) {
   return translated;
 }
 
-function TranslatableText({text,style,numberOfLines}) {
+function TranslatableText({text,style,numberOfLines,onLongPress}) {
   const [translatedText,setTranslatedText]=useState("");
   const [showTranslated,setShowTranslated]=useState(false);
   const [translating,setTranslating]=useState(false);
@@ -333,7 +333,7 @@ function TranslatableText({text,style,numberOfLines}) {
   }
   return (
     <View style={{alignSelf:"stretch"}}>
-      <Text style={style} numberOfLines={numberOfLines}>{showTranslated?translatedText:String(text||"")}</Text>
+      <Text style={style} numberOfLines={numberOfLines} onLongPress={onLongPress}>{showTranslated?translatedText:String(text||"")}</Text>
       {!!String(text||"").trim()&&<TouchableOpacity onPress={handleTranslate} disabled={translating} activeOpacity={0.75} style={{alignSelf:"flex-start",paddingVertical:3}}>
         <Text style={{color:C.magenta,fontSize:11,fontWeight:"800"}}>{translating?"Translating...":(TRANSLATION_ACTION_LABELS[ACTIVE_APP_LANGUAGE]?.[showTranslated?"original":"translate"]||(showTranslated?"Show original":"Translate"))}</Text>
       </TouchableOpacity>}
@@ -3747,7 +3747,7 @@ export default function App() {
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
-            {!!message.text&&<TranslatableText text={message.text} style={styles.messageText}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
+            {!!message.text&&<TranslatableText text={message.text} style={styles.messageText} onLongPress={async()=>{try{await Clipboard.setStringAsync(String(message.text||""));Alert.alert("Copied","Message text copied.");}catch(error){Alert.alert("Copy failed","Message text copy nahi ho saka.");}}}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
           </View>)}
           {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
         </ScrollView>}
