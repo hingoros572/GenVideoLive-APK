@@ -54,7 +54,8 @@
           "savePhotosPermission": "Gen Video Live ko media save karne ki ijazat dein.",
           "isAccessMediaLocationEnabled": false
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "icon": "./assets/icon.png",
     "splash": {
