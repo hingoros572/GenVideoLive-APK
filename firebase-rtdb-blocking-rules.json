@@ -1,0 +1,114 @@
+{
+  "rules": {
+    "posts": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "followers": {
+      "$creatorId": {
+        ".read": "auth != null",
+        "$followerId": {
+          ".write": "auth != null && auth.uid === $followerId"
+        }
+      }
+    },
+    "following": {
+      "$userId": {
+        ".read": "auth != null && auth.uid === $userId",
+        ".write": "auth != null && auth.uid === $userId"
+      }
+    },
+    "userLikes": {
+      "$userId": {
+        ".read": "auth != null && auth.uid === $userId",
+        ".write": "auth != null && auth.uid === $userId"
+      }
+    },
+    "userSaves": {
+      "$userId": {
+        ".read": "auth != null && auth.uid === $userId",
+        ".write": "auth != null && auth.uid === $userId"
+      }
+    },
+    "users": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "comments": {
+      ".read": "auth != null",
+      "$postId": {
+        ".write": "auth != null"
+      }
+    },
+    "postEngagement": {
+      ".read": "auth != null",
+      "$postId": {
+        "likes": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "saves": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.val() === true"
+          }
+        }
+      }
+    },
+    "reposts": {
+      ".read": "auth != null",
+      "$postId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.child('reposterId').val() === auth.uid && newData.child('originalOwnerId').val() !== auth.uid"
+        }
+      }
+    },
+    "userReposts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$postId": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.child('reposterId').val() === auth.uid && newData.child('postId').val() === $postId"
+        }
+      }
+    },
+    "shares": {
+      ".read": "auth != null",
+      "$postId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.child('userId').val() === auth.uid && (newData.child('destination').val() === 'external' || newData.child('destination').val() === 'in_app')"
+        }
+      }
+    },
+    "messageRequests": {
+      "$recipientId": {
+        ".read": "auth != null && auth.uid === $recipientId",
+        "$senderId": {
+          ".write": "auth != null && ((auth.uid === $senderId && newData.child('requesterId').val() === auth.uid && newData.child('recipientId').val() === $recipientId && newData.child('status').val() === 'pending' && !root.child('users').child($senderId).child('blockedUsers').child($recipientId).exists() && !root.child('users').child($recipientId).child('blockedUsers').child($senderId).exists()) || (auth.uid === $recipientId && !newData.exists()))"
+        }
+      }
+    },
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$chatId": {
+          ".write": "auth != null && (auth.uid === $uid || newData.child('otherUserId').val() === auth.uid)"
+        }
+      }
+    },
+    "messages": {
+      "$chatId": {
+        ".read": "auth != null && root.child('userChats').child(auth.uid).child($chatId).exists() && !root.child('users').child(auth.uid).child('blockedUsers').child(root.child('userChats').child(auth.uid).child($chatId).child('otherUserId').val()).exists() && !root.child('users').child(root.child('userChats').child(auth.uid).child($chatId).child('otherUserId').val()).child('blockedUsers').child(auth.uid).exists()",
+        "$messageId": {
+          ".write": "auth != null && (((root.child('userChats').child(auth.uid).child($chatId).exists() && newData.child('senderId').val() === auth.uid && newData.child('recipientId').val() === root.child('userChats').child(auth.uid).child($chatId).child('otherUserId').val()) && !root.child('users').child(auth.uid).child('blockedUsers').child(newData.child('recipientId').val()).exists() && !root.child('users').child(newData.child('recipientId').val()).child('blockedUsers').child(auth.uid).exists()) || ((newData.child('senderId').val() === root.child('messageRequests').child(auth.uid).child(newData.child('requesterId').val()).child('requesterId').val() && newData.child('recipientId').val() === auth.uid && root.child('messageRequests').child(auth.uid).child(newData.child('requesterId').val()).exists()) && !root.child('users').child(newData.child('requesterId').val()).child('blockedUsers').child(auth.uid).exists() && !root.child('users').child(auth.uid).child('blockedUsers').child(newData.child('requesterId').val()).exists()))"
+        }
+      }
+    }
+  }
+}
