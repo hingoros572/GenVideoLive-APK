@@ -40,7 +40,7 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
-    shouldPlaySound: false,
+    shouldPlaySound: true,
     shouldSetBadge: false
   })
 });
@@ -703,6 +703,55 @@ export default function App() {
   const [loading,setLoading] = useState(false);
 
   const [user,setUser] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    const registerDeviceNotifications = async () => {
+      if (!user?.id || !user?.token || Platform.OS !== "android") return;
+      try {
+        await Notifications.setNotificationChannelAsync("messages", {
+          name: "Messages",
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: "default",
+          vibrationPattern: [0, 180, 100, 180],
+          lightColor: "#ff315f"
+        });
+        await Notifications.setNotificationChannelAsync("calls", {
+          name: "Incoming calls",
+          importance: Notifications.AndroidImportance.MAX,
+          sound: "default",
+          vibrationPattern: [0, 500, 250, 500, 250, 500],
+          lightColor: "#ff315f",
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC
+        });
+        let permission = await Notifications.getPermissionsAsync();
+        if (permission.status !== "granted") permission = await Notifications.requestPermissionsAsync();
+        if (permission.status !== "granted") return;
+        const deviceTokenResult = await Notifications.getDevicePushTokenAsync();
+        const deviceToken = deviceTokenResult?.data;
+        if (!deviceToken || cancelled) return;
+        const safeTokenKey = String(deviceToken).replace(/[.#$\\/\\[\\]]/g, "_");
+        const payload = {
+          token: String(deviceToken),
+          platform: "android",
+          updatedAt: Date.now(),
+          app: "gen-video-live"
+        };
+        const response = await fetch(`${DATABASE_URL}/deviceTokens/${encodeURIComponent(user.id)}/${encodeURIComponent(safeTokenKey)}.json?auth=${encodeURIComponent(user.token)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error("Device token save failed: " + detail);
+        }
+      } catch (error) {
+        console.log("PUSH TOKEN REGISTRATION ERROR:", error?.message || error);
+      }
+    };
+    registerDeviceNotifications();
+    return () => { cancelled = true; };
+  }, [user?.id, user?.token]);
   const [sessionLoading,setSessionLoading] = useState(true);
 
   useEffect(()=>{
