@@ -5616,7 +5616,7 @@ export default function App() {
               <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName||"User":callInfo?.callerName||"User"}</Text>
               <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
-          </View>
+          </View>}
           {callState==="incoming" ? (
             <View style={styles.callControls}>
               <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}>
