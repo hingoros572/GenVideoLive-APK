@@ -5538,11 +5538,11 @@ export default function App() {
             <Text style={{color:C.gray,fontSize:12}}>{callInfo?.mode==="video"?"Video Call":"Audio Call"}</Text>
           </View>
           {callState==="incoming"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+            <View style={styles.callAvatar}>{callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
             <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
           </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👑</Text></View>
+            <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
             <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
           </View>:<View style={styles.callVideoStage}>
@@ -5551,7 +5551,7 @@ export default function App() {
               <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
               {!callRemoteStream&&<Text style={[styles.callStatus,{position:"absolute",bottom:20}]}>Doosre user ka video connect ho raha hai...</Text>}
             </>:<>
-              <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+              <View style={styles.callAvatar}>{(callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage)?<Image source={{uri:callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
               <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName:callInfo?.callerName}</Text>
               <Text style={styles.callStatus}>Call connected</Text>
             </>}
@@ -5567,7 +5567,7 @@ export default function App() {
               {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
               {text:"Cancel",style:"cancel"}
             ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
-            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Text style={{color:"#fff",fontSize:25}}>☎</Text><Text style={styles.callControlText}>End</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="End call" style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Ionicons name="call" size={25} color="#fff" style={{transform:[{rotate:"135deg"}]}}/><Text style={styles.callControlText}>End Call</Text></TouchableOpacity>
           </View>}
         </View>
       </Modal>
