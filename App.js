@@ -3836,6 +3836,10 @@ export default function App() {
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
+            {message.type==="call"&&<View style={styles.inboxCallEvent}>
+              <Ionicons name={message.callMode==="video"?"videocam":"call"} size={23} color={C.magenta}/>
+              <View style={{flex:1}}><Text style={styles.inboxCallEventTitle}>{message.callMode==="video"?"Video missed call":"Audio missed call"}</Text><Text style={styles.inboxCallEventSub}>Call ka jawab nahi mila</Text></View>
+            </View>}
             {message.type==="voice"&&message.audioUrl&&<View style={styles.inboxVoiceCard}><VoiceMessagePlayer uri={message.audioUrl} durationMs={message.durationMs||0}/></View>}
             {message.type==="media"&&message.mediaUrl&&<View style={styles.inboxMediaCard}>
               {message.mediaType==="video"?<Video source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} useNativeControls resizeMode={ResizeMode.CONTAIN} shouldPlay={false}/>:<Image source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} resizeMode="contain"/>}
@@ -3902,7 +3906,7 @@ export default function App() {
             const unread=chat.lastMessageSenderId&&chat.lastMessageSenderId!==user.id;
             return <TouchableOpacity key={chat.chatId} style={styles.inboxChatRow} onPress={()=>openInboxConversation(chat)}>
               <View style={styles.inboxAvatar}>{profile.profileImage?<Image source={{uri:profile.profileImage}} style={styles.inboxAvatarImage}/>:<Text translate>👤</Text>}</View>
-              <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageType==="media"?(chat.lastMessageText||"📎 Media"):chat.lastMessageText||"Start a conversation"}</Text></View>
+              <View style={{flex:1}}><Text style={styles.inboxChatName}>{chat.otherUsername||profile.username||"User"}</Text><Text numberOfLines={1} style={styles.inboxPreview}>{chat.lastMessageType==="video"?"🎬 Shared a video":chat.lastMessageType==="call"?(chat.lastMessageText||"📞 Call"):chat.lastMessageType==="voice"?"🎙️ Voice message":chat.lastMessageType==="media"?(chat.lastMessageText||"📎 Media"):chat.lastMessageText||"Start a conversation"}</Text></View>
               <View style={styles.inboxChatMeta}>{unread&&<View style={styles.inboxUnreadDot}/>}<Text style={styles.inboxTime}>{chat.lastMessageAt?new Date(chat.lastMessageAt).toLocaleDateString():""}</Text></View>
             </TouchableOpacity>;
           })}
@@ -4397,8 +4401,18 @@ export default function App() {
         callId,roomId:callId,mode,
         callerId:String(user.id),callerName:username||"User",
         recipientId:String(selectedChat.otherUserId),recipientName:selectedChat.otherUsername||"User",
+        chatId:selectedChat.chatId,
+        callerProfileImage:profileImage||"",
+        recipientProfileImage:userProfiles[selectedChat.otherUserId]?.profileImage||people.find(person=>person.id===selectedChat.otherUserId)?.profileImage||"",
         status:"ringing",createdAt:Date.now()
       };
+      if(!call.recipientProfileImage){
+        try{
+          const profileResponse=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(call.recipientId)}.json?auth=${encodeURIComponent(user.token)}`);
+          const profileData=await profileResponse.json();
+          if(profileResponse.ok&&profileData?.profileImage)call.recipientProfileImage=profileData.profileImage;
+        }catch(error){}
+      }
       activeCallRef.current=call;setCallInfo(call);setCallState("calling");setCallMuted(false);setCallCameraOn(true);
       await updateCallRecords(call,"ringing");
     } catch(error) {
@@ -4484,6 +4498,35 @@ export default function App() {
     setCallInfo(null);setCallState("idle");setCallRemoteStream("");setCallMuted(false);setCallCameraOn(true);
   }
 
+  async function saveMissedCallToInbox(call) {
+    if(!call?.chatId||!user?.token)return;
+    const now=Date.now();
+    const isVideo=call.mode==="video";
+    const label=isVideo?"Video missed call":"Audio missed call";
+    const event={
+      type:"call",callMode:call.mode,callStatus:"missed",
+      senderId:String(user.id),senderUsername:username||"User",
+      recipientId:String(call.recipientId),recipientUsername:call.recipientName||"User",
+      text:label,createdAt:now,seen:false
+    };
+    const messageId="call_"+call.callId;
+    const messageResponse=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(call.chatId)}/${encodeURIComponent(messageId)}.json?auth=${encodeURIComponent(user.token)}`,{
+      method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(event)
+    });
+    const messageResult=await messageResponse.json();
+    if(!messageResponse.ok)throw new Error(messageResult?.error||"Missed call message save nahi hua.");
+    const patch={
+      lastMessageType:"call",lastMessageText:(isVideo?"📹 ":"📞 ")+label,
+      lastMessageAt:now,lastMessageSenderId:String(user.id)
+    };
+    const updates=await Promise.all([
+      fetch(`${DATABASE_URL}/userChats/${encodeURIComponent(user.id)}/${encodeURIComponent(call.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)}),
+      fetch(`${DATABASE_URL}/userChats/${encodeURIComponent(call.recipientId)}/${encodeURIComponent(call.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)})
+    ]);
+    if(updates.some(response=>!response.ok))console.log("MISSED CALL CHAT PREVIEW UPDATE FAILED");
+    setUserChats(old=>({...old,[call.chatId]:{...(old[call.chatId]||{}),...patch}}));
+  }
+
   async function acceptIncomingCall() {
     const call=activeCallRef.current;
     if(!call)return;
@@ -4543,7 +4586,10 @@ export default function App() {
             if(current.callerId===String(user.id)&&own.status==="rejected")Alert.alert("Call","Doosre user ne call reject kar di.");
             await finishCallLocal();
           } else if(own?.status==="ringing"&&current.callerId===String(user.id)&&Date.now()-(own.createdAt||Date.now())>35000) {
-            try{await updateCallRecords(own,"missed");}catch(e){}
+            try{
+              await updateCallRecords(own,"missed");
+              await saveMissedCallToInbox(own);
+            }catch(e){console.log("MISSED CALL SAVE:",e?.message||e);}
             Alert.alert("Call","Jawab nahi mila. Call missed ho gayi.");
             await finishCallLocal();
           }
@@ -5368,11 +5414,11 @@ export default function App() {
             <Text style={{color:C.gray,fontSize:12}}>{callInfo?.mode==="video"?"Video Call":"Audio Call"}</Text>
           </View>
           {callState==="incoming"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+            <View style={styles.callAvatar}>{callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
             <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
           </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👑</Text></View>
+            <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
             <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
           </View>:<View style={styles.callVideoStage}>
@@ -5381,7 +5427,7 @@ export default function App() {
               <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
               {!callRemoteStream&&<Text style={[styles.callStatus,{position:"absolute",bottom:20}]}>Doosre user ka video connect ho raha hai...</Text>}
             </>:<>
-              <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+              <View style={styles.callAvatar}>{(callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage)?<Image source={{uri:callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
               <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName:callInfo?.callerName}</Text>
               <Text style={styles.callStatus}>Call connected</Text>
             </>}
@@ -5397,7 +5443,7 @@ export default function App() {
               {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
               {text:"Cancel",style:"cancel"}
             ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
-            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Text style={{color:"#fff",fontSize:25}}>☎</Text><Text style={styles.callControlText}>End</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="End call" style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Ionicons name="call" size={25} color="#fff" style={{transform:[{rotate:"135deg"}]}}/><Text style={styles.callControlText}>End Call</Text></TouchableOpacity>
           </View>}
         </View>
       </Modal>
@@ -5976,7 +6022,11 @@ const createStyles=()=>StyleSheet.create({
   callVideoStage:{flex:1,width:"100%",justifyContent:"center",alignItems:"center",gap:12},
   callRemoteView:{width:"100%",height:"100%",backgroundColor:"#21172d",borderRadius:18,overflow:"hidden"},
   callLocalView:{position:"absolute",right:14,top:18,width:108,height:150,borderRadius:14,overflow:"hidden",backgroundColor:"#30263c",zIndex:5},
-  callAvatar:{width:112,height:112,borderRadius:56,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:C.magenta},
+  callAvatar:{width:112,height:112,borderRadius:56,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:C.magenta,overflow:"hidden"},
+  callAvatarImage:{width:"100%",height:"100%",borderRadius:56},
+  inboxCallEvent:{minWidth:190,flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#30263c",borderRadius:13,padding:12,marginTop:4},
+  inboxCallEventTitle:{color:C.white,fontSize:14,fontWeight:"900"},
+  inboxCallEventSub:{color:C.gray,fontSize:11,marginTop:4},
   callName:{color:C.white,fontSize:22,fontWeight:"900",marginTop:16},
   callStatus:{color:C.gray,fontSize:13,marginTop:8},
   callControls:{width:"100%",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:18,paddingBottom:24},
