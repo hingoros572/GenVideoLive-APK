@@ -2596,14 +2596,37 @@ export default function App() {
         const extractedAudioPath=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.m4a`;
         await MediaEngine.extractAudio(sourceDownload.uri,extractedAudioPath);
         const mixedOutputPath=`${FileSystem.cacheDirectory}gen-live-mixed-${Date.now()}.mp4`;
-        const mixedResult=await MediaEngine.exportComposition({
-          videoPath:selectedVideo.uri,
-          outputPath:mixedOutputPath,
-          duration:Number(selectedVideo.duration)||undefined,
-          musicPath:extractedAudioPath,
-          musicVolume:Math.max(0,Math.min(100,selectedSoundVolume))/100,
-          originalVolume:0,
-          quality:"high"
+        const mixDuration=selectedDurationSeconds||30;
+        const outputWidth=Number(selectedVideo.width)>0?Math.round(Number(selectedVideo.width)):1080;
+        const outputHeight=Number(selectedVideo.height)>0?Math.round(Number(selectedVideo.height)):1920;
+        const mixedResult=await MediaEngine.composeCompositeVideo({
+          outputUri:mixedOutputPath,
+          width:outputWidth,
+          height:outputHeight,
+          frameRate:30,
+          quality:"high",
+          enablePassthrough:false,
+          tracks:[
+            {
+              type:"video",
+              clips:[{
+                uri:selectedVideo.uri,
+                startTime:0,
+                duration:mixDuration,
+                resizeMode:"cover",
+                volume:0
+              }]
+            },
+            {
+              type:"audio",
+              clips:[{
+                uri:extractedAudioPath,
+                startTime:0,
+                duration:mixDuration,
+                volume:Math.max(0,Math.min(100,selectedSoundVolume))/100
+              }]
+            }
+          ]
         });
         if(!mixedResult) throw new Error("Selected sound wali video tayyar nahi ho saki.");
         videoUploadUri=mixedResult;
