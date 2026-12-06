@@ -4410,6 +4410,12 @@ export default function App() {
     joinedCallRef.current=call.callId;
     setCallInfo(call);setCallState("connecting");setCallRemoteStream("");
     try {
+      const microphonePermission=await Audio.requestPermissionsAsync();
+      if(!microphonePermission.granted)throw new Error("Call ke liye microphone permission allow karein.");
+      if(call.mode==="video") {
+        const cameraPermission=await Camera.requestCameraPermissionsAsync();
+        if(!cameraPermission.granted)throw new Error("Video call ke liye camera permission allow karein.");
+      }
       const tokenResponse=await fetch(HELP_CHAT_API_URL+"/zego/token",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({})});
       const tokenData=await tokenResponse.json();
       if(!tokenResponse.ok||!tokenData?.token||!tokenData?.appId)throw new Error(tokenData?.error||"Secure ZEGO token nahi mila.");
