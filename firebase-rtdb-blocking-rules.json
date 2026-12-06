@@ -118,6 +118,12 @@
           ".validate": "newData.hasChildren(['callId','roomId','mode','callerId','recipientId','status','createdAt']) && newData.child('callId').val() === $callId && newData.child('mode').val().matches(/^(audio|video)$/) && newData.child('status').val().matches(/^(ringing|accepted|rejected|ended|missed)$/) && (newData.child('callerId').val() === $uid || newData.child('recipientId').val() === $uid)"
         }
       }
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (auth.uid === $uid || newData.child('actorId').val() === auth.uid)"
+      }
     }
   }
 }
