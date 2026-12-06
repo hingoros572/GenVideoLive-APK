@@ -2198,7 +2198,13 @@ export default function App() {
         };
       }));
       const videos=picked.filter(asset=>asset.type==="video"),photos=picked.filter(asset=>asset.type==="image");
-      if(addingToTimeline) {
+      if(selectedSound && !addingToTimeline) {
+        if(!videos.length) return Alert.alert("Video required","Use This Sound ke liye gallery se video select karein.");
+        const soundVideo=videos[0];
+        setSelectedCreateMedia([soundVideo]); setCreatePhotos([]); setSelectedVideo(soundVideo);
+        setSelectedTimelineIndex(0); setAddingToTimeline(false); setOriginalVideoVolume(0); setCreateStep("camera");
+        await stopCameraSelectedSound(); await startCameraSelectedSound();
+      } else if(addingToTimeline) {
         setSelectedCreateMedia(old=>{const merged=[...old,...picked.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))];setSelectedTimelineIndex(Math.max(0,merged.length-1));return merged.slice(0,15);});
         setCreatePhotos(old=>[...old,...photos.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))]);
         if(videos.length)setSelectedVideo(old=>old||videos[0]);
@@ -2268,7 +2274,7 @@ export default function App() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
-      if(selectedSound) await startCameraSelectedSound();
+      if(selectedSound) { await stopCameraSelectedSound(); await startCameraSelectedSound(); }
       setRecordingSeconds(0);
       setIsRecording(true);
       const recordingStartedAt=Date.now();
@@ -4133,6 +4139,7 @@ export default function App() {
         <View style={{flex:1,backgroundColor:"#000"}}>
           {cameraPermissionGranted ? (
             <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={()=>{setTimeout(async()=>{try{if(!cameraFilterThumbUri&&cameraRef.current){const snap=await cameraRef.current.takePictureAsync({quality:0.35,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}}catch(e){console.log("Filter thumbnail capture:",e?.message||e);}},700)}}>
+              {selectedSound && selectedVideo?.uri && <Video source={{uri:selectedVideo.uri}} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} resizeMode={ResizeMode.CONTAIN} shouldPlay isLooping isMuted useNativeControls={false}/>}
               <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
                 <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
@@ -4158,7 +4165,7 @@ export default function App() {
                   {cameraCaptureMode==="video"&&!isRecording&&<View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7,marginBottom:7}}>{[10,15,20,25,30].map(seconds=><TouchableOpacity key={seconds} onPress={()=>setRecordingDurationLimit(seconds)} style={{paddingHorizontal:10,paddingVertical:6,borderRadius:14,backgroundColor:recordingDurationLimit===seconds?C.pink:"#0009",borderWidth:1,borderColor:recordingDurationLimit===seconds?"#fff":"#ffffff66"}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{seconds}s</Text></TouchableOpacity>)}</View>}
                   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",width:"100%",paddingTop:3}}>
                     <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="photo"?"PHOTO":isRecording?"● REC":"VIDEO"}</Text></View>
-                    <TouchableOpacity onPress={()=>cameraCaptureMode==="photo"?captureCameraPhoto():(isRecording?stopCameraRecording():recordVideo())} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>selectedSound && selectedVideo?.uri ? (async()=>{await stopCameraSelectedSound();setCreateStep("selected");})() : cameraCaptureMode==="photo"?captureCameraPhoto():(isRecording?stopCameraRecording():recordVideo())} activeOpacity={0.8} style={{width:86,height:86,borderRadius:43,borderWidth:6,borderColor:"#fff",alignItems:"center",justifyContent:"center",backgroundColor:isRecording?C.pink:"#ffffff33"}}><View style={{width:isRecording?28:60,height:isRecording?28:60,borderRadius:isRecording?6:30,backgroundColor:isRecording?C.white:C.pink}}/></TouchableOpacity>
                     <View style={{width:64,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{cameraCaptureMode==="video"&&!isRecording?`${recordingDurationLimit}s MAX`:(cameraFilters.find(x=>x.slug===cameraFilter)?.name||"CLEAR").toUpperCase()}</Text></View>
                   </View>
                   {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}}>{`● REC  00:${String(Math.max(0,recordingDurationLimit-recordingSeconds)).padStart(2,"0")} LEFT`}</Text>}
@@ -4191,7 +4198,7 @@ export default function App() {
                   {!showCameraFilters&&<TouchableOpacity onPress={()=>setShowCameraFilters(true)} style={{alignSelf:"flex-start",backgroundColor:"#171323",borderWidth:2,borderColor:"#a83cff",borderRadius:24,paddingHorizontal:18,paddingVertical:10,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>✦ FILTERS  ⌃</Text></TouchableOpacity>}
                 <View style={{height:66,backgroundColor:"#050505",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:3}}>
                   <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}} translate>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}} translate>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
-                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else Alert.alert("Camera ready","Beech wala gol button dabakar recording shuru karein.");}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}} translate>CAMERA</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else {setSelectedVideo(null);setSelectedCreateMedia([]);setCreatePhotos([]);stopCameraSelectedSound();}}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}} translate>CAMERA</Text></TouchableOpacity>
                   <TouchableOpacity onPress={()=>setShowCameraFilters(v=>!v)} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}}>{showCameraFilters?"FILTERS OPEN":"FILTERS"}</Text></TouchableOpacity>
                 </View>
               </View>
@@ -5212,7 +5219,7 @@ export default function App() {
           <TouchableOpacity onPress={()=>setSoundSaved(v=>!v)} style={{flex:1,borderRadius:28,backgroundColor:"#f1f1f1",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
             <Text style={{fontSize:19,color:"#111"}} translate>♫</Text><Text style={{fontSize:16,fontWeight:"900",color:"#111"}} translate>Jam Sound</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={()=>{setSelectedSound(soundTitle);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setPage("Create");setCreateStep("camera");chooseVideoFromGallery();}} style={{flex:1,borderRadius:28,backgroundColor:"#ff2458",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
+          <TouchableOpacity onPress={()=>{setSelectedSound(soundTitle);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setPage("Create");setCreateStep("camera");}} style={{flex:1,borderRadius:28,backgroundColor:"#ff2458",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7}}>
             <Text style={{fontSize:19,color:"#fff"}} translate>▣</Text><Text style={{fontSize:16,fontWeight:"900",color:"#fff"}} translate>Use sound</Text>
           </TouchableOpacity>
         </View>
