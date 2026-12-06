@@ -2202,8 +2202,8 @@ export default function App() {
         if(!videos.length) return Alert.alert("Video required","Use This Sound ke liye gallery se video select karein.");
         const soundVideo=videos[0];
         setSelectedCreateMedia([soundVideo]); setCreatePhotos([]); setSelectedVideo(soundVideo);
-        setSelectedTimelineIndex(0); setAddingToTimeline(false); setOriginalVideoVolume(0); setCreateStep("camera");
-        await stopCameraSelectedSound(); await startCameraSelectedSound();
+        setSelectedTimelineIndex(0); setAddingToTimeline(false); setOriginalVideoVolume(0);
+        await stopCameraSelectedSound(); setCreateStep("selected");
       } else if(addingToTimeline) {
         setSelectedCreateMedia(old=>{const merged=[...old,...picked.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))];setSelectedTimelineIndex(Math.max(0,merged.length-1));return merged.slice(0,15);});
         setCreatePhotos(old=>[...old,...photos.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))]);
