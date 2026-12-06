@@ -22,6 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
@@ -686,7 +687,7 @@ function VoiceMessagePlayer({ uri, durationMs=0 }) {
   </View>;
 }
 
-export default function App() {
+function AppContent() {
   const [showIntro,setShowIntro] = useState(true);
   const introGen = useRef(new Animated.Value(0)).current;
   const introVideo = useRef(new Animated.Value(0)).current;
@@ -5589,7 +5590,7 @@ export default function App() {
   if(!user) return renderLogin();
 
   if(playingPost) return (
-    <View style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]}>
+    <SafeAreaView style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} edges={["bottom"]}>
       <StatusBar backgroundColor="#000" barStyle="light-content" hidden={true}/>
       {renderVideoPlayer()}
       <Modal visible={!!callState&&callState!=="idle"} animationType="slide" onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
@@ -5698,12 +5699,12 @@ export default function App() {
           </KeyboardAvoidingView>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 
   return (
     <GestureHandlerRootView style={{flex:1}}>
-    <View style={styles.app}>
+    <SafeAreaView style={styles.app} edges={["bottom"]}>
       <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
@@ -5862,14 +5863,14 @@ export default function App() {
           />
         </View>
       )}
-    </View>
+    </SafeAreaView>
     </GestureHandlerRootView>
   );
 }
 
 // STYLES
 const createStyles=()=>StyleSheet.create({
-  app:{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||24):0,paddingBottom:Platform.OS==="android"?24:0},
+  app:{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||24):0,paddingBottom:0},
   launchScreen:{flex:1,backgroundColor:"#100019",alignItems:"center",justifyContent:"center",padding:24},
   launchLogo:{width:150,height:150,marginBottom:18},
   launchTitle:{color:C.white,fontSize:24,fontWeight:"900",letterSpacing:2},
@@ -6272,3 +6273,11 @@ const createStyles=()=>StyleSheet.create({
   recipientSend:{color:C.magenta,fontSize:13,fontWeight:"900"}
 });
 let styles=createStyles();
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
