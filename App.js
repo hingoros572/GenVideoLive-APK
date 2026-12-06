@@ -624,7 +624,7 @@ function ReelCard({
         )}
 
         <TouchableOpacity style={styles.audioDiscButton} onPress={onSound} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Open sound details">
-          <SpinningDisc avatarUrl={reel.avatarUrl} isPlaying={!!isActive}/>
+          <SpinningDisc avatarUrl={reel.soundAvatarUrl||reel.avatarUrl} isPlaying={!!isActive}/>
         </TouchableOpacity>
       </View>
     </View>
@@ -2513,8 +2513,9 @@ export default function App() {
       if(selectedVideo?.uri) {
       const formData=new FormData();
       let videoUploadUri=selectedVideo.uri;
-      if(selectedSound && soundSourceVideoUrl) {
-        setUploadStage("Selected sound aur original video ki awaaz mix ho rahi hain...");
+      if(selectedSound) {
+        if(!soundSourceVideoUrl) throw new Error("Selected sound ka original audio source nahi mila. Sound dobara open karke Use sound karein.");
+        setUploadStage("Selected sound add ho raha hai; original video audio band rahegi...");
         if(!MediaEngine.isAvailable()) throw new Error("Audio mixing module native APK mein available nahi hai. Naya Android build zaroori hai.");
         const sourceVideoPath=`${FileSystem.cacheDirectory}sound-source-${Date.now()}.mp4`;
         const sourceDownload=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
@@ -2528,10 +2529,10 @@ export default function App() {
           duration:Number(selectedVideo.duration)||undefined,
           musicPath:extractedAudioPath,
           musicVolume:Math.max(0,Math.min(100,selectedSoundVolume))/100,
-          originalVolume:Math.max(0,Math.min(100,originalVideoVolume))/100,
+          originalVolume:0,
           quality:"high"
         });
-        if(!mixedResult) throw new Error("Dono awaazon wali video tayyar nahi ho saki.");
+        if(!mixedResult) throw new Error("Selected sound wali video tayyar nahi ho saki.");
         videoUploadUri=mixedResult;
       }
 
@@ -2593,8 +2594,10 @@ export default function App() {
         music:selectedSound||"Original Sound",
         soundSourcePostId:selectedSound?soundSourcePostId:"",
         soundCreator:selectedSound?soundCreator:"",
+        soundAvatarUrl:selectedSound?soundAvatarUrl:"",
+        soundSourceCreatorId:selectedSound?(allReels.find(item=>item.id===soundSourcePostId)?.ownerId||""):"",
         selectedSoundVolume:selectedSound?selectedSoundVolume:0,
-        originalVideoVolume:selectedSound?originalVideoVolume:100,
+        originalVideoVolume:selectedSound?0:100,
         hashtags:postHashtags.trim(),
         mention:postMention.trim(),
         postLocation:postLocation.trim(),
@@ -2922,12 +2925,14 @@ export default function App() {
   }
 
   function openSound(reel) {
+    const sourceId=reel.soundSourcePostId||reel.id||"";
+    const sourceReel=allReels.find(item=>item.id===sourceId)||reel;
     setSoundReturnPage("Home");
     setSoundTitle(reel.music||"Original Sound");
-    setSoundCreator(reel.creator||"Gen Video Live");
-    setSoundAvatarUrl(reel.avatarUrl||"");
-    setSoundSourceVideoUrl(reel.videoUrl||"");
-    setSoundSourcePostId(reel.id||"");
+    setSoundCreator(reel.soundCreator||sourceReel.creator||"Gen Video Live");
+    setSoundAvatarUrl(reel.soundAvatarUrl||sourceReel.avatarUrl||"");
+    setSoundSourceVideoUrl(sourceReel.videoUrl||reel.videoUrl||"");
+    setSoundSourcePostId(sourceId);
     setPage("Sound");
   }
 
@@ -4202,14 +4207,12 @@ export default function App() {
               </View>
             </View>
             <View style={{gap:7}}>
-              <Text style={{color:C.white,fontWeight:"800"}}>Original Video Sound · {originalVideoVolume}%</Text>
-              <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.max(0,v-5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>−</Text></TouchableOpacity>
-                <View style={{flex:1,height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}><View style={{width:`${originalVideoVolume}%`,height:9,backgroundColor:C.green}}/></View>
-                <TouchableOpacity onPress={()=>setOriginalVideoVolume(v=>Math.min(100,v+5))} style={{width:38,height:38,borderRadius:10,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:22}} translate>＋</Text></TouchableOpacity>
+              <Text style={{color:C.white,fontWeight:"800"}}>Original Video Sound · 0% (Off)</Text>
+              <View style={{height:9,borderRadius:9,backgroundColor:C.card2,overflow:"hidden"}}>
+                <View style={{width:"0%",height:9,backgroundColor:C.green}}/>
               </View>
             </View>
-            <Text style={{color:C.gray,fontSize:11}} translate>− aur ＋ se har awaaz 0% se 100% tak alag adjust karein.</Text>
+            <Text style={{color:C.gray,fontSize:11}} translate>Selected sound chalega; aapki nayi video ki original awaaz band rahegi.</Text>
           </View> : null}
           <Button title="Continue to Post Settings" onPress={()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("location");}}/>
         </View>}
