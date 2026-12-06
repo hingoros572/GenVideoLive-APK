@@ -659,8 +659,15 @@ function VoiceMessagePlayer({ uri, durationMs=0 }) {
     try{
       if(!soundRef.current)throw new Error("Voice note load nahi hui.");
       const status=await soundRef.current.getStatusAsync();
-      if(status.isLoaded&&status.isPlaying)await soundRef.current.pauseAsync();
-      else await soundRef.current.playAsync();
+      if(!status.isLoaded)throw new Error("Voice note abhi load ho rahi hai.");
+      if(status.isPlaying){
+        await soundRef.current.pauseAsync();
+      }else{
+        const finished=!!status.didJustFinish ||
+          (Number(status.durationMillis)>0 && Number(status.positionMillis)>=Number(status.durationMillis)-250);
+        if(finished)await soundRef.current.setPositionAsync(0);
+        await soundRef.current.playAsync();
+      }
     }catch(error){RNAlert.alert("Voice message",error?.message||"Audio play nahi hui.");}
   };
   const format=ms=>{const s=Math.floor((Number(ms)||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
