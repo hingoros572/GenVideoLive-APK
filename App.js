@@ -5617,19 +5617,29 @@ export default function App() {
               <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
           </View>
-          {callState==="incoming"?<View style={styles.callControls}>
-            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
-          </View>:<View style={styles.callControls}>
-            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
-            {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
-            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
-              ...(callInfo?.mode==="video"?[{text:"Switch camera",onPress:flipCallCamera}]:[]),
-              {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
-              {text:"Cancel",style:"cancel"}
-            ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="End call" style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Ionicons name="call" size={25} color="#fff" style={{transform:[{rotate:"135deg"}]}}/><Text style={styles.callControlText}>End Call</Text></TouchableOpacity>
-          </View>}
+          {callState==="incoming" ? (
+            <View style={styles.callControls}>
+              <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}>
+                <Text style={{color:"#fff",fontSize:25}}>✕</Text>
+                <Text style={styles.callControlText}>Reject</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}>
+                <Text style={{color:"#10101a",fontSize:25}}>☎</Text>
+                <Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.callControls}>
+              {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
+              {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
+              {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
+                ...(callInfo?.mode==="video"?[{text:"Switch camera",onPress:flipCallCamera}]:[]),
+                {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
+                {text:"Cancel",style:"cancel"}
+              ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="End call" style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Ionicons name="call" size={25} color="#fff" style={{transform:[{rotate:"135deg"}]}}/><Text style={styles.callControlText}>End Call</Text></TouchableOpacity>
+            </View>
+          )}
         </View>
       </Modal>
 
