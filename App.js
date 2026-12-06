@@ -725,10 +725,14 @@ export default function App() {
         });
         let permission = await Notifications.getPermissionsAsync();
         if (permission.status !== "granted") permission = await Notifications.requestPermissionsAsync();
-        if (permission.status !== "granted") return;
+        if (permission.status !== "granted") {
+          if (!cancelled) Alert.alert("Push notification setup", "Android notification permission allow nahi hui. Phone Settings mein Gen Video Live ki Notifications ON karein.");
+          return;
+        }
         const deviceTokenResult = await Notifications.getDevicePushTokenAsync();
         const deviceToken = deviceTokenResult?.data;
-        if (!deviceToken || cancelled) return;
+        if (cancelled) return;
+        if (!deviceToken) throw new Error("Android FCM device token generate nahi hua. Firebase Android configuration aur FCM setup check karna hoga.");
         const safeTokenKey = String(deviceToken).replace(/[.#$\\/\\[\\]]/g, "_");
         const payload = {
           token: String(deviceToken),
@@ -746,7 +750,14 @@ export default function App() {
           throw new Error("Device token save failed: " + detail);
         }
       } catch (error) {
-        console.log("PUSH TOKEN REGISTRATION ERROR:", error?.message || error);
+        const detail = String(error?.message || error || "Unknown error").slice(0, 900);
+        console.log("PUSH TOKEN REGISTRATION ERROR:", detail);
+        if (!cancelled) {
+          Alert.alert(
+            "Push notification setup failed",
+            detail + "\n\nIs error ka screenshot bhej dein. Is se pata chalega FCM token ya Firebase database save mein se kahan masla hai."
+          );
+        }
       }
     };
     registerDeviceNotifications();
