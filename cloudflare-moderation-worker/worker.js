@@ -284,6 +284,62 @@ async function acrcloudCheck(videoUrl, env) {
   };
 }
 
+
+// ZEGO Token04 generation. ServerSecret stays in Cloudflare Worker secrets.
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+async function generateZegoToken04(appId, userId, serverSecret, lifetimeSeconds = 3600) {
+  if (!Number.isInteger(appId) || appId <= 0 || appId > 0xffffffff) {
+    throw new Error("ZEGO_APP_ID valid nahi hai.");
+  }
+  if (!userId || userId.length > 128) throw new Error("Firebase user ID valid nahi hai.");
+  const secretBytes = new TextEncoder().encode(serverSecret || "");
+  if (secretBytes.length !== 32) throw new Error("ZEGO_SERVER_SECRET missing hai ya 32 bytes ka nahi hai.");
+
+  const now = Math.floor(Date.now() / 1000);
+  const expire = now + lifetimeSeconds;
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(4));
+  const nonceView = new DataView(nonceBytes.buffer);
+  const nonce = nonceView.getUint32(0, false) & 0x7fffffff;
+  const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+  const randomBytes = crypto.getRandomValues(new Uint8Array(16));
+  const ivText = Array.from(randomBytes, value => alphabet[value % alphabet.length]).join("");
+  const iv = new TextEncoder().encode(ivText);
+
+  // Keep property order and field names identical to ZEGO's Token04 format.
+  const tokenInfo = {
+    app_id: appId,
+    user_id: userId,
+    ctime: now,
+    expire,
+    nonce,
+    payload: ""
+  };
+  const aesKey = await crypto.subtle.importKey(
+    "raw", secretBytes, { name: "AES-CBC" }, false, ["encrypt"]
+  );
+  // Web Crypto AES-CBC applies the PKCS#7 padding used by ZEGO Token04.
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-CBC", iv },
+    aesKey,
+    new TextEncoder().encode(JSON.stringify(tokenInfo))
+  ));
+
+  const packed = new Uint8Array(8 + 2 + iv.length + 2 + encrypted.length);
+  const view = new DataView(packed.buffer);
+  view.setBigUint64(0, BigInt(expire), false);
+  view.setUint16(8, iv.length, false);
+  packed.set(iv, 10);
+  const cipherLengthOffset = 10 + iv.length;
+  view.setUint16(cipherLengthOffset, encrypted.length, false);
+  packed.set(encrypted, cipherLengthOffset + 2);
+  return { token: "04" + bytesToBase64(packed), expire };
+}
+
 let cachedAdminToken = "";
 let cachedAdminTokenExpiry = 0;
 
@@ -434,6 +490,36 @@ export default {
     }
 
 
+
+
+    // Authenticated ZEGO RTC Token04 endpoint. Firebase UID is the ZEGO user ID.
+    if (request.method === "POST" && url.pathname === "/zego/token") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const firebaseToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!firebaseToken) return json({ error: "Login required." }, 401);
+        if (!env.ZEGO_APP_ID || !env.ZEGO_SERVER_SECRET) {
+          return json({ error: "ZEGO token service configuration missing hai." }, 503);
+        }
+        const account = await verifyFirebaseToken(firebaseToken, env.FIREBASE_API_KEY);
+        const appId = Number(env.ZEGO_APP_ID);
+        const generated = await generateZegoToken04(
+          appId,
+          account.localId,
+          env.ZEGO_SERVER_SECRET,
+          3600
+        );
+        return json({
+          ok: true,
+          appId,
+          userId: account.localId,
+          token: generated.token,
+          expiresAt: generated.expire
+        });
+      } catch (error) {
+        return json({ error: safeMessage(error) }, 400);
+      }
+    }
 
     // Authenticated Help Support and AI Help Chat API.
     if ((url.pathname === "/help/history" && request.method === "GET") ||
