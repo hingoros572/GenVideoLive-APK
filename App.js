@@ -1515,6 +1515,19 @@ export default function App() {
     } catch(error) { console.log("NOTIFICATION SAVE ERROR:",error.message); }
   }
 
+  async function sendRemotePush(recipientId,kind,details={}) {
+    if(!user?.token||!recipientId||recipientId===user.id)return;
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/push/send`,{
+        method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},
+        body:JSON.stringify({recipientId,kind,title:details.title||"",body:details.body||""})
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)console.log("REMOTE PUSH ERROR:",result.error||response.status);
+      else if(!result.sent)console.log("REMOTE PUSH NOT SENT:",result.reason||"No registered device");
+    } catch(error) { console.log("REMOTE PUSH ERROR:",error?.message||error); }
+  }
+
   async function markInboxNotificationRead(notificationId) {
     if(!user?.token||!notificationId) return;
     try {
@@ -4474,6 +4487,10 @@ export default function App() {
       }
       activeCallRef.current=call;setCallInfo(call);setCallState("calling");setCallMuted(false);setCallCameraOn(true);
       await updateCallRecords(call,"ringing");
+       await sendRemotePush(call.recipientId,mode==="video"?"video_call":"audio_call",{
+         title:mode==="video"?"Incoming video call":"Incoming audio call",
+         body:(username||"A user")+" is calling you"
+       });
     } catch(error) {
       activeCallRef.current=null;setCallInfo(null);setCallState("idle");
       Alert.alert("Call",error?.message||"Call start nahi hui.");
@@ -4574,6 +4591,9 @@ export default function App() {
     });
     const messageResult=await messageResponse.json();
     if(!messageResponse.ok)throw new Error(messageResult?.error||"Missed call message save nahi hua.");
+     await sendRemotePush(call.recipientId,isVideo?"missed_video_call":"missed_audio_call",{
+       title:label,body:(username||"User")+" ki missed call"
+     });
     const patch={
       lastMessageType:"call",lastMessageText:(isVideo?"📹 ":"📞 ")+label,
       lastMessageAt:now,lastMessageSenderId:String(user.id)
@@ -4716,6 +4736,9 @@ export default function App() {
       if(!r.ok) throw new Error("Firebase message save error: "+(result?.error||r.status));
       const updated={...selectedChat,lastMessageType:isVoice?"voice":mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
       await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:(text||previewText).slice(0,120)});
+       await sendRemotePush(selectedChat.otherUserId,"message",{
+         title:username||"New message",body:(text||previewText).slice(0,120)
+       });
       await Promise.all([
         fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})}),
         fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})})
