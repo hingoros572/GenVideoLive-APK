@@ -126,6 +126,15 @@
           ".write": "auth != null && (auth.uid === $uid || newData.child('actorId').val() === auth.uid)"
         }
       }
+    },
+    "deviceTokens": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$deviceId": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['token','platform','updatedAt']) && newData.child('platform').val() === 'android'"
+        }
+      }
     }
   }
 }
