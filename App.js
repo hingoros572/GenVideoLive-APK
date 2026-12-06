@@ -4,7 +4,7 @@ import {
   View, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, StatusBar, Alert as RNAlert, Text as RNText, I18nManager, Image, Animated, RefreshControl,
   KeyboardAvoidingView, Platform, ActivityIndicator, Modal,
-  Share, Dimensions, Linking
+  Share, Dimensions, Linking, findNodeHandle
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -23,6 +23,7 @@ import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { WebView } from "react-native-webview";
+import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -629,6 +630,53 @@ function ReelCard({
   );
 }
 
+
+function VoiceMessagePlayer({ uri, durationMs=0 }) {
+  const soundRef = useRef(null);
+  const [playing,setPlaying] = useState(false);
+  const [position,setPosition] = useState(0);
+  const [duration,setDuration] = useState(Number(durationMs)||0);
+  useEffect(()=>{
+    let active=true;
+    let sound=null;
+    (async()=>{
+      try{
+        const result=await Audio.Sound.createAsync({uri},{shouldPlay:false},status=>{
+          if(!active||!status.isLoaded)return;
+          setPlaying(!!status.isPlaying);
+          setPosition(status.positionMillis||0);
+          if(status.durationMillis)setDuration(status.durationMillis);
+          if(status.didJustFinish){setPlaying(false);setPosition(0);}
+        });
+        sound=result.sound;
+        soundRef.current=sound;
+      }catch(error){console.log("VOICE MESSAGE LOAD:",error?.message||error);}
+    })();
+    return ()=>{active=false;if(sound){sound.setOnPlaybackStatusUpdate(null);sound.unloadAsync().catch(()=>{});}soundRef.current=null;};
+  },[uri]);
+  const toggle=async()=>{
+    try{
+      if(!soundRef.current)throw new Error("Voice note load nahi hui.");
+      const status=await soundRef.current.getStatusAsync();
+      if(status.isLoaded&&status.isPlaying)await soundRef.current.pauseAsync();
+      else await soundRef.current.playAsync();
+    }catch(error){RNAlert.alert("Voice message",error?.message||"Audio play nahi hui.");}
+  };
+  const format=ms=>{const s=Math.floor((Number(ms)||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
+  return <View style={{minWidth:190,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:7}}>
+    <TouchableOpacity onPress={toggle} style={{width:38,height:38,borderRadius:19,backgroundColor:"#ff4fc8",alignItems:"center",justifyContent:"center"}}>
+      <RNText style={{color:"#fff",fontSize:17,fontWeight:"900"}}>{playing?"Ⅱ":"▶"}</RNText>
+    </TouchableOpacity>
+    <View style={{flex:1}}>
+      <View style={{height:4,borderRadius:4,backgroundColor:"#66506a",overflow:"hidden"}}>
+        <View style={{height:4,width:(duration?Math.min(100,(position/duration)*100):0)+"%",backgroundColor:"#ff4fc8"}}/>
+      </View>
+      <RNText style={{color:"#ddd",fontSize:10,marginTop:5}}>{format(position)} / {format(duration)}</RNText>
+    </View>
+    <RNText style={{fontSize:17}}>🎙️</RNText>
+  </View>;
+}
+
 export default function App() {
   const [showIntro,setShowIntro] = useState(true);
   const introGen = useRef(new Animated.Value(0)).current;
@@ -724,6 +772,20 @@ export default function App() {
   const [chatInputFocused,setChatInputFocused] = useState(false);
   const messageScrollRef = useRef(null);
   const [messageSendingText,setMessageSendingText] = useState(false);
+  const [voiceRecording,setVoiceRecording] = useState(false);
+  const [callState,setCallState] = useState("idle");
+  const [callInfo,setCallInfo] = useState(null);
+  const [callMuted,setCallMuted] = useState(false);
+  const [callCameraOn,setCallCameraOn] = useState(true);
+  const [callRemoteStream,setCallRemoteStream] = useState("");
+  const voiceRecordingRef = useRef(null);
+  const activeCallRef = useRef(null);
+  const joinedCallRef = useRef("");
+  const zegoEngineRef = useRef(null);
+  const localCallViewRef = useRef(null);
+  const remoteCallViewRef = useRef(null);
+  const handledIncomingCallRef = useRef("");
+  const callPollBusyRef = useRef(false);
 
   const [adminSupportThreads,setAdminSupportThreads] = useState([]);
   const [adminPanelReload,setAdminPanelReload] = useState(0);
@@ -3764,12 +3826,13 @@ export default function App() {
   function renderInbox() {
     if(selectedChat)return (
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
-        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>Refresh ↻</Text></TouchableOpacity></View>
+        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Text style={styles.callHeaderIcon}>☎</Text></TouchableOpacity><TouchableOpacity onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Text style={styles.callHeaderIcon}>▣</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
           {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
+            {message.type==="voice"&&message.audioUrl&&<View style={styles.inboxVoiceCard}><VoiceMessagePlayer uri={message.audioUrl} durationMs={message.durationMs||0}/></View>}
             {message.type==="media"&&message.mediaUrl&&<View style={styles.inboxMediaCard}>
               {message.mediaType==="video"?<Video source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} useNativeControls resizeMode={ResizeMode.CONTAIN} shouldPlay={false}/>:<Image source={{uri:message.mediaUrl}} style={styles.inboxMediaPreview} resizeMode="contain"/>}
               <View style={styles.inboxMediaActions}>
@@ -3782,14 +3845,15 @@ export default function App() {
           {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
         </ScrollView>}
         {!!inboxMediaDraft&&<View style={styles.inboxMediaDraftRow}>
-          {inboxMediaDraft.mediaType==="video"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.white,fontSize:24}}>▶</Text></View>:<Image source={{uri:inboxMediaDraft.uri}} style={styles.inboxMediaDraftImage}/>}
-          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":"Photo attached"}</Text>
+          {inboxMediaDraft.mediaType==="video"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.white,fontSize:24}}>▶</Text></View>:inboxMediaDraft.mediaType==="audio"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.magenta,fontSize:23}}>🎙️</Text></View>:<Image source={{uri:inboxMediaDraft.uri}} style={styles.inboxMediaDraftImage}/>}
+          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":inboxMediaDraft.mediaType==="audio"?"Voice message ready":"Photo attached"}</Text>
           <TouchableOpacity onPress={()=>setInboxMediaDraft(null)} disabled={messageSendingText}><Text style={{color:C.pink,fontSize:22,fontWeight:"900"}}>×</Text></TouchableOpacity>
         </View>}
         <View style={styles.messageComposer}>
           <TouchableOpacity onPress={chooseInboxMedia} disabled={messageSendingText||inboxMediaBusy} style={styles.inboxPlusButton}><Text style={styles.inboxPlusText}>+</Text></TouchableOpacity>
           <TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/>
-          <TouchableOpacity style={[styles.messageSendButton,((!messageDraft.trim()&&!inboxMediaDraft)||messageSendingText||inboxMediaBusy)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||inboxMediaBusy||(!messageDraft.trim()&&!inboxMediaDraft)}><Text style={styles.messageSendText}>{messageSendingText||inboxMediaBusy?"...":"Send"}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={toggleVoiceRecording} disabled={messageSendingText||inboxMediaBusy||!!inboxMediaDraft} style={[styles.voiceRecordButton,voiceRecording&&styles.voiceRecordButtonActive]}><Text style={styles.voiceRecordIcon}>{voiceRecording?"■":"🎙"}</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.messageSendButton,((!messageDraft.trim()&&!inboxMediaDraft)||messageSendingText||inboxMediaBusy||voiceRecording)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||inboxMediaBusy||voiceRecording||(!messageDraft.trim()&&!inboxMediaDraft)}><Text style={styles.messageSendText}>{messageSendingText||inboxMediaBusy?"...":"Send"}</Text></TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     );
@@ -4223,9 +4287,10 @@ export default function App() {
 
   async function uploadInboxMediaToCloudinary(asset) {
     const isVideo=asset.mediaType==="video";
-    const endpoint=isVideo?"video":"image";
-    const mimeType=asset.mimeType||(isVideo?"video/mp4":"image/jpeg");
-    const extension=(String(asset.fileName||"").split(".").pop()|| (isVideo?"mp4":"jpg")).toLowerCase();
+    const isAudio=asset.mediaType==="audio";
+    const endpoint=(isVideo||isAudio)?"video":"image";
+    const mimeType=asset.mimeType||(isVideo?"video/mp4":isAudio?"audio/mp4":"image/jpeg");
+    const extension=(String(asset.fileName||"").split(".").pop()|| (isVideo?"mp4":isAudio?"m4a":"jpg")).toLowerCase();
     const formData=new FormData();
     formData.append("file",{
       uri:asset.uri,
@@ -4267,9 +4332,208 @@ export default function App() {
     }
   }
 
+
+  async function startVoiceRecording() {
+    try {
+      const permission=await Audio.requestPermissionsAsync();
+      if(!permission.granted)throw new Error("Voice message record karne ke liye microphone permission allow karein.");
+      await Audio.setAudioModeAsync({allowsRecordingIOS:true,playsInSilentModeIOS:true,shouldDuckAndroid:true});
+      const recording=new Audio.Recording();
+      await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      await recording.startAsync();
+      voiceRecordingRef.current=recording;
+      setVoiceRecording(true);
+    } catch(error) {
+      Alert.alert("Voice Message",error?.message||"Recording start nahi hui.");
+    }
+  }
+
+  async function stopVoiceRecording() {
+    const recording=voiceRecordingRef.current;
+    if(!recording)return;
+    try {
+      const status=await recording.getStatusAsync();
+      await recording.stopAndUnloadAsync();
+      const uri=recording.getURI();
+      voiceRecordingRef.current=null;
+      setVoiceRecording(false);
+      await Audio.setAudioModeAsync({allowsRecordingIOS:false,playsInSilentModeIOS:true});
+      if(!uri)throw new Error("Voice recording file nahi mili.");
+      setInboxMediaDraft({uri,mediaType:"audio",mimeType:"audio/mp4",fileName:"voice-"+Date.now()+".m4a",durationMs:status.durationMillis||0});
+    } catch(error) {
+      voiceRecordingRef.current=null;setVoiceRecording(false);
+      Alert.alert("Voice Message",error?.message||"Recording save nahi hui.");
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if(messageSendingText||inboxMediaBusy)return;
+    if(voiceRecording)await stopVoiceRecording();
+    else if(inboxMediaDraft)Alert.alert("Attachment","Pehle mojooda attachment hata dein.");
+    else await startVoiceRecording();
+  }
+
+  async function updateCallRecords(call,status) {
+    const updated={...call,status,updatedAt:Date.now()};
+    const url=uid=>`${DATABASE_URL}/calls/${encodeURIComponent(uid)}/${encodeURIComponent(call.callId)}.json?auth=${encodeURIComponent(user.token)}`;
+    const responses=await Promise.all([
+      fetch(url(call.callerId),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}),
+      fetch(url(call.recipientId),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)})
+    ]);
+    if(responses.some(response=>!response.ok))throw new Error("Call status Firebase mein save nahi hua. Database Rules check karein.");
+    return updated;
+  }
+
+  async function startOutgoingCall(mode) {
+    if(!selectedChat||callState!=="idle")return;
+    try {
+      if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId))throw new Error("Is user ke saath call allowed nahi hai.");
+      const callId="glv_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
+      const call={
+        callId,roomId:callId,mode,
+        callerId:String(user.id),callerName:username||"User",
+        recipientId:String(selectedChat.otherUserId),recipientName:selectedChat.otherUsername||"User",
+        status:"ringing",createdAt:Date.now()
+      };
+      activeCallRef.current=call;setCallInfo(call);setCallState("calling");setCallMuted(false);setCallCameraOn(true);
+      await updateCallRecords(call,"ringing");
+    } catch(error) {
+      activeCallRef.current=null;setCallInfo(null);setCallState("idle");
+      Alert.alert("Call",error?.message||"Call start nahi hui.");
+    }
+  }
+
+  async function joinZegoCall(call) {
+    if(!call||joinedCallRef.current===call.callId)return;
+    joinedCallRef.current=call.callId;
+    setCallInfo(call);setCallState("connecting");setCallRemoteStream("");
+    try {
+      const tokenResponse=await fetch(HELP_CHAT_API_URL+"/zego/token",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({})});
+      const tokenData=await tokenResponse.json();
+      if(!tokenResponse.ok||!tokenData?.token||!tokenData?.appId)throw new Error(tokenData?.error||"Secure ZEGO token nahi mila.");
+      const engine=await ZegoExpressEngine.createEngineWithProfile({appID:Number(tokenData.appId),scenario:0});
+      zegoEngineRef.current=engine;
+      engine.on("roomStreamUpdate",(roomID,updateType,streamList)=>{
+        if(roomID!==call.roomId||!Array.isArray(streamList))return;
+        streamList.forEach(stream=>{
+          if(stream.user&&String(stream.user.userID)===String(user.id))return;
+          setCallRemoteStream(stream.streamID||"");
+          const tag=findNodeHandle(remoteCallViewRef.current);
+          if(call.mode==="video"&&tag)engine.startPlayingStream(stream.streamID,{reactTag:tag,viewMode:0,backgroundColor:0});
+          else engine.startPlayingStream(stream.streamID);
+        });
+      });
+      engine.on("roomStateUpdate",(roomID,state,errorCode)=>{
+        if(roomID===call.roomId&&Number(state)===0&&Number(errorCode)!==0)Alert.alert("Call","Network ya ZEGO connection mein masla aa gaya.");
+      });
+      await engine.enableCamera(call.mode==="video");
+      const roomConfig={token:tokenData.token,isUserStatusNotify:true};
+      await engine.loginRoom(call.roomId,{userID:String(user.id),userName:String(username||"User")},roomConfig);
+      if(call.mode==="video") {
+        await new Promise(resolve=>setTimeout(resolve,350));
+        const localTag=findNodeHandle(localCallViewRef.current);
+        if(localTag)await engine.startPreview({reactTag:localTag,viewMode:0,backgroundColor:0});
+      }
+      await engine.startPublishingStream("stream_"+call.callId+"_"+String(user.id).replace(/[^A-Za-z0-9_]/g,""));
+      setCallState("active");
+    } catch(error) {
+      joinedCallRef.current="";
+      try{await ZegoExpressEngine.destroyEngine();}catch(e){}
+      zegoEngineRef.current=null;
+      Alert.alert("Call connect nahi hui",error?.message||"ZEGO connection fail hui.");
+      await finishCallLocal();
+    }
+  }
+
+  async function finishCallLocal() {
+    const engine=zegoEngineRef.current;
+    zegoEngineRef.current=null;
+    joinedCallRef.current="";
+    if(engine) {
+      try{await engine.stopPublishingStream();}catch(e){}
+      try{await engine.stopPreview();}catch(e){}
+      try{if(activeCallRef.current?.roomId)await engine.logoutRoom(activeCallRef.current.roomId);}catch(e){}
+      try{await ZegoExpressEngine.destroyEngine();}catch(e){}
+    }
+    activeCallRef.current=null;
+    setCallInfo(null);setCallState("idle");setCallRemoteStream("");setCallMuted(false);setCallCameraOn(true);
+  }
+
+  async function acceptIncomingCall() {
+    const call=activeCallRef.current;
+    if(!call)return;
+    try {
+      const updated=await updateCallRecords(call,"accepted");
+      activeCallRef.current=updated;
+      await joinZegoCall(updated);
+    } catch(error){Alert.alert("Call",error?.message||"Call accept nahi hui.");await finishCallLocal();}
+  }
+
+  async function rejectIncomingCall() {
+    const call=activeCallRef.current;
+    try{if(call)await updateCallRecords(call,"rejected");}catch(error){}
+    await finishCallLocal();
+  }
+
+  async function endActiveCall() {
+    const call=activeCallRef.current;
+    try{if(call)await updateCallRecords(call,"ended");}catch(error){}
+    await finishCallLocal();
+  }
+
+  async function toggleCallMute() {
+    const engine=zegoEngineRef.current;if(!engine)return;
+    const next=!callMuted;
+    try{await engine.muteMicrophone(next);setCallMuted(next);}catch(error){Alert.alert("Call","Microphone setting change nahi hui.");}
+  }
+
+  async function toggleCallCamera() {
+    const engine=zegoEngineRef.current;if(!engine)return;
+    const next=!callCameraOn;
+    try{await engine.enableCamera(next);setCallCameraOn(next);}catch(error){Alert.alert("Call","Camera setting change nahi hui.");}
+  }
+
+  useEffect(()=>{
+    if(!user?.id||!user?.token)return;
+    let active=true;
+    const poll=async()=>{
+      if(!active||callPollBusyRef.current)return;
+      callPollBusyRef.current=true;
+      try {
+        const response=await fetch(`${DATABASE_URL}/calls/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`);
+        const data=await response.json();
+        if(!response.ok)throw new Error("Call notifications load nahi huin.");
+        const records=Object.entries(data||{}).map(([id,item])=>({callId:id,...item}));
+        const incoming=records.filter(item=>item.recipientId===String(user.id)&&item.status==="ringing").sort((x,y)=>(y.createdAt||0)-(x.createdAt||0))[0];
+        if(incoming&&handledIncomingCallRef.current!==incoming.callId&&callState==="idle"&&!activeCallRef.current) {
+          handledIncomingCallRef.current=incoming.callId;
+          activeCallRef.current=incoming;setCallInfo(incoming);setCallState("incoming");
+        }
+        const current=activeCallRef.current;
+        if(current) {
+          const own=records.find(item=>item.callId===current.callId);
+          if(own?.status==="accepted"&&current.callerId===String(user.id)&&joinedCallRef.current!==current.callId) {
+            activeCallRef.current=own;await joinZegoCall(own);
+          } else if(own&&["rejected","ended","missed"].includes(own.status)) {
+            if(current.callerId===String(user.id)&&own.status==="rejected")Alert.alert("Call","Doosre user ne call reject kar di.");
+            await finishCallLocal();
+          } else if(own?.status==="ringing"&&current.callerId===String(user.id)&&Date.now()-(own.createdAt||Date.now())>35000) {
+            try{await updateCallRecords(own,"missed");}catch(e){}
+            Alert.alert("Call","Jawab nahi mila. Call missed ho gayi.");
+            await finishCallLocal();
+          }
+        }
+      } catch(error){console.log("CALL POLL:",error?.message||error);}
+      finally{callPollBusyRef.current=false;}
+    };
+    poll();
+    const timer=setInterval(poll,2200);
+    return ()=>{active=false;clearInterval(timer);};
+  },[user?.id,user?.token,callState,username]);
+
   async function sendDirectMessage() {
     const text=messageDraft.trim();
-    if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy)return;
+    if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy||voiceRecording)return;
     setMessageSendingText(true);
     try {
       if(await isBlockedBetweenUsers(user.id,selectedChat.otherUserId)) throw new Error("Is user ke saath messaging block hai.");
@@ -4279,11 +4543,12 @@ export default function App() {
         mediaUrl=await uploadInboxMediaToCloudinary(inboxMediaDraft);
       }
       const mediaType=inboxMediaDraft?.mediaType||null;
-      const previewText=mediaType==="video"?"🎬 Video":mediaType==="image"?"📷 Photo":text;
+      const isVoice=mediaType==="audio";
+      const previewText=isVoice?"🎙️ Voice message":mediaType==="video"?"🎬 Video":mediaType==="image"?"📷 Photo":text;
       const now=Date.now();
       const message={
-        type:mediaType?"media":"text",
-        ...(mediaUrl?{mediaUrl,mediaType}:{}),
+        type:isVoice?"voice":mediaType?"media":"text",
+        ...(mediaUrl?(isVoice?{audioUrl:mediaUrl,durationMs:inboxMediaDraft?.durationMs||0}:{mediaUrl,mediaType}):{}),
         senderId:user.id,
         senderUsername:username||"User",
         recipientId:selectedChat.otherUserId,
@@ -4295,7 +4560,7 @@ export default function App() {
       });
       const result=await r.json();
       if(!r.ok||!result?.name) throw new Error(result?.error||"Message send nahi hua.");
-      const updated={...selectedChat,lastMessageType:mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
+      const updated={...selectedChat,lastMessageType:isVoice?"voice":mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
       await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:(text||previewText).slice(0,120)});
       await Promise.all([
         fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})}),
@@ -5152,6 +5417,44 @@ export default function App() {
       {page==="HelpSupportChat"&&renderHelpChat()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
+
+      <Modal visible={!!callState&&callState!=="idle"} animationType="slide" statusBarTranslucent onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
+        <View style={styles.callModal}>
+          <View style={{width:"100%",flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
+            <Text style={{color:C.magenta,fontSize:13,fontWeight:"900"}}>GEN VIDEO LIVE</Text>
+            <Text style={{color:C.gray,fontSize:12}}>{callInfo?.mode==="video"?"Video Call":"Audio Call"}</Text>
+          </View>
+          {callState==="incoming"?<View style={styles.callVideoStage}>
+            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+            <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
+            <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
+          </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
+            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👑</Text></View>
+            <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
+            <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+          </View>:<View style={styles.callVideoStage}>
+            {callInfo?.mode==="video"?<>
+              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              {!callRemoteStream&&<Text style={[styles.callStatus,{position:"absolute",bottom:20}]}>Doosre user ka video connect ho raha hai...</Text>}
+            </>:<>
+              <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+              <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName:callInfo?.callerName}</Text>
+              <Text style={styles.callStatus}>Call connected</Text>
+            </>}
+          </View>}
+          {callState==="incoming"?<View style={styles.callControls}>
+            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
+          </View>:<View style={styles.callControls}>
+            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
+            {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
+            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Audio routing phone ke system settings ke mutabiq chalegi. Camera aur microphone controls yahan available hain.")}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
+            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Text style={{color:"#fff",fontSize:25}}>☎</Text><Text style={styles.callControlText}>End</Text></TouchableOpacity>
+          </View>}
+        </View>
+      </Modal>
+
       <Modal visible={languagePickerVisible} animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setLanguagePickerVisible(false)}>
         {renderLanguageSelection(false)}
       </Modal>
@@ -5592,6 +5895,24 @@ const createStyles=()=>StyleSheet.create({
   messageText:{color:C.white,fontSize:14,marginTop:7},
   messageTime:{color:"#aaa",fontSize:9,textAlign:"right",marginTop:7},
   messageComposer:{flexDirection:"row",alignItems:"center",paddingHorizontal:12,paddingVertical:9,borderTopWidth:1,borderTopColor:"#302b40",gap:8},
+  callHeaderButton:{width:34,height:34,borderRadius:17,backgroundColor:"#30203d",borderWidth:1,borderColor:C.magenta,alignItems:"center",justifyContent:"center"},
+  callHeaderIcon:{color:C.magenta,fontSize:17,fontWeight:"900"},
+  voiceRecordButton:{width:38,height:38,borderRadius:19,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"},
+  voiceRecordButtonActive:{backgroundColor:C.pink},
+  voiceRecordIcon:{color:C.white,fontSize:19,fontWeight:"900"},
+  inboxVoiceCard:{minWidth:200,backgroundColor:"#30263c",borderRadius:12,paddingHorizontal:8,marginTop:4},
+  callModal:{flex:1,backgroundColor:"#100019",padding:22,justifyContent:"space-between",alignItems:"center"},
+  callVideoStage:{flex:1,width:"100%",justifyContent:"center",alignItems:"center",gap:12},
+  callRemoteView:{width:"100%",height:"100%",backgroundColor:"#21172d",borderRadius:18,overflow:"hidden"},
+  callLocalView:{position:"absolute",right:14,top:18,width:108,height:150,borderRadius:14,overflow:"hidden",backgroundColor:"#30263c",zIndex:5},
+  callAvatar:{width:112,height:112,borderRadius:56,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:C.magenta},
+  callName:{color:C.white,fontSize:22,fontWeight:"900",marginTop:16},
+  callStatus:{color:C.gray,fontSize:13,marginTop:8},
+  callControls:{width:"100%",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:18,paddingBottom:24},
+  callControl:{width:62,height:62,borderRadius:31,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
+  callControlText:{color:C.white,fontSize:12,fontWeight:"800",marginTop:4},
+  callEndControl:{backgroundColor:C.pink},
+  callAcceptControl:{backgroundColor:C.green},
   messageComposerInput:{flex:1,minHeight:42,maxHeight:100,backgroundColor:C.card,borderRadius:20,paddingHorizontal:14,paddingVertical:9,color:C.white,fontSize:14},
   messageSendButton:{backgroundColor:"#d92f4b",borderRadius:18,paddingHorizontal:15,paddingVertical:11},
   messageSendText:{color:C.white,fontSize:12,fontWeight:"900"},
