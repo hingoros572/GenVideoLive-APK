@@ -777,6 +777,8 @@ export default function App() {
   const [callInfo,setCallInfo] = useState(null);
   const [callMuted,setCallMuted] = useState(false);
   const [callCameraOn,setCallCameraOn] = useState(true);
+  const [callSpeakerOn,setCallSpeakerOn] = useState(false);
+  const [callFrontCamera,setCallFrontCamera] = useState(true);
   const [callRemoteStream,setCallRemoteStream] = useState("");
   const voiceRecordingRef = useRef(null);
   const activeCallRef = useRef(null);
@@ -4413,6 +4415,9 @@ export default function App() {
       if(!tokenResponse.ok||!tokenData?.token||!tokenData?.appId)throw new Error(tokenData?.error||"Secure ZEGO token nahi mila.");
       const engine=await ZegoExpressEngine.createEngineWithProfile({appID:Number(tokenData.appId),scenario:0});
       zegoEngineRef.current=engine;
+      await engine.setAudioRouteToSpeaker(call.mode==="video");
+      setCallSpeakerOn(call.mode==="video");
+      setCallFrontCamera(true);
       engine.on("roomStreamUpdate",(roomID,updateType,streamList)=>{
         if(roomID!==call.roomId||!Array.isArray(streamList))return;
         streamList.forEach(stream=>{
@@ -4443,6 +4448,18 @@ export default function App() {
       Alert.alert("Call connect nahi hui",error?.message||"ZEGO connection fail hui.");
       await finishCallLocal();
     }
+  }
+
+  async function flipCallCamera() {
+    const engine=zegoEngineRef.current;if(!engine)return;
+    const next=!callFrontCamera;
+    try{await engine.useFrontCamera(next);setCallFrontCamera(next);}catch(error){Alert.alert("Call","Camera switch nahi hua.");}
+  }
+
+  async function toggleCallSpeaker() {
+    const engine=zegoEngineRef.current;if(!engine)return;
+    const next=!callSpeakerOn;
+    try{await engine.setAudioRouteToSpeaker(next);setCallSpeakerOn(next);}catch(error){Alert.alert("Call","Speaker setting change nahi hui.");}
   }
 
   async function finishCallLocal() {
@@ -5335,6 +5352,47 @@ export default function App() {
     <View style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]}>
       <StatusBar backgroundColor="#000" barStyle="light-content" hidden={true}/>
       {renderVideoPlayer()}
+      <Modal visible={!!callState&&callState!=="idle"} animationType="slide" statusBarTranslucent onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
+        <View style={styles.callModal}>
+          <View style={{width:"100%",flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
+            <Text style={{color:C.magenta,fontSize:13,fontWeight:"900"}}>GEN VIDEO LIVE</Text>
+            <Text style={{color:C.gray,fontSize:12}}>{callInfo?.mode==="video"?"Video Call":"Audio Call"}</Text>
+          </View>
+          {callState==="incoming"?<View style={styles.callVideoStage}>
+            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+            <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
+            <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
+          </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
+            <View style={styles.callAvatar}><Text style={{fontSize:54}}>👑</Text></View>
+            <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
+            <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+          </View>:<View style={styles.callVideoStage}>
+            {callInfo?.mode==="video"?<>
+              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              {!callRemoteStream&&<Text style={[styles.callStatus,{position:"absolute",bottom:20}]}>Doosre user ka video connect ho raha hai...</Text>}
+            </>:<>
+              <View style={styles.callAvatar}><Text style={{fontSize:54}}>👤</Text></View>
+              <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName:callInfo?.callerName}</Text>
+              <Text style={styles.callStatus}>Call connected</Text>
+            </>}
+          </View>}
+          {callState==="incoming"?<View style={styles.callControls}>
+            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
+          </View>:<View style={styles.callControls}>
+            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
+            {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
+            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
+              ...(callInfo?.mode==="video"?[{text:"Switch camera",onPress:flipCallCamera}]:[]),
+              {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
+              {text:"Cancel",style:"cancel"}
+            ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
+            <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Text style={{color:"#fff",fontSize:25}}>☎</Text><Text style={styles.callControlText}>End</Text></TouchableOpacity>
+          </View>}
+        </View>
+      </Modal>
+
       <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setShareModalVisible(false)}>
         <KeyboardAvoidingView style={styles.shareModalRoot} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
           <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
@@ -5449,7 +5507,11 @@ export default function App() {
           </View>:<View style={styles.callControls}>
             {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
             {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
-            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Audio routing phone ke system settings ke mutabiq chalegi. Camera aur microphone controls yahan available hain.")}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
+            {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
+              ...(callInfo?.mode==="video"?[{text:"Switch camera",onPress:flipCallCamera}]:[]),
+              {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
+              {text:"Cancel",style:"cancel"}
+            ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
             <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Text style={{color:"#fff",fontSize:25}}>☎</Text><Text style={styles.callControlText}>End</Text></TouchableOpacity>
           </View>}
         </View>
