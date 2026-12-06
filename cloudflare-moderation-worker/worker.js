@@ -363,7 +363,7 @@ async function getFirebaseAdminToken(env) {
   const unsigned = base64Url(JSON.stringify({alg:"RS256",typ:"JWT"})) + "." +
     base64Url(JSON.stringify({
       iss:service.client_email,
-      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database",
+      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/firebase.messaging",
       aud:service.token_uri, iat:now, exp:now+3600
     }));
   const pem = service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
@@ -492,6 +492,69 @@ export default {
 
 
 
+
+    // Authenticated Firebase Cloud Messaging delivery for one recipient.
+    if (request.method === "POST" && url.pathname === "/push/send") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const firebaseToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!firebaseToken) return json({ error: "Login required." }, 401);
+        const sender = await verifyFirebaseToken(firebaseToken, env.FIREBASE_API_KEY);
+        const body = await readJson(request);
+        const recipientId = String(body.recipientId || "").trim();
+        const kind = String(body.kind || "message");
+        if (!recipientId || recipientId.length > 128) return json({ error: "Recipient missing." }, 400);
+        if (!["message","audio_call","video_call","missed_audio_call","missed_video_call"].includes(kind)) {
+          return json({ error: "Invalid notification type." }, 400);
+        }
+        if (recipientId === sender.localId) return json({ ok: true, sent: 0 });
+        const tokens = await firebaseRequest(env, "deviceTokens/" + recipientId, "GET");
+        const devices = Object.entries(tokens || {}).filter(([,v]) => v && v.token).map(([id,v]) => ({ id, token: String(v.token) }));
+        if (!devices.length) return json({ ok: true, sent: 0, reason: "No registered recipient devices." });
+        const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+        const projectId = service.project_id;
+        if (!projectId) throw new Error("Firebase service account project_id missing hai.");
+        const accessToken = await getFirebaseAdminToken(env);
+        const title = String(body.title || (kind === "message" ? "New message" : kind.includes("video") ? "Video call" : "Audio call")).slice(0, 90);
+        const messageBody = String(body.body || (kind === "message" ? "Aapko naya message mila hai." : kind.includes("missed") ? "Missed call" : "Incoming call")).slice(0, 180);
+        const channelId = kind === "message" ? "messages" : "calls";
+        let sent = 0;
+        const failures = [];
+        for (const device of devices) {
+          const response = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(projectId) + "/messages:send", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: {
+                token: device.token,
+                notification: { title, body: messageBody },
+                android: {
+                  priority: "HIGH",
+                  notification: {
+                    channel_id: channelId,
+                    sound: "default",
+                    default_sound: true,
+                    visibility: "PUBLIC"
+                  }
+                },
+                data: { kind, senderId: sender.localId, recipientId }
+              }
+            })
+          });
+          const result = await readJson(response);
+          if (response.ok) sent++;
+          else {
+            failures.push({ deviceId: device.id, error: result.error?.message || "FCM send failed" });
+            if ([400,404].includes(response.status) && /UNREGISTERED|registration-token-not-registered/i.test(JSON.stringify(result))) {
+              await firebaseRequest(env, "deviceTokens/" + recipientId + "/" + device.id, "DELETE");
+            }
+          }
+        }
+        return json({ ok: true, sent, failed: failures.length, failures });
+      } catch (error) {
+        return json({ error: safeMessage(error) }, 400);
+      }
+    }
 
     // Authenticated ZEGO RTC Token04 endpoint. Firebase UID is the ZEGO user ID.
     if (request.method === "POST" && url.pathname === "/zego/token") {
