@@ -5592,7 +5592,7 @@ export default function App() {
     <View style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]}>
       <StatusBar backgroundColor="#000" barStyle="light-content" hidden={true}/>
       {renderVideoPlayer()}
-      <Modal visible={!!callState&&callState!=="idle"} animationType="slide" statusBarTranslucent onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
+      <Modal visible={!!callState&&callState!=="idle"} animationType="slide" onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
         <View style={styles.callModal}>
           <View style={{width:"100%",flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
             <Text style={{color:C.magenta,fontSize:13,fontWeight:"900"}}>GEN VIDEO LIVE</Text>
@@ -5602,27 +5602,21 @@ export default function App() {
             <View style={styles.callAvatar}>{callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
             <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
-          </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
-            {callInfo?.mode==="video"?<>
-              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
-              {!callRemoteStream&&<View style={styles.callVideoPlaceholder}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callPlaceholderImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}<Text style={styles.callName}>{callInfo?.recipientName||"User"}</Text><Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text></View>}
-              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
-            </>:<>
-              <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
-              <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
-              <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
-            </>}
           </View>:<View style={styles.callVideoStage}>
             {callInfo?.mode==="video"?<>
               <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
               <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
-              {!callRemoteStream&&<Text style={[styles.callStatus,{position:"absolute",bottom:20}]}>Doosre user ka video connect ho raha hai...</Text>}
+              {!callRemoteStream&&<View style={styles.callVideoPlaceholder}>
+                {callInfo?.callerId===String(user.id)&&callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callPlaceholderImage}/>:callInfo?.callerId!==String(user.id)&&callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callPlaceholderImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}
+                <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName||"User":callInfo?.callerName||"User"}</Text>
+                <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Doosre user ka video connect ho raha hai..."}</Text>
+              </View>}
             </>:<>
               <View style={styles.callAvatar}>{(callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage)?<Image source={{uri:callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
-              <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName:callInfo?.callerName}</Text>
-              <Text style={styles.callStatus}>Call connected</Text>
+              <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName||"User":callInfo?.callerName||"User"}</Text>
+              <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
-          </View>}
+          </View>
           {callState==="incoming"?<View style={styles.callControls}>
             <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
@@ -6215,8 +6209,8 @@ const createStyles=()=>StyleSheet.create({
   voiceRecordButtonActive:{backgroundColor:C.pink},
   voiceRecordIcon:{color:C.white,fontSize:19,fontWeight:"900"},
   inboxVoiceCard:{minWidth:200,backgroundColor:"#30263c",borderRadius:12,paddingHorizontal:8,marginTop:4},
-  callModal:{flex:1,backgroundColor:"#100019",padding:22,justifyContent:"space-between",alignItems:"center"},
-  callVideoStage:{flex:1,width:"100%",justifyContent:"center",alignItems:"center",gap:12},
+  callModal:{flex:1,backgroundColor:"#100019",paddingHorizontal:18,paddingTop:14,paddingBottom:12,justifyContent:"space-between",alignItems:"center"},
+  callVideoStage:{flex:1,width:"100%",minHeight:0,justifyContent:"center",alignItems:"center",gap:12},
   callRemoteView:{width:"100%",height:"100%",backgroundColor:"#21172d",borderRadius:18,overflow:"hidden"},
   callLocalView:{position:"absolute",right:14,top:18,width:108,height:150,borderRadius:14,overflow:"hidden",backgroundColor:"#30263c",zIndex:5},
   callAvatar:{width:112,height:112,borderRadius:56,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:C.magenta,overflow:"hidden"},
@@ -6228,8 +6222,8 @@ const createStyles=()=>StyleSheet.create({
   inboxCallEventSub:{color:C.gray,fontSize:11,marginTop:4},
   callName:{color:C.white,fontSize:22,fontWeight:"900",marginTop:16},
   callStatus:{color:C.gray,fontSize:13,marginTop:8},
-  callControls:{width:"100%",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:18,paddingBottom:24},
-  callControl:{width:62,height:62,borderRadius:31,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
+  callControls:{width:"100%",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:10,paddingTop:10,paddingBottom:4},
+  callControl:{width:60,height:60,borderRadius:30,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
   callControlText:{color:C.white,fontSize:12,fontWeight:"800",marginTop:4},
   callEndControl:{backgroundColor:C.pink},
   callAcceptControl:{backgroundColor:C.green},
