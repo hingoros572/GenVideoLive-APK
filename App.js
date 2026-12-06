@@ -3945,8 +3945,8 @@ export default function App() {
               <ReelCard
                 reel={{...reel,avatarUrl:userProfiles[reel.ownerId]?.profileImage||reel.avatarUrl||""}}
                 height={560}
-                isActive={page==="Explore"&&activeFriendReelIndex===index}
-                autoplayEnabled={!dataSaver&&autoPlayVideos}
+                isActive={false}
+                autoplayEnabled={false}
                 liked={!!liked[reel.id]}
                 saved={!!saved[reel.id]}
                 likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
