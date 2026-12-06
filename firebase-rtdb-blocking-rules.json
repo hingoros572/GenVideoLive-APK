@@ -122,7 +122,9 @@
     "notifications": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && (auth.uid === $uid || newData.child('actorId').val() === auth.uid)"
+        "$notificationId": {
+          ".write": "auth != null && (auth.uid === $uid || newData.child('actorId').val() === auth.uid)"
+        }
       }
     }
   }
