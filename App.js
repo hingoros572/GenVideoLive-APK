@@ -23,6 +23,7 @@ import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { WebView } from "react-native-webview";
+import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
@@ -663,17 +664,18 @@ function VoiceMessagePlayer({ uri, durationMs=0 }) {
     }catch(error){RNAlert.alert("Voice message",error?.message||"Audio play nahi hui.");}
   };
   const format=ms=>{const s=Math.floor((Number(ms)||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
-  return <View style={{minWidth:190,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:7}}>
-    <TouchableOpacity onPress={toggle} style={{width:38,height:38,borderRadius:19,backgroundColor:"#ff4fc8",alignItems:"center",justifyContent:"center"}}>
-      <RNText style={{color:"#fff",fontSize:17,fontWeight:"900"}}>{playing?"Ⅱ":"▶"}</RNText>
+  const bars=[9,16,12,22,14,27,18,11,24,16,29,13,20,10,25,17,12,23,15,28,11,19,14,24];
+  return <View style={{minWidth:205,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:7}}>
+    <TouchableOpacity onPress={toggle} style={{width:42,height:42,borderRadius:21,backgroundColor:"#ff4fc8",alignItems:"center",justifyContent:"center"}}>
+      <Ionicons name={playing?"pause":"play"} size={22} color="#fff"/>
     </TouchableOpacity>
     <View style={{flex:1}}>
-      <View style={{height:4,borderRadius:4,backgroundColor:"#66506a",overflow:"hidden"}}>
-        <View style={{height:4,width:(duration?Math.min(100,(position/duration)*100):0)+"%",backgroundColor:"#ff4fc8"}}/>
+      <View style={{height:31,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:2}}>
+        {bars.map((height,index)=><View key={index} style={{width:3,height, minHeight:5,borderRadius:3,backgroundColor:duration&&position/duration*bars.length>index?"#ff4fc8":"#a98cae"}}/>)}
       </View>
-      <RNText style={{color:"#ddd",fontSize:10,marginTop:5}}>{format(position)} / {format(duration)}</RNText>
+      <RNText style={{color:"#ddd",fontSize:11,marginTop:3}}>{format(position||durationMs)} / {format(duration||durationMs)}</RNText>
     </View>
-    <RNText style={{fontSize:17}}>🎙️</RNText>
+    <Ionicons name="mic" size={19} color="#ff4fc8"/>
   </View>;
 }
 
@@ -3828,7 +3830,7 @@ export default function App() {
   function renderInbox() {
     if(selectedChat)return (
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
-        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Text style={styles.callHeaderIcon}>☎</Text></TouchableOpacity><TouchableOpacity onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Text style={styles.callHeaderIcon}>▣</Text></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
+        <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Audio call" onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Ionicons name="call-outline" size={23} color={C.magenta}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Video call" onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Ionicons name="videocam-outline" size={24} color={C.magenta}/></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
           {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
@@ -3848,13 +3850,13 @@ export default function App() {
         </ScrollView>}
         {!!inboxMediaDraft&&<View style={styles.inboxMediaDraftRow}>
           {inboxMediaDraft.mediaType==="video"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.white,fontSize:24}}>▶</Text></View>:inboxMediaDraft.mediaType==="audio"?<View style={styles.inboxMediaDraftVideo}><Text style={{color:C.magenta,fontSize:23}}>🎙️</Text></View>:<Image source={{uri:inboxMediaDraft.uri}} style={styles.inboxMediaDraftImage}/>}
-          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":inboxMediaDraft.mediaType==="audio"?"Voice message ready":"Photo attached"}</Text>
+          <Text style={{color:C.gray,flex:1,fontSize:12}}>{inboxMediaDraft.mediaType==="video"?"Video attached":inboxMediaDraft.mediaType==="audio"?"Voice note ready • tap Send":"Photo attached"}</Text>
           <TouchableOpacity onPress={()=>setInboxMediaDraft(null)} disabled={messageSendingText}><Text style={{color:C.pink,fontSize:22,fontWeight:"900"}}>×</Text></TouchableOpacity>
         </View>}
         <View style={styles.messageComposer}>
           <TouchableOpacity onPress={chooseInboxMedia} disabled={messageSendingText||inboxMediaBusy} style={styles.inboxPlusButton}><Text style={styles.inboxPlusText}>+</Text></TouchableOpacity>
           <TextInput value={messageDraft} onChangeText={setMessageDraft} onFocus={()=>setChatInputFocused(true)} onBlur={()=>setChatInputFocused(false)} placeholder="Message likhein..." placeholderTextColor={C.gray} style={styles.messageComposerInput} multiline blurOnSubmit={false} returnKeyType="default" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}/>
-          <TouchableOpacity onPress={toggleVoiceRecording} disabled={messageSendingText||inboxMediaBusy||!!inboxMediaDraft} style={[styles.voiceRecordButton,voiceRecording&&styles.voiceRecordButtonActive]}><Text style={styles.voiceRecordIcon}>{voiceRecording?"■":"🎙"}</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={voiceRecording?"Stop voice recording":"Record voice message"} onPress={toggleVoiceRecording} disabled={messageSendingText||inboxMediaBusy||!!inboxMediaDraft} style={[styles.voiceRecordButton,voiceRecording&&styles.voiceRecordButtonActive]}><Ionicons name={voiceRecording?"stop-circle":"mic"} size={24} color={voiceRecording?"#fff":C.magenta}/></TouchableOpacity>
           <TouchableOpacity style={[styles.messageSendButton,((!messageDraft.trim()&&!inboxMediaDraft)||messageSendingText||inboxMediaBusy||voiceRecording)&&{opacity:0.55}]} onPress={sendDirectMessage} disabled={messageSendingText||inboxMediaBusy||voiceRecording||(!messageDraft.trim()&&!inboxMediaDraft)}><Text style={styles.messageSendText}>{messageSendingText||inboxMediaBusy?"...":"Send"}</Text></TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -4578,18 +4580,19 @@ export default function App() {
         recipientUsername:selectedChat.otherUsername||"User",
         text,createdAt:now,seen:false
       };
-      const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{
-        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)
+      const messageId="m_"+now+"_"+Math.random().toString(36).slice(2,10);
+      const r=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${messageId}.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)
       });
       const result=await r.json();
-      if(!r.ok||!result?.name) throw new Error(result?.error||"Message send nahi hua.");
+      if(!r.ok) throw new Error("Firebase message save error: "+(result?.error||r.status));
       const updated={...selectedChat,lastMessageType:isVoice?"voice":mediaType?"media":"text",lastMessageText:previewText,lastMessageAt:now,lastMessageSenderId:user.id};
       await createInboxNotification(selectedChat.otherUserId,"message",{targetChatId:selectedChat.chatId,text:(text||previewText).slice(0,120)});
       await Promise.all([
         fetch(`${DATABASE_URL}/userChats/${user.id}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})}),
         fetch(`${DATABASE_URL}/userChats/${selectedChat.otherUserId}/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({lastMessageType:updated.lastMessageType,lastMessageText:updated.lastMessageText,lastMessageAt:now,lastMessageSenderId:user.id})})
       ]);
-      setConversationMessages(old=>[...old,{id:result.name,...message}]);
+      setConversationMessages(old=>[...old,{id:messageId,...message}]);
       setSelectedChat(updated);
       setUserChats(old=>({...old,[updated.chatId]:updated}));
       setMessageDraft("");
