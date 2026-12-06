@@ -967,6 +967,7 @@ export default function App() {
   const [recordingSeconds,setRecordingSeconds] = useState(0);
   const [cameraCaptureMode,setCameraCaptureMode] = useState("video");
   const recordingTimerRef = useRef(null);
+  const cameraSelectedSoundRef = useRef(null);
   const [torchEnabled,setTorchEnabled] = useState(false);
   const [cameraFilter,setCameraFilter] = useState("clear");
   const [activeCameraFilterCategory,setActiveCameraFilterCategory] = useState("Life / Daily");
@@ -2211,6 +2212,41 @@ export default function App() {
     }
   }
 
+  async function startCameraSelectedSound() {
+    if(!selectedSound) return;
+    if(!soundSourceVideoUrl) throw new Error("Selected sound ka audio source nahi mila. Sound dobara select karein.");
+    const sourceVideoPath=`${FileSystem.cacheDirectory}camera-sound-source-${Date.now()}.mp4`;
+    const audioPath=`${FileSystem.cacheDirectory}camera-selected-sound-${Date.now()}.m4a`;
+    const downloaded=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
+    if(!downloaded?.uri) throw new Error("Selected sound download nahi ho saka.");
+    await MediaEngine.extractAudio(downloaded.uri,audioPath);
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS:true,
+      playsInSilentModeIOS:true,
+      shouldDuckAndroid:false,
+      playThroughEarpieceAndroid:false
+    });
+    const loaded=await Audio.Sound.createAsync(
+      {uri:audioPath},
+      {shouldPlay:true,isLooping:true,volume:Math.max(0,Math.min(100,selectedSoundVolume))/100}
+    );
+    cameraSelectedSoundRef.current=loaded.sound;
+    const status=await loaded.sound.getStatusAsync();
+    if(!status.isLoaded||!status.isPlaying) throw new Error("Selected sound camera recording ke liye play nahi hua.");
+  }
+
+  async function stopCameraSelectedSound() {
+    const sound=cameraSelectedSoundRef.current;
+    cameraSelectedSoundRef.current=null;
+    if(sound) {
+      try { await sound.stopAsync(); } catch(e) {}
+      try { await sound.unloadAsync(); } catch(e) {}
+    }
+    try {
+      await Audio.setAudioModeAsync({allowsRecordingIOS:false,playsInSilentModeIOS:true,shouldDuckAndroid:false,playThroughEarpieceAndroid:false});
+    } catch(e) {}
+  }
+
   async function recordVideo() {
     if(!cameraPermissionGranted) {
       try {
@@ -2232,6 +2268,7 @@ export default function App() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
+      if(selectedSound) await startCameraSelectedSound();
       setRecordingSeconds(0);
       setIsRecording(true);
       const recordingStartedAt=Date.now();
@@ -2241,6 +2278,7 @@ export default function App() {
       if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       recordingTimerRef.current=null;
       setIsRecording(false);
+      await stopCameraSelectedSound();
       if(result?.uri) {
         const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4"};
         setSelectedVideo(recorded);
@@ -2251,6 +2289,7 @@ export default function App() {
       if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       recordingTimerRef.current=null;
       setIsRecording(false);
+      await stopCameraSelectedSound();
       Alert.alert("Recording Error",error.message||"Video record nahi ho saki.");
     }
   }
