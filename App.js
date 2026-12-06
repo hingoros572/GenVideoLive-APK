@@ -572,8 +572,8 @@ function ReelCard({
           )}
         </View>
 
-        <TouchableOpacity style={styles.actionButton} onPress={onLike}>
-          <Text style={styles.actionIcon}>{liked?"❤️":"🤍"}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={liked?"Unlike video":"Like video"} style={styles.actionButton} onPress={onLike}>
+          <Ionicons name={liked?"heart":"heart-outline"} size={31} color={liked?C.pink:C.white}/>
           <Text style={styles.actionCount}>
             {Number(likeCount??(Number(reel.likes||0)+(liked?1:0))).toLocaleString()}
           </Text>
@@ -4410,7 +4410,7 @@ export default function App() {
         recipientId:String(selectedChat.otherUserId),recipientName:selectedChat.otherUsername||"User",
         chatId:selectedChat.chatId,
         callerProfileImage:profileImage||"",
-        recipientProfileImage:userProfiles[selectedChat.otherUserId]?.profileImage||people.find(person=>person.id===selectedChat.otherUserId)?.profileImage||"",
+        recipientProfileImage:userProfiles[selectedChat.otherUserId]?.profileImage||"",
         status:"ringing",createdAt:Date.now()
       };
       if(!call.recipientProfileImage){
@@ -4567,6 +4567,29 @@ export default function App() {
     const next=!callCameraOn;
     try{await engine.enableCamera(next);setCallCameraOn(next);}catch(error){Alert.alert("Call","Camera setting change nahi hui.");}
   }
+
+  useEffect(()=>{
+    if(!user?.id||!user?.token||page!=="Inbox")return;
+    let active=true,busy=false;
+    const refreshInbox=async()=>{
+      if(!active||busy)return;
+      busy=true;
+      try{
+        await loadSocialRecords();
+        if(selectedChat?.chatId){
+          const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
+          const data=await response.json();
+          if(active&&response.ok){
+            setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
+          }
+        }
+      }catch(error){console.log("INBOX AUTO REFRESH:",error?.message||error);}
+      finally{busy=false;}
+    };
+    refreshInbox();
+    const timer=setInterval(refreshInbox,3500);
+    return ()=>{active=false;clearInterval(timer);};
+  },[page,user?.id,user?.token,selectedChat?.chatId]);
 
   useEffect(()=>{
     if(!user?.id||!user?.token)return;
@@ -5425,9 +5448,15 @@ export default function App() {
             <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
           </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
-            <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
-            <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+            {callInfo?.mode==="video"?<>
+              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              {!callRemoteStream&&<View style={styles.callVideoPlaceholder}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callPlaceholderImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}<Text style={styles.callName}>{callInfo?.recipientName||"User"}</Text><Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text></View>}
+              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+            </>:<>
+              <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
+              <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
+              <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+            </>}
           </View>:<View style={styles.callVideoStage}>
             {callInfo?.mode==="video"?<>
               <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
@@ -5549,9 +5578,15 @@ export default function App() {
             <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
             <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
           </View>:callState==="calling"||callState==="connecting"?<View style={styles.callVideoStage}>
-            <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
-            <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
-            <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+            {callInfo?.mode==="video"?<>
+              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              {!callRemoteStream&&<View style={styles.callVideoPlaceholder}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callPlaceholderImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}<Text style={styles.callName}>{callInfo?.recipientName||"User"}</Text><Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text></View>}
+              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+            </>:<>
+              <View style={styles.callAvatar}>{callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
+              <Text style={styles.callName}>{callInfo?.recipientName||callInfo?.callerName||"User"}</Text>
+              <Text style={styles.callStatus}>{callState==="calling"?"Calling...":"Connecting securely..."}</Text>
+            </>}
           </View>:<View style={styles.callVideoStage}>
             {callInfo?.mode==="video"?<>
               <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
@@ -6031,6 +6066,8 @@ const createStyles=()=>StyleSheet.create({
   callLocalView:{position:"absolute",right:14,top:18,width:108,height:150,borderRadius:14,overflow:"hidden",backgroundColor:"#30263c",zIndex:5},
   callAvatar:{width:112,height:112,borderRadius:56,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:C.magenta,overflow:"hidden"},
   callAvatarImage:{width:"100%",height:"100%",borderRadius:56},
+  callVideoPlaceholder:{...StyleSheet.absoluteFillObject,alignItems:"center",justifyContent:"center",backgroundColor:"#21162b"},
+  callPlaceholderImage:{width:112,height:112,borderRadius:56,borderWidth:2,borderColor:C.magenta,marginBottom:14},
   inboxCallEvent:{minWidth:190,flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#30263c",borderRadius:13,padding:12,marginTop:4},
   inboxCallEventTitle:{color:C.white,fontSize:14,fontWeight:"900"},
   inboxCallEventSub:{color:C.gray,fontSize:11,marginTop:4},
