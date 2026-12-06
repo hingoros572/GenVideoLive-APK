@@ -484,7 +484,8 @@ export default {
           acrcloud:
             !!env.ACRCLOUD_HOST &&
             !!env.ACRCLOUD_ACCESS_KEY &&
-            !!env.ACRCLOUD_ACCESS_SECRET
+            !!env.ACRCLOUD_ACCESS_SECRET,
+          zego: !!env.ZEGO_APP_ID && !!env.ZEGO_SERVER_SECRET
         }
       });
     }
