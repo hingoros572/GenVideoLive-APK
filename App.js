@@ -26,7 +26,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
-import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithPhoneNumber, signOut, updateProfile } from "@react-native-firebase/auth";
+import { getAuth, GoogleAuthProvider, signInWithCredential, signOut, updateProfile } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
@@ -704,13 +704,6 @@ function AppContent() {
   const [recoveryPassword,setRecoveryPassword] = useState("");
   const [recoveryConfirmPassword,setRecoveryConfirmPassword] = useState("");
   const [loading,setLoading] = useState(false);
-  const [phoneAuthMode,setPhoneAuthMode] = useState("login");
-  const [phoneCountryCode,setPhoneCountryCode] = useState("+92");
-  const [phoneNumberInput,setPhoneNumberInput] = useState("");
-  const [phoneOtpInput,setPhoneOtpInput] = useState("");
-  const [phoneConfirmation,setPhoneConfirmation] = useState(null);
-  const [phoneCodeSent,setPhoneCodeSent] = useState(false);
-
   const [user,setUser] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -1110,7 +1103,28 @@ function AppContent() {
         const stored=await AsyncStorage.getItem(SESSION_STORAGE_KEY);
         if(stored) {
           const saved=JSON.parse(stored);
-          if(saved?.refreshToken) {
+          if(saved?.authProvider==="native") {
+            const nativeUser=getAuth().currentUser;
+            if(!nativeUser||nativeUser.uid!==saved.id) {
+              await AsyncStorage.removeItem(SESSION_STORAGE_KEY);
+            } else {
+              const restoredUser={
+                email:nativeUser.email||saved.email||"",
+                id:nativeUser.uid,
+                token:await nativeUser.getIdToken(),
+                authProvider:"native"
+              };
+              if(active) {
+                setUser(restoredUser);
+                setUsername(saved.username||saved.email?.split("@")[0]||"User");
+                setEditUsername(saved.username||saved.email?.split("@")[0]||"User");
+                setPage("Home");
+                await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
+                  ...restoredUser,username:saved.username||saved.email?.split("@")[0]||"User"
+                }));
+              }
+            }
+          } else if(saved?.refreshToken) {
             const response=await fetch(
               `https://securetoken.googleapis.com/v1/token?key=${API_KEY}`,
               {
@@ -1302,9 +1316,7 @@ function AppContent() {
 
   async function finishProviderAuthentication(firebaseUser,requestedUsername,isNewUser,providerName) {
     if(!firebaseUser?.uid) throw new Error("Firebase account details nahi mile.");
-    const token=await firebaseUser.getIdToken(true);
-    const refreshToken=firebaseUser.refreshToken||firebaseUser.toJSON?.()?.stsTokenManager?.refreshToken||"";
-    if(!refreshToken) throw new Error("Firebase refresh token nahi mila. Dobara login karein.");
+    const token=await firebaseUser.getIdToken();
 
     const profileResponse=await fetch(
       `${DATABASE_URL}/users/${firebaseUser.uid}.json?auth=${encodeURIComponent(token)}`
@@ -1355,10 +1367,9 @@ function AppContent() {
 
     const signedInUser={
       email:firebaseUser.email||"",
-      phoneNumber:firebaseUser.phoneNumber||"",
       id:firebaseUser.uid,
       token,
-      refreshToken
+      authProvider:"native"
     };
     await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
       ...signedInUser,
@@ -1371,9 +1382,6 @@ function AppContent() {
     setPage("Home");
     setIsSignup(false);
     setAuthPage("welcome");
-    setPhoneConfirmation(null);
-    setPhoneCodeSent(false);
-    setPhoneOtpInput("");
     Alert.alert("Welcome!",`${providerName} ${isNewUser?"account create ho gaya.":"login successful."}`);
   }
 
@@ -1416,84 +1424,6 @@ function AppContent() {
       setLoading(false);
     }
   }
-
-  async function sendPhoneVerificationCode() {
-    if(phoneAuthMode==="signup"&&!signupUsername.trim()) {
-      Alert.alert("Username required","Phone se account banane se pehle username likhein.");
-      return;
-    }
-    const countryCode=phoneCountryCode.trim().replace(/\s/g,"");
-    const localNumber=phoneNumberInput.replace(/\D/g,"").replace(/^0+/,"");
-    if(!/^\+\d{1,4}$/.test(countryCode)||localNumber.length<6||localNumber.length>14) {
-      Alert.alert("Phone number","Country code (misal +92) aur sahi mobile number enter karein.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const fullPhoneNumber=countryCode+localNumber;
-      const confirmation=await signInWithPhoneNumber(getAuth(),fullPhoneNumber);
-      setPhoneConfirmation(confirmation);
-      setPhoneCodeSent(true);
-      setPhoneOtpInput("");
-      Alert.alert("OTP sent",`Verification code ${fullPhoneNumber} par bhej diya gaya hai.`);
-    } catch(error) {
-      let message=error?.message||"OTP send nahi ho saka.";
-      if(error?.code==="auth/invalid-phone-number") message="Mobile number ya country code check karein.";
-      else if(error?.code==="auth/too-many-requests") message="Bohat zyada OTP requests hui hain. Kuch dair baad try karein.";
-      else if(error?.code==="auth/quota-exceeded") message="Firebase ki SMS daily limit poori ho gayi hai.";
-      else if(error?.code==="auth/app-not-authorized") message="Android app verification setup check karein. Release SHA-1 bhi zaroori ho sakta hai.";
-      Alert.alert("Phone verification",message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function verifyPhoneCode() {
-    if(!phoneConfirmation) return Alert.alert("OTP required","Pehle verification code mangwayein.");
-    if(phoneOtpInput.trim().length<4) return Alert.alert("OTP required","SMS mein aaya verification code enter karein.");
-    setLoading(true);
-    try {
-      const credential=await phoneConfirmation.confirm(phoneOtpInput.trim());
-      const firebaseUser=credential.user;
-      const isNewUser=isFirstTimeFirebaseUser(firebaseUser);
-      if(phoneAuthMode==="signup"&&!isNewUser) {
-        await signOut(getAuth());
-        setPhoneConfirmation(null);
-        setPhoneCodeSent(false);
-        throw new Error("Yeh mobile number pehle se registered hai. Login page se continue karein.");
-      }
-      if(phoneAuthMode==="login"&&isNewUser) {
-        await firebaseUser.delete().catch(()=>{});
-        await signOut(getAuth()).catch(()=>{});
-        setPhoneConfirmation(null);
-        setPhoneCodeSent(false);
-        throw new Error("Is mobile number ka Gen Video Live account nahi hai. Pehle Sign Up karein.");
-      }
-      await finishProviderAuthentication(
-        firebaseUser,
-        phoneAuthMode==="signup"?signupUsername.trim():"",
-        isNewUser,
-        "Phone"
-      );
-    } catch(error) {
-      let message=error?.message||"OTP verify nahi ho saka.";
-      if(error?.code==="auth/invalid-verification-code") message="OTP ghalat hai. SMS wala code dobara check karein.";
-      else if(error?.code==="auth/session-expired") message="OTP expire ho gaya. Naya code mangwayein.";
-      Alert.alert("OTP verification",message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const openPhoneAuthentication=()=>{
-    setPhoneAuthMode(authPage==="signup"?"signup":"login");
-    setPhoneCountryCode("+92");
-    setPhoneNumberInput("");
-    setPhoneOtpInput("");
-    setPhoneConfirmation(null);
-    setPhoneCodeSent(false);
-    setAuthPage("phone");
-  };
 
   // Load own profile and other creators' public profile data
   async function loadMyProfile() {
@@ -2976,29 +2906,38 @@ function AppContent() {
 
       if(cloudData?.secure_url) {
         setUploadStage("Login token refresh aur video verification taiyar ho rahi hai...");
-        if(!user.refreshToken) {
-          throw new Error("Aapka login session purana hai. Logout karke dobara login karein, phir video upload karein.");
-        }
-        const tokenRefreshResponse=await fetch(
-          "https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(API_KEY),
-          {
-            method:"POST",
-            headers:{"Content-Type":"application/x-www-form-urlencoded"},
-            body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(user.refreshToken)
+        let freshUser;
+        if(user.authProvider==="native") {
+          const nativeUser=getAuth().currentUser;
+          if(!nativeUser||nativeUser.uid!==user.id) {
+            throw new Error("Aapka Google login session expire ho gaya hai. Dobara login karein.");
           }
-        );
-        const tokenRefreshData=await tokenRefreshResponse.json().catch(()=>({}));
-        if(!tokenRefreshResponse.ok||!tokenRefreshData.id_token) {
-          const refreshError=tokenRefreshData?.error?.message||"Firebase login token refresh nahi ho saka.";
-          throw new Error(refreshError.includes("TOKEN_EXPIRED")||refreshError.includes("INVALID_REFRESH_TOKEN")
-            ? "Aapka login session expire ho gaya hai. Logout karke dobara login karein, phir video upload karein."
-            : refreshError);
+          freshUser={...user,token:await nativeUser.getIdToken(true)};
+        } else {
+          if(!user.refreshToken) {
+            throw new Error("Aapka login session purana hai. Logout karke dobara login karein, phir video upload karein.");
+          }
+          const tokenRefreshResponse=await fetch(
+            "https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(API_KEY),
+            {
+              method:"POST",
+              headers:{"Content-Type":"application/x-www-form-urlencoded"},
+              body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(user.refreshToken)
+            }
+          );
+          const tokenRefreshData=await tokenRefreshResponse.json().catch(()=>({}));
+          if(!tokenRefreshResponse.ok||!tokenRefreshData.id_token) {
+            const refreshError=tokenRefreshData?.error?.message||"Firebase login token refresh nahi ho saka.";
+            throw new Error(refreshError.includes("TOKEN_EXPIRED")||refreshError.includes("INVALID_REFRESH_TOKEN")
+              ? "Aapka login session expire ho gaya hai. Logout karke dobara login karein, phir video upload karein."
+              : refreshError);
+          }
+          freshUser={
+            ...user,
+            token:tokenRefreshData.id_token,
+            refreshToken:tokenRefreshData.refresh_token||user.refreshToken
+          };
         }
-        const freshUser={
-          ...user,
-          token:tokenRefreshData.id_token,
-          refreshToken:tokenRefreshData.refresh_token||user.refreshToken
-        };
         setUser(freshUser);
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...freshUser,username:username||user.email?.split("@")[0]||"User"
@@ -3248,6 +3187,7 @@ function AppContent() {
         style:"destructive",
         onPress:async()=>{
           await AsyncStorage.removeItem(SESSION_STORAGE_KEY).catch(error=>console.log("SESSION CLEAR ERROR:",error.message));
+          await signOut(getAuth()).catch(()=>{});
           setUser(null);
           setEmail("");
           setPassword("");
@@ -3936,62 +3876,6 @@ function AppContent() {
               <Button title="Sign Up" secondary onPress={goToSignup}/>
               <Button title="Recover Account" secondary onPress={goToRecovery}/>
             </View>
-          ) : authPage==="phone" ? (
-            <View style={styles.authCard}>
-              <Text style={styles.sectionTitle}>{phoneAuthMode==="signup"?"Sign Up with Phone":"Login with Phone"}</Text>
-              {phoneAuthMode==="signup"&&(
-                <TextInput
-                  style={styles.input}
-                  placeholder="Username"
-                  placeholderTextColor={C.gray}
-                  value={signupUsername}
-                  onChangeText={setSignupUsername}
-                  autoCapitalize="none"
-                />
-              )}
-              {!phoneCodeSent ? (
-                <>
-                  <Text style={{color:C.gray,fontSize:13,marginBottom:8}}>Country code aur mobile number enter karein. Misal: +92</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Country code (+92)"
-                    placeholderTextColor={C.gray}
-                    value={phoneCountryCode}
-                    onChangeText={setPhoneCountryCode}
-                    keyboardType="phone-pad"
-                    autoCapitalize="none"
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Mobile number"
-                    placeholderTextColor={C.gray}
-                    value={phoneNumberInput}
-                    onChangeText={setPhoneNumberInput}
-                    keyboardType="phone-pad"
-                  />
-                  <Button title={loading?"Sending OTP...":"Send Verification Code"} onPress={sendPhoneVerificationCode} disabled={loading}/>
-                </>
-              ) : (
-                <>
-                  <Text style={{color:C.gray,fontSize:13,marginBottom:8}}>SMS mein aaya 6 digit code enter karein.</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="6 digit OTP"
-                    placeholderTextColor={C.gray}
-                    value={phoneOtpInput}
-                    onChangeText={setPhoneOtpInput}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                  />
-                  <Button title={loading?"Verifying...":"Verify & Continue"} onPress={verifyPhoneCode} disabled={loading}/>
-                  <Button title="Resend Code" secondary onPress={sendPhoneVerificationCode} disabled={loading}/>
-                </>
-              )}
-              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
-              <TouchableOpacity onPress={()=>{setPhoneConfirmation(null);setPhoneCodeSent(false);setAuthPage(phoneAuthMode);}} style={{marginTop:20}}>
-                <Text style={styles.switchText}>{phoneAuthMode==="signup"?"Back to Sign Up":"Back to Login"}</Text>
-              </TouchableOpacity>
-            </View>
           ) : authPage==="recover" ? (
             <View style={styles.authCard}>
               <Text style={styles.sectionTitle} translate>Recover Account</Text>
@@ -4037,7 +3921,6 @@ function AppContent() {
               )}
 
               <Button title="Continue with Google" secondary onPress={signInWithGoogle} disabled={loading}/>
-              <Button title="Continue with Phone Number" secondary onPress={openPhoneAuthentication} disabled={loading}/>
               <Text style={{color:C.gray,textAlign:"center",marginVertical:10,fontSize:12}}>OR CONTINUE WITH EMAIL</Text>
 
               <TextInput
