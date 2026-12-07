@@ -5641,6 +5641,140 @@ function AppContent() {
               <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
           </View>}
+          {callState==="incoming" ? (
+            <View style={styles.callControls}>
+              <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}>
+                <Text style={{color:"#fff",fontSize:25}}>✕</Text>
+                <Text style={styles.callControlText}>Reject</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}>
+                <Text style={{color:"#10101a",fontSize:25}}>☎</Text>
+                <Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.callControls}>
+              {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
+              {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
+              {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
+                ...(callInfo?.mode==="video"?[{text:"Switch camera",onPress:flipCallCamera}]:[]),
+                {text:callSpeakerOn?"Earpiece":"Speakerphone",onPress:toggleCallSpeaker},
+                {text:"Cancel",style:"cancel"}
+              ])}><Text style={{color:"#fff",fontSize:23}}>⋯</Text><Text style={styles.callControlText}>More</Text></TouchableOpacity>}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="End call" style={[styles.callControl,styles.callEndControl]} onPress={endActiveCall}><Ionicons name="call" size={25} color="#fff" style={{transform:[{rotate:"135deg"}]}}/><Text style={styles.callControlText}>End Call</Text></TouchableOpacity>
+            </View>
+          )}
+        </View></SafeAreaView>
+      </Modal>
+
+      <Modal visible={shareModalVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setShareModalVisible(false)}>
+        <KeyboardAvoidingView style={styles.shareModalRoot} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+          <TouchableOpacity style={styles.shareBackdrop} activeOpacity={1} onPress={()=>setShareModalVisible(false)}/>
+          <View style={styles.shareSheet}>{renderShareSheetContent()}</View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={commentsVisible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent={true} onRequestClose={()=>setCommentsVisible(false)}>
+        <View style={styles.commentsModalRoot}>
+          <TouchableOpacity style={styles.commentsBackdrop} activeOpacity={1} onPress={()=>setCommentsVisible(false)}/>
+          <KeyboardAvoidingView style={styles.commentsKeyboard} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="ios"?24:0}>
+            <View style={styles.commentsSheet}>
+              <View style={styles.commentsHeader}>
+                <Text style={styles.commentsTitle}>{comments.length} comments</Text>
+                <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
+              </View>
+              {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
+                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
+                  {comments.map(comment=>(
+                    <View key={comment.id} style={styles.commentRow}>
+                      {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
+                      <View style={styles.commentBody}>
+                        <View style={styles.commentNameRow}>
+                          <Text style={styles.commentUsername}>{comment.username||"User"}</Text>
+                          {comment.userId===commentPost?.ownerId&&<Text style={styles.commentCreatorBadge} translate>Creator</Text>}
+                        </View>
+                        {!!comment.text&&<TranslatableText text={comment.text} style={styles.commentMessage}/> }
+                        {!!comment.imageUrl&&<Image source={{uri:comment.imageUrl}} style={styles.commentImage}/>}
+                        <View style={styles.commentActions}>
+                          <Text style={styles.commentDate}>{comment.createdAt?new Date(comment.createdAt).toLocaleDateString():""}</Text>
+                          <TouchableOpacity onPress={()=>{setCommentText("@"+(comment.username||"User")+" ");commentInputRef.current?.focus();}}><Text style={styles.commentActionText} translate>Reply</Text></TouchableOpacity>
+                          {comment.userId===user?.id&&<TouchableOpacity onPress={()=>deleteComment(comment)}><Text style={styles.commentDeleteText} translate>Delete</Text></TouchableOpacity>}
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                  {!comments.length&&<View style={styles.commentsEmpty}><Text style={{fontSize:34}} translate>💬</Text><Text style={styles.commentsMuted} translate>Abhi koi comment nahi. Pehla comment aap karein!</Text></View>}
+                </ScrollView>
+              )}
+              <View style={styles.commentComposer}>
+                {commentImage&&<View style={styles.commentImagePreviewRow}><Image source={{uri:commentImage.uri}} style={styles.commentImagePreview}/><TouchableOpacity onPress={()=>setCommentImage(null)}><Text style={styles.commentRemoveImage} translate>×</Text></TouchableOpacity></View>}
+                <View style={styles.commentInputRow}>
+                  {profileImage ? <Image source={{uri:profileImage}} style={styles.commentMyAvatar}/> : <View style={styles.commentMyAvatarFallback}><Text translate>👤</Text></View>}
+                  <TextInput ref={commentInputRef} style={styles.commentInput} value={commentText} onChangeText={setCommentText} placeholder="Add comment..." placeholderTextColor="#92929c" multiline maxLength={1000} returnKeyType="default"/>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={chooseCommentImage}><Text style={styles.commentToolIcon} translate>▧</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.commentToolButton} onPress={()=>setCommentText(old=>old+"@")}><Text style={styles.commentToolIcon} translate>@</Text></TouchableOpacity>
+                  <TouchableOpacity style={[styles.commentSendButton,(!commentText.trim()&&!commentImage)&&styles.commentSendDisabled]} onPress={()=>submitComment()} disabled={commentSending||(!commentText.trim()&&!commentImage)}>
+                    {commentSending?<ActivityIndicator color="#fff" size="small"/>:<Text style={styles.commentSendText} translate>↑</Text>}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+
+  return (
+    <GestureHandlerRootView style={{flex:1}}>
+    <SafeAreaView style={styles.app} edges={["bottom"]}>
+      <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
+
+      {page==="Home"&&renderHome()}
+      {page==="Explore"&&renderExplore()}
+      {page==="Inbox"&&renderInbox()}
+      {page==="Create"&&renderCreate()}
+      {page==="Profile"&&renderProfile()}
+      {page==="EditProfile"&&renderEditProfile()}
+      {page==="Sound"&&renderSound()}
+      {page==="Settings"&&renderSettings()}
+      {page==="AdminPanel"&&renderAdminPanel()}
+      {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
+      {page==="PrivacySecurity"&&renderPrivacySecurity()}
+      {page==="PasswordChange"&&renderPasswordChange()}
+      {page==="Appearance"&&renderAppearance()}
+      {page==="BlockedUsers"&&renderBlockedUsers()}
+      {page==="DataStorage"&&renderDataStorage()}
+      {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpSupportChat"&&renderHelpChat()}
+      {page==="VideoDetails"&&renderVideoDetails()}
+
+
+      <Modal visible={!!callState&&callState!=="idle"} animationType="slide" onRequestClose={()=>callState==="incoming"?rejectIncomingCall():endActiveCall()}>
+        <SafeAreaView style={{flex:1,backgroundColor:"#100019"}} edges={["top","bottom"]}><View style={styles.callModal}>
+          <View style={{width:"100%",flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
+            <Text style={{color:C.magenta,fontSize:13,fontWeight:"900"}}>GEN VIDEO LIVE</Text>
+            <Text style={{color:C.gray,fontSize:12}}>{callInfo?.mode==="video"?"Video Call":"Audio Call"}</Text>
+          </View>
+          {callState==="incoming"?<View style={styles.callVideoStage}>
+            <View style={styles.callAvatar}>{callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
+            <Text style={styles.callName}>{callInfo?.callerName||"User"}</Text>
+            <Text style={styles.callStatus}>Incoming {callInfo?.mode==="video"?"video":"audio"} call...</Text>
+          </View>:<View style={styles.callVideoStage}>
+            {callInfo?.mode==="video"?<>
+              <View style={styles.callRemoteView}><ZegoTextureView ref={remoteCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              <View style={styles.callLocalView}><ZegoTextureView ref={localCallViewRef} style={{width:"100%",height:"100%"}}/></View>
+              {!callRemoteStream&&<View style={styles.callVideoPlaceholder}>
+                {callInfo?.callerId===String(user.id)&&callInfo?.recipientProfileImage?<Image source={{uri:callInfo.recipientProfileImage}} style={styles.callPlaceholderImage}/>:callInfo?.callerId!==String(user.id)&&callInfo?.callerProfileImage?<Image source={{uri:callInfo.callerProfileImage}} style={styles.callPlaceholderImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}
+                <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName||"User":callInfo?.callerName||"User"}</Text>
+                <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Doosre user ka video connect ho raha hai..."}</Text>
+              </View>}
+            </>:<>
+              <View style={styles.callAvatar}>{(callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage)?<Image source={{uri:callInfo?.callerId===String(user.id)?callInfo?.recipientProfileImage:callInfo?.callerProfileImage}} style={styles.callAvatarImage}/>:<Ionicons name="person" size={58} color="#d8c5df"/>}</View>
+              <Text style={styles.callName}>{callInfo?.callerId===String(user.id)?callInfo?.recipientName||"User":callInfo?.callerName||"User"}</Text>
+              <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
+            </>}
+          </View>}
           {callState==="incoming"?<View style={styles.callControls}>
             <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
