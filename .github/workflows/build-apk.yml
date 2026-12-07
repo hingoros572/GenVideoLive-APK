@@ -38,12 +38,18 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
 
+      # Give the Android dex merger enough heap and limit concurrent workers.
+      - name: Configure Gradle memory
+        run: |
+          echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> android/gradle.properties
+          echo 'org.gradle.workers.max=2' >> android/gradle.properties
+
       # Release build bundles the JavaScript and creates an installable APK.
       - name: Build standalone Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace --info
+          ./gradlew assembleRelease --no-daemon --stacktrace --info --max-workers=2
 
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
