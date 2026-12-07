@@ -32,6 +32,18 @@
       "@react-native-firebase/app",
       "@react-native-google-signin/google-signin",
       [
+        "react-native-fbsdk-next",
+        {
+          "appID": "1920814125753042",
+          "clientToken": "d21890da7b139de36ff2ea3bd4fd7dfc",
+          "displayName": "Gen Video Live",
+          "scheme": "fb1920814125753042",
+          "advertiserIDCollectionEnabled": false,
+          "autoLogAppEventsEnabled": false,
+          "isAutoInitEnabled": true
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
