@@ -26,7 +26,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
-import { getAuth, GoogleAuthProvider, signInWithCredential, signOut, updateProfile } from "@react-native-firebase/auth";
+import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithCredential, signOut, updateProfile } from "@react-native-firebase/auth";
+import { LoginManager, AccessToken } from "react-native-fbsdk-next";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
@@ -1420,6 +1421,46 @@ function AppContent() {
       if(error?.code==="SIGN_IN_CANCELLED") return;
       const message=error?.message||"Google login abhi nahi ho saka.";
       Alert.alert("Google Sign In",message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function signInWithFacebook() {
+    if(authPage==="signup"&&!signupUsername.trim()) {
+      Alert.alert("Username required","Facebook se account banane se pehle username likhein.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const loginResult=await LoginManager.logInWithPermissions(["public_profile","email"]);
+      if(loginResult?.isCancelled) return;
+      const accessTokenData=await AccessToken.getCurrentAccessToken();
+      if(!accessTokenData?.accessToken) {
+        throw new Error("Facebook access token nahi mila. Dobara try karein.");
+      }
+      const credential=FacebookAuthProvider.credential(accessTokenData.accessToken);
+      const result=await signInWithCredential(getAuth(),credential);
+      const isNewUser=isFirstTimeFirebaseUser(result.user);
+      if(authPage==="signup"&&!isNewUser) {
+        await signOut(getAuth());
+        throw new Error("Yeh Facebook account pehle se registered hai. Login page se continue karein.");
+      }
+      if(authPage==="login"&&isNewUser) {
+        await result.user.delete().catch(()=>{});
+        await signOut(getAuth()).catch(()=>{});
+        throw new Error("Is Facebook account ka Gen Video Live par account nahi hai. Pehle Sign Up karein.");
+      }
+      await finishProviderAuthentication(
+        result.user,
+        authPage==="signup"?signupUsername.trim():"",
+        isNewUser,
+        "Facebook"
+      );
+    } catch(error) {
+      if(error?.code==="CANCELLED"||error?.code==="ERR_CANCELED") return;
+      const message=error?.message||"Facebook login abhi nahi ho saka.";
+      Alert.alert("Facebook Sign In",message);
     } finally {
       setLoading(false);
     }
@@ -3920,8 +3961,7 @@ function AppContent() {
                 />
               )}
 
-              <Button title="Continue with Google" secondary onPress={signInWithGoogle} disabled={loading}/>
-              <Text style={{color:C.gray,textAlign:"center",marginVertical:10,fontSize:12}}>OR CONTINUE WITH EMAIL</Text>
+              <Text style={{color:C.gray,textAlign:"center",marginVertical:10,fontSize:12}}>CONTINUE WITH EMAIL</Text>
 
               <TextInput
                 style={styles.input}
@@ -3961,6 +4001,32 @@ function AppContent() {
               <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
                 <Text style={styles.switchText} translate>Back</Text>
               </TouchableOpacity>
+              <View style={{flexDirection:"row",justifyContent:"center",alignItems:"center",gap:38,marginTop:22,marginBottom:8}}>
+                <TouchableOpacity
+                  onPress={signInWithGoogle}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Google"
+                  style={{alignItems:"center",justifyContent:"center",opacity:loading?0.5:1}}
+                >
+                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"}}>
+                    <Ionicons name="logo-google" size={27} color="#4285F4"/>
+                  </View>
+                  <Text style={{color:C.gray,fontSize:11,fontWeight:"700",marginTop:6}}>Google</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={signInWithFacebook}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Facebook"
+                  style={{alignItems:"center",justifyContent:"center",opacity:loading?0.5:1}}
+                >
+                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"}}>
+                    <Ionicons name="logo-facebook" size={29} color="#1877F2"/>
+                  </View>
+                  <Text style={{color:C.gray,fontSize:11,fontWeight:"700",marginTop:6}}>Facebook</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
 
