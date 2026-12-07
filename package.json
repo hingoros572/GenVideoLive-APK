@@ -37,7 +37,8 @@
     "zego-express-engine-reactnative": "3.25.0",
     "@react-native-firebase/app": "23.7.0",
     "@react-native-firebase/auth": "23.7.0",
-    "@react-native-google-signin/google-signin": "^17.0.0"
+    "@react-native-google-signin/google-signin": "^17.0.0",
+    "react-native-fbsdk-next": "^13.4.3"
   },
   "devDependencies": {
     "babel-preset-expo": "~54.0.10"
