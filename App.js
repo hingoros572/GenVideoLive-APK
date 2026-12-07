@@ -698,6 +698,8 @@ function AppContent() {
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
+  const [pendingProviderUser,setPendingProviderUser] = useState(null);
+  const [providerUsername,setProviderUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
   const [authPage,setAuthPage] = useState("welcome");
   const [recoveryEmail,setRecoveryEmail] = useState("");
@@ -1325,9 +1327,10 @@ function AppContent() {
     const profileData=await profileResponse.json();
     if(!profileResponse.ok) throw new Error(profileData?.error||"Profile load nahi ho saka.");
 
+    const facebookRealName=providerName==="Facebook"?String(firebaseUser.displayName||"").trim():"";
     const finalUsername=String(
-      profileData?.username||requestedUsername||firebaseUser.displayName||
-      firebaseUser.email?.split("@")[0]||firebaseUser.phoneNumber||"User"
+      (facebookRealName||profileData?.username||requestedUsername||firebaseUser.displayName||
+      firebaseUser.email?.split("@")[0]||firebaseUser.phoneNumber||"User")
     ).trim();
 
     if(isNewUser) {
@@ -1349,6 +1352,12 @@ function AppContent() {
       );
       const savedProfile=await profileWrite.json();
       if(!profileWrite.ok) throw new Error(savedProfile?.error||"Profile create nahi ho saka.");
+    } else if(providerName==="Facebook"&&facebookRealName) {
+      const profileWrite=await fetch(
+        `${DATABASE_URL}/users/${firebaseUser.uid}.json?auth=${encodeURIComponent(token)}`,
+        {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:facebookRealName,realName:facebookRealName,profileImage:firebaseUser.photoURL||profileData?.profileImage||""})}
+      );
+      if(!profileWrite.ok) throw new Error("Facebook real name profile mein save nahi hua.");
     } else if(!profileData||typeof profileData!=="object") {
       const now=Date.now();
       const profileWrite=await fetch(
@@ -1387,10 +1396,6 @@ function AppContent() {
   }
 
   async function signInWithGoogle() {
-    if(authPage==="signup"&&!signupUsername.trim()) {
-      Alert.alert("Username required","Google se account banane se pehle username likhein.");
-      return;
-    }
     setLoading(true);
     try {
       GoogleSignin.configure({
@@ -1411,12 +1416,13 @@ function AppContent() {
         await signOut(getAuth()).catch(()=>{});
         throw new Error("Is Google account ka Gen Video Live par account nahi hai. Pehle Sign Up karein.");
       }
-      await finishProviderAuthentication(
-        result.user,
-        authPage==="signup"?signupUsername.trim():"",
-        isNewUser,
-        "Google"
-      );
+      if(authPage==="signup"&&isNewUser) {
+        setPendingProviderUser(result.user);
+        setProviderUsername(signupUsername.trim());
+        setAuthPage("providerUsername");
+        return;
+      }
+      await finishProviderAuthentication(result.user,"",isNewUser,"Google");
     } catch(error) {
       if(error?.code==="SIGN_IN_CANCELLED") return;
       const message=error?.message||"Google login abhi nahi ho saka.";
@@ -1426,11 +1432,20 @@ function AppContent() {
     }
   }
 
+  async function completeGoogleUsername() {
+    const chosen=String(providerUsername||"").trim();
+    if(!chosen){Alert.alert("Username required","Apna username likhein.");return;}
+    if(chosen.length<3){Alert.alert("Username","Username kam az kam 3 characters ka hona chahiye.");return;}
+    if(!pendingProviderUser){Alert.alert("Google Sign Up","Google account dobara select karein.");setAuthPage("signup");return;}
+    setLoading(true);
+    try {
+      await finishProviderAuthentication(pendingProviderUser,chosen,true,"Google");
+      setPendingProviderUser(null);setProviderUsername("");
+    } catch(error){Alert.alert("Google Sign Up",error?.message||"Username save nahi hua.");}
+    finally{setLoading(false);}
+  }
+
   async function signInWithFacebook() {
-    if(authPage==="signup"&&!signupUsername.trim()) {
-      Alert.alert("Username required","Facebook se account banane se pehle username likhein.");
-      return;
-    }
     setLoading(true);
     try {
       const loginResult=await LoginManager.logInWithPermissions(["public_profile","email"]);
@@ -1451,12 +1466,7 @@ function AppContent() {
         await signOut(getAuth()).catch(()=>{});
         throw new Error("Is Facebook account ka Gen Video Live par account nahi hai. Pehle Sign Up karein.");
       }
-      await finishProviderAuthentication(
-        result.user,
-        authPage==="signup"?signupUsername.trim():"",
-        isNewUser,
-        "Facebook"
-      );
+      await finishProviderAuthentication(result.user,result.user.displayName||"",isNewUser,"Facebook");
     } catch(error) {
       if(error?.code==="CANCELLED"||error?.code==="ERR_CANCELED") return;
       const message=error?.message||"Facebook login abhi nahi ho saka.";
@@ -3916,6 +3926,14 @@ function AppContent() {
               <Button title="Login" onPress={goToLogin}/>
               <Button title="Sign Up" secondary onPress={goToSignup}/>
               <Button title="Recover Account" secondary onPress={goToRecovery}/>
+            </View>
+          ) : authPage==="providerUsername" ? (
+            <View style={styles.authCard}>
+              <Text style={styles.sectionTitle}>Choose Your Username</Text>
+              <Text style={{color:C.gray,textAlign:"center",marginBottom:14}}>Google account connect ho gaya. Ab Gen Video Live ke liye apna username banayein.</Text>
+              <TextInput style={styles.input} placeholder="Apna username likhein" placeholderTextColor={C.gray} value={providerUsername} onChangeText={setProviderUsername} autoCapitalize="none" autoCorrect={false}/>
+              <Button title={loading?"Please wait...":"Continue"} onPress={completeGoogleUsername} disabled={loading}/>
+              <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}} style={{marginTop:18}}><Text style={styles.switchText}>Back</Text></TouchableOpacity>
             </View>
           ) : authPage==="recover" ? (
             <View style={styles.authCard}>
