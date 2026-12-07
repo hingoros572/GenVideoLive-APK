@@ -26,7 +26,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
-import auth from "@react-native-firebase/auth";
+import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithPhoneNumber, signOut, updateProfile } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
 const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
@@ -1319,7 +1319,7 @@ function AppContent() {
 
     if(isNewUser) {
       if(requestedUsername&&firebaseUser.displayName!==requestedUsername) {
-        await firebaseUser.updateProfile({displayName:requestedUsername});
+        await updateProfile(firebaseUser,{displayName:requestedUsername});
       }
       const now=Date.now();
       const profileWrite=await fetch(
@@ -1390,16 +1390,16 @@ function AppContent() {
       await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
       const googleResult=await GoogleSignin.signIn();
       if(googleResult?.type!=="success"||!googleResult.data?.idToken) return;
-      const credential=auth.GoogleAuthProvider.credential(googleResult.data.idToken);
-      const result=await auth().signInWithCredential(credential);
+      const credential=GoogleAuthProvider.credential(googleResult.data.idToken);
+      const result=await signInWithCredential(getAuth(),credential);
       const isNewUser=isFirstTimeFirebaseUser(result.user);
       if(authPage==="signup"&&!isNewUser) {
-        await auth().signOut();
+        await signOut(getAuth());
         throw new Error("Yeh Google account pehle se registered hai. Login page se continue karein.");
       }
       if(authPage==="login"&&isNewUser) {
         await result.user.delete().catch(()=>{});
-        await auth().signOut().catch(()=>{});
+        await signOut(getAuth()).catch(()=>{});
         throw new Error("Is Google account ka Gen Video Live par account nahi hai. Pehle Sign Up karein.");
       }
       await finishProviderAuthentication(
@@ -1431,7 +1431,7 @@ function AppContent() {
     setLoading(true);
     try {
       const fullPhoneNumber=countryCode+localNumber;
-      const confirmation=await auth().signInWithPhoneNumber(fullPhoneNumber);
+      const confirmation=await signInWithPhoneNumber(getAuth(),fullPhoneNumber);
       setPhoneConfirmation(confirmation);
       setPhoneCodeSent(true);
       setPhoneOtpInput("");
@@ -1457,14 +1457,14 @@ function AppContent() {
       const firebaseUser=credential.user;
       const isNewUser=isFirstTimeFirebaseUser(firebaseUser);
       if(phoneAuthMode==="signup"&&!isNewUser) {
-        await auth().signOut();
+        await signOut(getAuth());
         setPhoneConfirmation(null);
         setPhoneCodeSent(false);
         throw new Error("Yeh mobile number pehle se registered hai. Login page se continue karein.");
       }
       if(phoneAuthMode==="login"&&isNewUser) {
         await firebaseUser.delete().catch(()=>{});
-        await auth().signOut().catch(()=>{});
+        await signOut(getAuth()).catch(()=>{});
         setPhoneConfirmation(null);
         setPhoneCodeSent(false);
         throw new Error("Is mobile number ka Gen Video Live account nahi hai. Pehle Sign Up karein.");
