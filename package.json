@@ -34,7 +34,10 @@
     "expo-translate-text": "0.4.0",
     "expo-notifications": "~0.32.15",
     "react-native-webview": "13.15.0",
-    "zego-express-engine-reactnative": "3.25.0"
+    "zego-express-engine-reactnative": "3.25.0",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/auth": "^27.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0"
   },
   "devDependencies": {
     "babel-preset-expo": "~54.0.10"
