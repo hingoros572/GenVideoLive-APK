@@ -1422,9 +1422,9 @@ function AppContent() {
       Alert.alert("Username required","Phone se account banane se pehle username likhein.");
       return;
     }
-    const countryCode=phoneCountryCode.trim().replace(/\\s/g,"");
-    const localNumber=phoneNumberInput.replace(/\\D/g,"").replace(/^0+/,"");
-    if(!/^\\+\\d{1,4}$/.test(countryCode)||localNumber.length<6||localNumber.length>14) {
+    const countryCode=phoneCountryCode.trim().replace(/\s/g,"");
+    const localNumber=phoneNumberInput.replace(/\D/g,"").replace(/^0+/,"");
+    if(!/^\+\d{1,4}$/.test(countryCode)||localNumber.length<6||localNumber.length>14) {
       Alert.alert("Phone number","Country code (misal +92) aur sahi mobile number enter karein.");
       return;
     }
