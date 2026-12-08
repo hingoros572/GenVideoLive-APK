@@ -3673,7 +3673,7 @@ function AppContent() {
     const message=String(helpChatDraft||"").trim();
     if((!message&&!helpChatImageDraft)||helpChatSending)return;
     if(!user?.id||!user?.token){Alert.alert("Login required","Chat use karne ke liye dobara login karein.");return;}
-    if(helpChatType==="ai"&&/video\\s*(report|complaint)|report\\s*(a\\s*)?video|video\\s*issue/i.test(message)) {
+    if(helpChatType==="ai"&&/video\s*(report|complaint)|report\s*(a\s*)?video|video\s*issue/i.test(message)) {
       setHelpTopicCategory("Posts");
       setHelpTopicTitle("Video Report");
       setPage("HelpTopic");
