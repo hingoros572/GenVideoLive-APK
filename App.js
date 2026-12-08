@@ -3677,23 +3677,6 @@ function AppContent() {
       setPage("SafetyEngine");
       return;
     }
-    if(helpChatType==="ai") {
-      const routes=[
-        {match:/account|login|profile|username/i,category:"Account"},
-        {match:/privacy|safety|blocked|harass|abuse/i,category:"Privacy & Safety"},
-        {match:/post|upload|video|feed|views/i,category:"Posts"},
-        {match:/live|stream|gift/i,category:"LIVE"},
-        {match:/follow|message|inbox|like|save/i,category:"Using Gen Video Live"},
-        {match:/payment|earning|monetiz|reward|advertis/i,category:"Monetization"}
-      ];
-      const route=routes.find(item=>item.match.test(message));
-      if(route) {
-        setHelpTopicCategory(route.category);
-        setHelpTopicTitle(route.category);
-        setPage("HelpTopic");
-        return;
-      }
-    }
     setHelpChatSending(true);
     try {
       let imageUrl="";
