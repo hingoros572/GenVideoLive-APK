@@ -3718,7 +3718,10 @@ function AppContent() {
         setHelpChatImageDraft(null);
       }
       if(!response.ok||!result?.saved) throw new Error(result?.error||"Message server par save nahi hua. Dobara try karein.");
-      if(helpChatType==="support") Alert.alert("Message sent","Aapka message Support Team ko mil gaya hai.");
+      if(helpChatType==="support") {
+        const ticketText=result.ticket?.ticketNumber?("Ticket Number: "+result.ticket.ticketNumber+"\\nExpected response: 1–2 din\\nStatus: "+(result.ticket.status||"Pending")):"Aapka message Support Team ko mil gaya hai.";
+        Alert.alert("Support ticket created",ticketText);
+      }
       else if(result.aiError) Alert.alert("Message sent","Aapka sawal save ho gaya hai, lekin AI jawab abhi nahi de saka. Thori dair baad dobara try karein.");
     }catch(error){
       Alert.alert("Chat",error?.message||"Message send nahi hua. Internet check karein.");
@@ -3749,6 +3752,7 @@ function AppContent() {
           </View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
             {!!item.imageUrl&&<Image source={{uri:item.imageUrl}} style={{width:220,height:180,borderRadius:10,marginBottom:item.text?8:0}} resizeMode="contain"/>}
             {!!(item.text||item.message)&&<Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message}</Text>}
+            {!!item.ticketNumber&&<View style={{marginTop:8,padding:8,borderRadius:8,backgroundColor:C.card2}}><Text style={{color:C.gold,fontSize:11,fontWeight:"900"}}>Ticket: {item.ticketNumber}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>Status: {item.ticketStatus||"Pending"} • Expected response: 1–2 din</Text></View>}
             <Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text>
           </View>)}
         </ScrollView>
@@ -3835,7 +3839,7 @@ function AppContent() {
         <Text style={{color:C.white,fontSize:25,fontWeight:"900",marginBottom:8}}>{helpTopicTitle}</Text>
         <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>Gen Video Live Help Center mein is topic ke liye madad hasil karein.</Text>
         {isVideoReport?<TouchableOpacity onPress={()=>setPage("SafetyEngine")} style={{padding:16,backgroundColor:C.card,borderRadius:14,borderWidth:1,borderColor:C.magenta}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>Open Video Report</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Video report form aur review request kholein</Text></TouchableOpacity>:null}
-        {isHistory?<Text style={{color:C.gray,fontSize:13}}>Aapke support tickets aur unke jawab yahan dikhaye jayenge jab ticket history service connect hogi.</Text>:null}
+        {isHistory?<TouchableOpacity onPress={()=>openHelpChat("support")} style={{padding:15,backgroundColor:C.card,borderRadius:12}}><Text style={{color:C.white,fontWeight:"900"}}>Open Support History</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apne tickets aur Support Team ke replies chat mein dekhein.</Text></TouchableOpacity>:null}
         {(groups[helpTopicCategory]||[]).filter(item=>item!==helpTopicTitle).map(item=><TouchableOpacity key={item} onPress={()=>openHelpTopic(helpTopicCategory,item)} style={{paddingVertical:15,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{item}</Text><Text style={{color:C.gray,fontSize:24}}>›</Text></TouchableOpacity>)}
         <TouchableOpacity onPress={()=>openHelpChat("ai")} style={{marginTop:22,backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.magenta}}>
           <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>🤖 Ask AI Help Chat</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apna sawal AI se poochhein.</Text>
@@ -5957,6 +5961,7 @@ function AppContent() {
         {adminSupportThreads.map(thread=><View key={thread.uid} style={{backgroundColor:C.card,borderRadius:14,padding:12,marginBottom:12}}>
           <Text style={{color:C.gold,fontSize:14,fontWeight:"900"}}>{thread.username||"User"}</Text>
           <Text style={{color:C.gray,fontSize:10,marginTop:3}}>User ID: {thread.uid}</Text>
+          {!!thread.ticket&&<View style={{backgroundColor:C.card2,padding:9,borderRadius:9,marginTop:8}}><Text style={{color:C.gold,fontWeight:"900",fontSize:12}}>Ticket {thread.ticket.ticketNumber||""}</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>Status: {thread.ticket.status||"Pending"} • {thread.ticket.expectedResponse||"1–2 days"}</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>{thread.ticket.subject||""}</Text></View>}
           {(thread.messages||[]).map(message=><View key={message.id} style={{alignSelf:message.senderType==="user"?"flex-start":"flex-end",maxWidth:"94%",backgroundColor:message.senderType==="user"?"#303047":"#472044",padding:10,borderRadius:10,marginTop:8}}>
             <Text style={{color:C.white,fontSize:13,lineHeight:19}}>{message.text||message.message||""}</Text>
             <Text style={{color:"#aaa",fontSize:9,marginTop:4}}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
