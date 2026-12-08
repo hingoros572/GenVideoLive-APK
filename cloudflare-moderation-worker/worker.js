@@ -641,17 +641,27 @@ export default {
         let aiReply=null;
         let aiActionType=null;
         if(type==="ai") {
+          const helpHistory=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          const pastMessages=Object.values(helpHistory||{}).slice(-12);
           const passwordHelp=/forgot.{0,20}password|password.{0,30}(reset|change|badal|bhool|bhul|yaad nahi)|change.{0,20}password|reset.{0,20}password|password.{0,20}change|password.{0,20}reset/i.test(message);
-          if(passwordHelp) {
+          const asksForLink=/\b(link|url|button)\b|bhej do|bhej dein|send (me )?(the )?link|samajh nahi|nahi samjha|not understand|didn't understand/i.test(message);
+          const previousPasswordHelp=pastMessages.slice(0,-1).some(x=>x.senderType==="user"&&/password|forgot|reset/i.test(String(x.text||"")));
+          if(passwordHelp&&asksForLink || asksForLink&&previousPasswordHelp) {
             aiActionType="password_reset";
-            aiReply="Bilkul, main aapko password reset karne mein madad karta hoon. Neeche button dabayein. Gen Video Live aapke account ke registered email par Firebase ka secure password reset link bhejega. Email mein link khol kar naya password set karein.";
+            aiReply="Theek hai. Neeche button dabayein. Firebase aapke registered email par secure password reset link bhejega. Email ka link khol kar naya password set kar lein.";
             await firebaseRequest(env,"users/"+uid+"/"+path,"POST",{
               text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",
               senderType:"ai",actionType:aiActionType,createdAt:Date.now()
             });
+          } else if(passwordHelp) {
+            aiReply="Bilkul, password change karne ka tareeqa yeh hai:\n1. Login screen par wapas jayein.\n2. “Forgot Password? Recover Account” par tap karein.\n3. Apne Gen Video Live account ka registered email likhein.\n4. Reset email bhejne ka button dabayein.\n5. Email ke Inbox ya Spam folder mein Firebase ka email kholein.\n6. Email mein diye gaye secure link par tap karke naya password set karein.\n\nAgar yeh steps samajh na aayein, isi chat mein “Link bhej dein” likhein. Main aapko reset link bhejne ka button de dunga.";
+            await firebaseRequest(env,"users/"+uid+"/"+path,"POST",{
+              text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",
+              senderType:"ai",createdAt:Date.now()
+            });
           } else {
           if(!env.AI) return json({ok:true,saved:true,aiConfigured:false,messageId:saved.name,error:"Cloudflare Workers AI binding configure nahi hai. Admin se AI binding enable karwani hogi."},503);
-          const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
+          const history=helpHistory;
           const recent=Object.values(history||{}).slice(-12).map(x=>{
             const role=x.senderType==="ai"?"assistant":"user";
             const text=String(x.text||"").slice(0,2000);
