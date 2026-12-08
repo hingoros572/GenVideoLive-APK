@@ -1026,6 +1026,8 @@ function AppContent() {
   const [helpTopicCategory,setHelpTopicCategory] = useState("Account");
   const [helpTopicTitle,setHelpTopicTitle] = useState("");
   const [helpArticleFeedback,setHelpArticleFeedback] = useState("");
+  const [helpArticleFeedbackSending,setHelpArticleFeedbackSending] = useState(false);
+  const [helpArticleFeedbackStatus,setHelpArticleFeedbackStatus] = useState("");
   const [helpChatMessages,setHelpChatMessages] = useState([]);
   const [helpChatDraft,setHelpChatDraft] = useState("");
   const [helpChatImageDraft,setHelpChatImageDraft] = useState(null);
@@ -3786,7 +3788,32 @@ function AppContent() {
     setHelpTopicCategory(category);
     setHelpTopicTitle(title);
     setHelpArticleFeedback("");
+    setHelpArticleFeedbackStatus("");
     setPage("HelpTopic");
+  }
+
+  async function submitHelpArticleFeedback(value) {
+    if(helpArticleFeedbackSending) return;
+    if(!user?.id||!user?.token) {
+      setHelpArticleFeedbackStatus("Feedback bhejne ke liye pehle login karein.");
+      return;
+    }
+    setHelpArticleFeedbackSending(true);
+    setHelpArticleFeedbackStatus("");
+    try {
+      const articleKey=encodeURIComponent(helpTopicTitle).replace(/\\./g,"%2E");
+      const response=await fetch(`https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app/users/${user.id}/helpArticleFeedback/${articleKey}.json?auth=${user.token}`,{
+        method:"PUT",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({article:helpTopicTitle,feedback:value,userId:user.id,createdAt:Date.now()})
+      });
+      if(!response.ok) throw new Error("Feedback save nahi ho saka.");
+      setHelpArticleFeedback(value);
+      setHelpArticleFeedbackStatus("Thanks for your feedback!");
+    } catch(error) {
+      setHelpArticleFeedbackStatus(error?.message||"Feedback save nahi ho saka. Dobara try karein.");
+    } finally {
+      setHelpArticleFeedbackSending(false);
+    }
   }
 
   function openForYouHelp() {
@@ -3904,10 +3931,10 @@ function AppContent() {
         {isForYouArticle?<View style={{marginTop:24,padding:16,borderRadius:14,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
           <Text style={{color:C.white,fontSize:16,fontWeight:"900",marginBottom:12}}>Was this helpful?</Text>
           <View style={{flexDirection:"row",gap:10}}>
-            <TouchableOpacity onPress={()=>setHelpArticleFeedback("Yes")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="Yes"?C.green:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="Yes"?C.green:C.card2}}><Text style={{color:helpArticleFeedback==="Yes"?"#10101a":C.white,fontWeight:"900"}}>Yes</Text></TouchableOpacity>
-            <TouchableOpacity onPress={()=>setHelpArticleFeedback("No")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="No"?C.pink:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="No"?C.pink:C.card2}}><Text style={{color:C.white,fontWeight:"900"}}>No</Text></TouchableOpacity>
+            <TouchableOpacity disabled={helpArticleFeedbackSending} onPress={()=>submitHelpArticleFeedback("Yes")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="Yes"?C.green:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="Yes"?C.green:C.card2,opacity:helpArticleFeedbackSending?0.6:1}}><Text style={{color:helpArticleFeedback==="Yes"?"#10101a":C.white,fontWeight:"900"}}>{helpArticleFeedbackSending?"Sending...":"Yes"}</Text></TouchableOpacity>
+            <TouchableOpacity disabled={helpArticleFeedbackSending} onPress={()=>submitHelpArticleFeedback("No")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="No"?C.pink:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="No"?C.pink:C.card2,opacity:helpArticleFeedbackSending?0.6:1}}><Text style={{color:C.white,fontWeight:"900"}}>No</Text></TouchableOpacity>
           </View>
-          {helpArticleFeedback!==""?<Text style={{color:C.green,fontSize:12,marginTop:12,fontWeight:"800"}}>Thanks for your feedback!</Text>:null}
+          {helpArticleFeedbackStatus!==""?<Text style={{color:helpArticleFeedback?C.green:C.gray,fontSize:12,marginTop:12,fontWeight:"800"}}>{helpArticleFeedbackStatus}</Text>:null}
         </View>:null}
         <TouchableOpacity onPress={()=>openHelpChat("ai")} style={{marginTop:22,backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.magenta}}>
           <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>🤖 Ask AI Help Chat</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apna sawal AI se poochhein.</Text>
