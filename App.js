@@ -5888,27 +5888,6 @@ function AppContent() {
           </TouchableOpacity>
         ))}
 
-        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
-          <TouchableOpacity style={styles.settingRow} onPress={()=>{setPage("AdminSupportInbox");loadAdminSupportInbox();}}>
-            <Text style={styles.settingIcon}>🎧</Text>
-            <View style={{flex:1}}>
-              <Text style={styles.settingTitle}>Support Inbox</Text>
-              <Text style={styles.smallMuted}>Users ke messages aur replies</Text>
-            </View>
-            <Text style={styles.settingArrow}>›</Text>
-          </TouchableOpacity>
-        )}
-        {user?.email?.trim().toLowerCase()==="sijawalhingoro786@gmail.com"&&(
-          <TouchableOpacity style={styles.settingRow} onPress={()=>setPage("AdminPanel")}>
-            <Text style={styles.settingIcon}>🛡️</Text>
-            <View style={{flex:1}}>
-              <Text style={styles.settingTitle} translate>Admin Panel</Text>
-              <Text style={styles.smallMuted}>App ke andar Admin Review</Text>
-            </View>
-            <Text style={styles.settingArrow} translate>›</Text>
-          </TouchableOpacity>
-        )}
-
         <TouchableOpacity style={styles.logoutButton} onPress={logout}>
           <Text style={styles.logoutText} translate>🚪 Log Out</Text>
         </TouchableOpacity>
