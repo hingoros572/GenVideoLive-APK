@@ -1519,9 +1519,14 @@ function AppContent() {
         } else {
           setPendingFacebookCredential(facebookCredential);
           setPendingFacebookEmail(collisionEmail);
+          // Keep the Facebook credential in memory and take the user straight
+          // to the existing-account password login with the matching email.
+          setIsSignup(false);
+          setEmail(collisionEmail);
+          setAuthPage("login");
           Alert.alert(
-            "Facebook account link",
-            "Yeh Facebook email Gen Video Live mein pehle se registered hai. Ab isi email se Google ya Email/Password login karein. Login hote hi Facebook isi purane account ke saath link ho jayega."
+            "Facebook account verify karein",
+            "Yeh Facebook email aapke Gen Video Live account mein pehle se maujood hai. Isi account ka password enter karke Login dabayein. Facebook link hote hi aap seedha Home Page par chale jayenge."
           );
         }
         return;
