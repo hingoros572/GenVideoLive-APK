@@ -3827,7 +3827,8 @@ function AppContent() {
       "Why do you see certain posts on Gen Video Live?",
       "How to manage your For You feed",
       "What is the Feed Interest Card?",
-      "How to manage your interest tabs"
+      "How to manage your interest tabs",
+      "Report a technical problem"
     ];
     return <View style={{flex:1,backgroundColor:C.bg}}>
       <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
@@ -3905,7 +3906,8 @@ function AppContent() {
       "Monetization":["Creator rewards","Advertising and promotion","LIVE promotion","Earnings and payments","Monetization eligibility"],
       "Other":["Discover and search","Creator subscriptions","App settings","Support history","Other issue"]
     };
-    const isForYouArticle=helpTopicCategory==="For You";
+    const isForYouArticle=helpTopicCategory==="For You" && helpTopicTitle!=="Report a technical problem";
+    const isTechnicalProblemArticle=helpTopicCategory==="For You" && helpTopicTitle==="Report a technical problem";
     const forYouIntro="For You feed aapko videos discover karne mein madad deta hai. Neeche diye gaye articles mein recommendations aur feed controls ki tafseel hai.";
     const forYouArticleContent={
       "What is For You on Gen Video Live?":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>What is For You on Gen Video Live?</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>For You aapki feed hai jahan videos dikhaye jate hain. Aapki dekhi hui videos aur engagement se feed ko aapki pasand ke mutabiq behtar banane mein madad mil sakti hai. App kholne par Home feed mein For You tab se videos dekh sakte hain.</Text></>,
@@ -3915,6 +3917,30 @@ function AppContent() {
       "How to manage your interest tabs":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>How to manage your interest tabs</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>Screenshot ke mutabiq, interest tabs ko reorder karne ke liye Explore page par tabs manage karne wala button tap kiya jata hai, phir Handle ko press-and-hold karke drag kiya jata hai. Tab delete karne ke liye isi manage screen par us tab ke saath Delete tap kiya jata hai. Agar maximum tabs ki limit poori ho jaye to aakhri tab automatically remove ho sakta hai. Gen Video Live mein interest tabs aur in controls ki availability abhi confirm nahi hai.</Text></>
     };
     const isVideoReport=/video report|report a video|reported video/i.test(helpTopicTitle);
+    const technicalProblemContent=<>
+      <Text style={{color:C.gray,fontSize:15,lineHeight:23,marginBottom:16}}>You can report any problems that might come up while you use Gen Video Live. You can report issues through the Gen Video Live app or by contacting our Support team.</Text>
+      <Text style={{color:C.white,fontSize:17,fontWeight:"900",marginTop:8,marginBottom:8}}>Important things to know:</Text>
+      {[
+        "If you report content or someone's account, Gen Video Live will not disclose your identity to the person you report. However, we may disclose information where required by law or where necessary to review, investigate, or respond to your report.",
+        "Only the Gen Video Live Support team can assist with your requests.",
+        "You may be asked to attach relevant screenshots or files, depending on the type of issue you're reporting."
+      ].map((item,index)=><Text key={index} style={{color:C.gray,fontSize:14,lineHeight:22,marginBottom:10}}>• {item}</Text>)}
+      <Text style={{color:C.white,fontSize:17,fontWeight:"900",marginTop:14,marginBottom:8}}>To report a problem in the Gen Video Live app:</Text>
+      {[
+        "Make sure you're logged in to the correct account.",
+        "Tap Profile at the bottom.",
+        "Tap the Menu button at the top, then select Settings.",
+        "Tap Help Center. You may need to scroll down.",
+        "Tap Chat with Support, then follow the steps to explain your issue."
+      ].map((item,index)=><Text key={index} style={{color:C.gray,fontSize:14,lineHeight:22,marginBottom:9}}>{index+1}. {item}</Text>)}
+      <Text style={{color:C.white,fontSize:17,fontWeight:"900",marginTop:14,marginBottom:8}}>To report a problem through Support:</Text>
+      {[
+        "Open Help Center and choose Chat with Support.",
+        "Describe the problem and select the relevant topic.",
+        "Attach screenshots or files if they help explain the issue, then send your message."
+      ].map((item,index)=><Text key={index} style={{color:C.gray,fontSize:14,lineHeight:22,marginBottom:9}}>{index+1}. {item}</Text>)}
+      <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginTop:8}}>Note: Gen Video Live does not currently have a separate online reporting form confirmed in the app. Use Chat with Support to contact the Support team.</Text>
+    </>;
     const isHistory=/support history/i.test(helpTopicTitle);
     return <View style={{flex:1,backgroundColor:C.bg}}>
       <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
@@ -3923,12 +3949,13 @@ function AppContent() {
       </View>
       <ScrollView contentContainerStyle={{padding:18,paddingBottom:40}}>
         <Text style={{color:C.white,fontSize:25,fontWeight:"900",marginBottom:8}}>{helpTopicTitle}</Text>
-        <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>{isForYouArticle?forYouIntro:"Gen Video Live Help Center mein is topic ke liye madad hasil karein."}</Text>
+        {!isTechnicalProblemArticle&&<Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>{isForYouArticle?forYouIntro:"Gen Video Live Help Center mein is topic ke liye madad hasil karein."}</Text>}
         {isForYouArticle?forYouArticleContent[helpTopicTitle]||null:null}
+        {isTechnicalProblemArticle?technicalProblemContent:null}
         {isVideoReport?<TouchableOpacity onPress={()=>setPage("SafetyEngine")} style={{padding:16,backgroundColor:C.card,borderRadius:14,borderWidth:1,borderColor:C.magenta}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>Open Video Report</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Video report form aur review request kholein</Text></TouchableOpacity>:null}
         {isHistory?<TouchableOpacity onPress={()=>openHelpChat("support")} style={{padding:15,backgroundColor:C.card,borderRadius:12}}><Text style={{color:C.white,fontWeight:"900"}}>Open Support History</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apne tickets aur Support Team ke replies chat mein dekhein.</Text></TouchableOpacity>:null}
         {!isForYouArticle&&(groups[helpTopicCategory]||[]).filter(item=>item!==helpTopicTitle).map(item=><TouchableOpacity key={item} onPress={()=>openHelpTopic(helpTopicCategory,item)} style={{paddingVertical:15,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{item}</Text><Text style={{color:C.gray,fontSize:24}}>›</Text></TouchableOpacity>)}
-        {isForYouArticle?<View style={{marginTop:24,padding:16,borderRadius:14,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+        {(isForYouArticle||isTechnicalProblemArticle)?<View style={{marginTop:24,padding:16,borderRadius:14,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
           <Text style={{color:C.white,fontSize:16,fontWeight:"900",marginBottom:12}}>Was this helpful?</Text>
           <View style={{flexDirection:"row",gap:10}}>
             <TouchableOpacity disabled={helpArticleFeedbackSending} onPress={()=>submitHelpArticleFeedback("Yes")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="Yes"?C.green:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="Yes"?C.green:C.card2,opacity:helpArticleFeedbackSending?0.6:1}}><Text style={{color:helpArticleFeedback==="Yes"?"#10101a":C.white,fontWeight:"900"}}>{helpArticleFeedbackSending?"Sending...":"Yes"}</Text></TouchableOpacity>
