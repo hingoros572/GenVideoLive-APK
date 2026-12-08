@@ -686,9 +686,11 @@ export default {
         const items=[];
         for(const [uid,profile] of Object.entries(users||{})) {
           const messages=profile?.helpSupportChat;
-          if(!messages||typeof messages!=="object") continue;
-          const list=Object.entries(messages).map(([id,m])=>({id,...m})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-          if(list.length) items.push({uid,username:profile.username||profile.displayName||list[0]?.senderName||"User",messages:list});
+          const tickets=profile?.helpTickets;
+          if((!messages||typeof messages!=="object")&&(!tickets||typeof tickets!=="object")) continue;
+          const list=Object.entries(messages||{}).map(([id,m])=>({id,...m})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+          const latestTicket=Object.entries(tickets||{}).map(([id,t])=>({id,...t})).sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0))[0]||null;
+          if(list.length||latestTicket) items.push({uid,username:profile.username||profile.displayName||list[0]?.senderName||"User",messages:list,ticket:latestTicket});
         }
         items.sort((a,b)=>(b.messages[b.messages.length-1]?.createdAt||0)-(a.messages[a.messages.length-1]?.createdAt||0));
         return json({ok:true,items});
@@ -699,9 +701,15 @@ export default {
         await requireAdmin(request,env);
         const b=await request.json(),uid=String(b.uid||""),message=String(b.message||"").trim();
         if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!message||message.length>2000) return json({error:"User ya message valid nahi."},400);
-        const record={text:message,senderId:env.ADMIN_UID,senderName:"Gen Video Live Support",senderType:"support",createdAt:Date.now()};
+        const now=Date.now();
+        const ticketData=await firebaseRequest(env,"users/"+uid+"/helpTickets","GET");
+        const active=Object.entries(ticketData||{}).map(([id,item])=>({id,...item}))
+          .filter(item=>["Pending","Under Review"].includes(item.status))
+          .sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0))[0];
+        if(active) await firebaseRequest(env,"users/"+uid+"/helpTickets/"+active.id,"PATCH",{status:"Under Review",updatedAt:now,lastReplyAt:now});
+        const record={text:message,senderId:env.ADMIN_UID,senderName:"Gen Video Live Support",senderType:"support",...(active?{ticketNumber:active.ticketNumber,ticketStatus:"Under Review"}:{}),createdAt:now};
         const saved=await firebaseRequest(env,"users/"+uid+"/helpSupportChat","POST",record);
-        return json({ok:true,id:saved?.name||null});
+        return json({ok:true,id:saved?.name||null,ticketNumber:active?.ticketNumber||null});
       } catch(e) { return json({error:safeMessage(e)},401); }
     }
     if(request.method==="GET" && url.pathname==="/admin/support") {
