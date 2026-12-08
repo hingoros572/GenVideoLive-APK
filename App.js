@@ -1023,6 +1023,8 @@ function AppContent() {
   const [safetyImage,setSafetyImage] = useState(null);
   const [safetySubmitting,setSafetySubmitting] = useState(false);
   const [helpChatType,setHelpChatType] = useState("support");
+  const [helpTopicCategory,setHelpTopicCategory] = useState("Account");
+  const [helpTopicTitle,setHelpTopicTitle] = useState("");
   const [helpChatMessages,setHelpChatMessages] = useState([]);
   const [helpChatDraft,setHelpChatDraft] = useState("");
   const [helpChatImageDraft,setHelpChatImageDraft] = useState(null);
@@ -3726,7 +3728,90 @@ function AppContent() {
     </KeyboardAvoidingView>;
   }
 
+  function openHelpTopic(category,title) {
+    setHelpTopicCategory(category);
+    setHelpTopicTitle(title);
+    setPage("HelpTopic");
+  }
+
   function renderHelpSupport() {
+    const groups=[
+      {name:"Account",items:["Account recovery","Login and password","Profile settings","My account is restricted","Account safety"]},
+      {name:"Privacy & Safety",items:["Report a technical problem","Account safety","Report an account","Report another issue","Report a direct message"]},
+      {name:"Posts",items:["For You feed","Refresh your For You feed","Video upload problem","My posts are not getting views","Video Report"]},
+      {name:"LIVE",items:["LIVE events","How to go LIVE","LIVE match","LIVE gifts","LIVE access problem"]},
+      {name:"Using Gen Video Live",items:["Direct messages","Following and unfollowing","Manage direct messages","Liking and saving","Removing followers"]},
+      {name:"Monetization",items:["Creator rewards","Advertising and promotion","LIVE promotion","Earnings and payments","Monetization eligibility"]},
+      {name:"Other",items:["Discover and search","Creator subscriptions","App settings","Support history","Other issue"]}
+    ];
+    const openCategory=(name)=>openHelpTopic(name,name);
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:19,fontWeight:"900",flex:1}}>Help Center</Text>
+        <TouchableOpacity onPress={()=>openHelpChat("support")}><Text style={{color:C.magenta,fontSize:12,fontWeight:"900"}}>Support</Text></TouchableOpacity>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{maxHeight:62,borderBottomWidth:1,borderBottomColor:C.card2}} contentContainerStyle={{paddingHorizontal:12,alignItems:"center",gap:9}}>
+        {groups.map(group=><TouchableOpacity key={group.name} onPress={()=>openCategory(group.name)} style={{paddingHorizontal:16,paddingVertical:10,borderRadius:24,backgroundColor:C.card2}}><Text style={{color:C.white,fontWeight:"800",fontSize:12}}>{group.name}</Text></TouchableOpacity>)}
+      </ScrollView>
+      <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:18,paddingTop:18,paddingBottom:105}}>
+        <Text style={{color:C.white,fontSize:27,fontWeight:"900",marginBottom:8}}>How can we help?</Text>
+        <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:18}}>Gen Video Live ke account, videos, LIVE aur safety se mutaliq madad yahan hasil karein.</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,marginBottom:22}}>
+          {[
+            ["♙","Account recovery","Account"],
+            ["🛡","Safety Center","Privacy & Safety"],
+            ["▶","Video Report","Posts"],
+            ["◷","Support history","Other"]
+          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+            <Text style={{fontSize:24,color:C.magenta}}>{icon}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:14,marginTop:12}}>{title}</Text>
+          </TouchableOpacity>)}
+        </ScrollView>
+        <Text style={{color:C.white,fontSize:20,fontWeight:"900",marginBottom:12}}>Frequently asked questions</Text>
+        {["For You feed","Report a technical problem","Refresh your For You feed","Profile view history"].map(title=><TouchableOpacity key={title} onPress={()=>openHelpTopic("Frequently asked questions",title)} style={{paddingVertical:16,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{title}</Text><Text style={{color:C.gray,fontSize:25}}>›</Text></TouchableOpacity>)}
+        {groups.map(group=><View key={group.name} style={{marginTop:24,paddingTop:20,borderTopWidth:1,borderTopColor:C.card2}}>
+          <TouchableOpacity onPress={()=>openCategory(group.name)} style={{flexDirection:"row",alignItems:"center",marginBottom:7}}><Text style={{color:C.white,fontSize:21,fontWeight:"900",flex:1}}>{group.name}</Text><Text style={{color:C.magenta,fontWeight:"800"}}>See more ›</Text></TouchableOpacity>
+          {group.items.slice(0,5).map(title=><TouchableOpacity key={title} onPress={()=>openHelpTopic(group.name,title)} style={{paddingVertical:14,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{title}</Text><Text style={{color:C.gray,fontSize:25}}>›</Text></TouchableOpacity>)}
+        </View>)}
+      </ScrollView>
+      <TouchableOpacity onPress={()=>openHelpChat("support")} style={{position:"absolute",left:18,right:18,bottom:14,backgroundColor:C.pink,borderRadius:30,paddingVertical:16,alignItems:"center",flexDirection:"row",justifyContent:"center",gap:9}}>
+        <Text style={{color:"#fff",fontSize:17}}>▣</Text><Text style={{color:"#fff",fontSize:16,fontWeight:"900"}}>Chat with us</Text>
+      </TouchableOpacity>
+    </View>;
+  }
+
+  function renderHelpTopic() {
+    const groups={
+      "Account":["Account recovery","Login and password","Profile settings","My account is restricted","Account safety"],
+      "Privacy & Safety":["Report a technical problem","Account safety","Report an account","Report another issue","Report a direct message"],
+      "Posts":["For You feed","Refresh your For You feed","Video upload problem","My posts are not getting views","Video Report"],
+      "LIVE":["LIVE events","How to go LIVE","LIVE match","LIVE gifts","LIVE access problem"],
+      "Using Gen Video Live":["Direct messages","Following and unfollowing","Manage direct messages","Liking and saving","Removing followers"],
+      "Monetization":["Creator rewards","Advertising and promotion","LIVE promotion","Earnings and payments","Monetization eligibility"],
+      "Other":["Discover and search","Creator subscriptions","App settings","Support history","Other issue"]
+    };
+    const isVideoReport=/video report|report a video|reported video/i.test(helpTopicTitle);
+    const isHistory=/support history/i.test(helpTopicTitle);
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>{helpTopicCategory}</Text>
+      </View>
+      <ScrollView contentContainerStyle={{padding:18,paddingBottom:40}}>
+        <Text style={{color:C.white,fontSize:25,fontWeight:"900",marginBottom:8}}>{helpTopicTitle}</Text>
+        <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>Gen Video Live Help Center mein is topic ke liye madad hasil karein.</Text>
+        {isVideoReport?<TouchableOpacity onPress={()=>setPage("SafetyEngine")} style={{padding:16,backgroundColor:C.card,borderRadius:14,borderWidth:1,borderColor:C.magenta}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>Open Video Report</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Video report form aur review request kholein</Text></TouchableOpacity>:null}
+        {isHistory?<Text style={{color:C.gray,fontSize:13}}>Aapke support tickets aur unke jawab yahan dikhaye jayenge jab ticket history service connect hogi.</Text>:null}
+        {(groups[helpTopicCategory]||[]).filter(item=>item!==helpTopicTitle).map(item=><TouchableOpacity key={item} onPress={()=>openHelpTopic(helpTopicCategory,item)} style={{paddingVertical:15,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{item}</Text><Text style={{color:C.gray,fontSize:24}}>›</Text></TouchableOpacity>)}
+        <TouchableOpacity onPress={()=>openHelpChat("ai")} style={{marginTop:22,backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.magenta}}>
+          <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>🤖 Ask AI Help Chat</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apna sawal AI se poochhein.</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={()=>openHelpChat("support")} style={{marginTop:12,backgroundColor:C.pink,borderRadius:14,padding:16,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Chat with Support</Text></TouchableOpacity>
+      </ScrollView>
+    </View>;
+  }
+
+  function renderSafetyReportPage() {
     return (
       <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
       <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
@@ -6069,6 +6154,8 @@ function AppContent() {
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="HelpTopic"&&renderHelpTopic()}
+      {page==="SafetyEngine"&&renderSafetyReportPage()}
       {page==="HelpSupportChat"&&renderHelpChat()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
