@@ -614,7 +614,28 @@ export default {
             return json({error:"Sirf Gen Video Live ke secure screenshot uploads allowed hain."},400);
           }
         }
-        const userRecord={text:message,...(imageUrl?{imageUrl}:{}),senderId:uid,senderName:String(body.senderName||account.displayName||"User").slice(0,60),senderType:"user",createdAt:Date.now()};
+        let ticket=null;
+        if(type==="support") {
+          const existingTickets=await firebaseRequest(env,"users/"+uid+"/helpTickets","GET");
+          const activeTicket=Object.entries(existingTickets||{}).map(([id,item])=>({id,...item}))
+            .filter(item=>["Pending","Under Review"].includes(item.status))
+            .sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0))[0];
+          if(activeTicket) {
+            ticket={id:activeTicket.id,ticketNumber:activeTicket.ticketNumber,status:activeTicket.status,createdAt:activeTicket.createdAt};
+            await firebaseRequest(env,"users/"+uid+"/helpTickets/"+activeTicket.id,"PATCH",{updatedAt:Date.now(),lastMessageAt:Date.now()});
+          } else {
+            const createdAt=Date.now();
+            const ticketNumber="GVL-"+createdAt.toString(36).toUpperCase();
+            const created=await firebaseRequest(env,"users/"+uid+"/helpTickets","POST",{
+              ticketNumber,status:"Pending",category:String(body.category||"General").slice(0,60),
+              subject:message.slice(0,100),description:message.slice(0,2000),
+              createdAt,updatedAt:createdAt,expectedResponse:"1–2 days"
+            });
+            if(!created?.name) throw new Error("Support ticket create nahi hua.");
+            ticket={id:created.name,ticketNumber,status:"Pending",createdAt};
+          }
+        }
+        const userRecord={text:message,...(imageUrl?{imageUrl}:{}),...(ticket?{ticketNumber:ticket.ticketNumber,ticketStatus:ticket.status}:{}),senderId:uid,senderName:String(body.senderName||account.displayName||"User").slice(0,60),senderType:"user",createdAt:Date.now()};
         const saved=await firebaseRequest(env,"users/"+uid+"/"+path,"POST",userRecord);
         if(!saved?.name) throw new Error("Message save nahi hua.");
         let aiReply=null;
@@ -654,7 +675,7 @@ export default {
             return json({ok:true,saved:true,messageId:saved.name,reply:null,aiError:safeMessage(aiFailure)});
           }
         }
-        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply});
+        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply,ticket});
       } catch(e) { return json({error:safeMessage(e)},400); }
     }
 
