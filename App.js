@@ -26,7 +26,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import ZegoExpressEngine, { ZegoTextureView } from "zego-express-engine-reactnative";
-import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithCredential, signOut, updateProfile } from "@react-native-firebase/auth";
+import { getAuth, GoogleAuthProvider, FacebookAuthProvider, signInWithCredential, signInWithEmailAndPassword, linkWithCredential, signOut, updateProfile } from "@react-native-firebase/auth";
 import { LoginManager, AccessToken } from "react-native-fbsdk-next";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
@@ -699,6 +699,8 @@ function AppContent() {
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
   const [pendingProviderUser,setPendingProviderUser] = useState(null);
+  const [pendingFacebookCredential,setPendingFacebookCredential] = useState(null);
+  const [pendingFacebookEmail,setPendingFacebookEmail] = useState("");
   const [providerUsername,setProviderUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
   const [authPage,setAuthPage] = useState("welcome");
@@ -1238,6 +1240,22 @@ function AppContent() {
       const data = await response.json();
       if(!response.ok) throw new Error(data.error?.message||"Authentication failed.");
 
+      let facebookLinkedNow = false;
+      if(!isSignup && pendingFacebookCredential) {
+        const loginEmail=String(data.email||email).trim().toLowerCase();
+        if(!pendingFacebookEmail || loginEmail!==pendingFacebookEmail.trim().toLowerCase()) {
+          throw new Error("Facebook link karne ke liye bilkul wahi email use karein jo Facebook account mein hai.");
+        }
+        const nativeLogin=await signInWithEmailAndPassword(getAuth(),email.trim(),password);
+        if(nativeLogin.user.uid!==data.localId) {
+          throw new Error("Email login account match nahi hua. Facebook link nahi kiya gaya.");
+        }
+        await linkWithCredential(nativeLogin.user,pendingFacebookCredential);
+        setPendingFacebookCredential(null);
+        setPendingFacebookEmail("");
+        facebookLinkedNow=true;
+      }
+
       let finalUsername = data.displayName||"";
 
       if(isSignup) {
@@ -1298,7 +1316,7 @@ function AppContent() {
       setPage("Home");
       setIsSignup(false);
 
-      Alert.alert("Welcome!",isSignup?"Account create ho gaya.":"Login successful.");
+      Alert.alert("Welcome!",isSignup?"Account create ho gaya.":facebookLinkedNow?"Login successful. Facebook bhi isi account se link ho gaya.":"Login successful.");
     } catch(error) {
       let message=error.message||"Dobara try karein.";
       if(message.includes("EMAIL_EXISTS")) message="Yeh email pehle se registered hai.";
@@ -1406,6 +1424,19 @@ function AppContent() {
       if(googleResult?.type!=="success"||!googleResult.data?.idToken) return;
       const credential=GoogleAuthProvider.credential(googleResult.data.idToken);
       const result=await signInWithCredential(getAuth(),credential);
+      if(pendingFacebookCredential) {
+        const googleEmail=String(result.user.email||"").trim().toLowerCase();
+        if(!pendingFacebookEmail || googleEmail!==pendingFacebookEmail.trim().toLowerCase()) {
+          await signOut(getAuth()).catch(()=>{});
+          throw new Error("Facebook link karne ke liye wahi Google account select karein jo Facebook ke email se match karta hai.");
+        }
+        await linkWithCredential(result.user,pendingFacebookCredential);
+        setPendingFacebookCredential(null);
+        setPendingFacebookEmail("");
+        await finishProviderAuthentication(result.user,"",false,"Google");
+        Alert.alert("Facebook Linked","Aapka Facebook account isi Gen Video Live account ke saath link ho gaya hai.");
+        return;
+      }
       const isNewUser=isFirstTimeFirebaseUser(result.user);
       if(authPage==="signup"&&!isNewUser) {
         await signOut(getAuth());
@@ -1447,6 +1478,8 @@ function AppContent() {
 
   async function signInWithFacebook() {
     setLoading(true);
+    let facebookCredential=null;
+    let facebookEmail="";
     try {
       const loginResult=await LoginManager.logInWithPermissions(["public_profile","email"]);
       if(loginResult?.isCancelled) return;
@@ -1455,6 +1488,14 @@ function AppContent() {
         throw new Error("Facebook access token nahi mila. Dobara try karein.");
       }
       const credential=FacebookAuthProvider.credential(accessTokenData.accessToken);
+      facebookCredential=credential;
+      try {
+        const profileResponse=await fetch("https://graph.facebook.com/me?fields=email&access_token="+encodeURIComponent(accessTokenData.accessToken));
+        const profileData=await profileResponse.json();
+        facebookEmail=String(profileData?.email||"").trim().toLowerCase();
+      } catch(profileError) {
+        console.log("FACEBOOK EMAIL LOOKUP:",profileError?.message||profileError);
+      }
       const result=await signInWithCredential(getAuth(),credential);
       const isNewUser=isFirstTimeFirebaseUser(result.user);
       if(authPage==="signup"&&!isNewUser) {
@@ -1469,6 +1510,22 @@ function AppContent() {
       await finishProviderAuthentication(result.user,result.user.displayName||"",isNewUser,"Facebook");
     } catch(error) {
       if(error?.code==="CANCELLED"||error?.code==="ERR_CANCELED") return;
+      if(error?.code==="auth/account-exists-with-different-credential" && facebookCredential) {
+        const collisionEmail=String(
+          facebookEmail||error?.userInfo?.email||error?.email||""
+        ).trim().toLowerCase();
+        if(!collisionEmail) {
+          Alert.alert("Facebook account link","Facebook email verify nahi ho saka. Facebook account ka email visible/verified karke dobara try karein.");
+        } else {
+          setPendingFacebookCredential(facebookCredential);
+          setPendingFacebookEmail(collisionEmail);
+          Alert.alert(
+            "Facebook account link",
+            "Yeh Facebook email Gen Video Live mein pehle se registered hai. Ab isi email se Google ya Email/Password login karein. Login hote hi Facebook isi purane account ke saath link ho jayega."
+          );
+        }
+        return;
+      }
       const message=error?.message||"Facebook login abhi nahi ho saka.";
       Alert.alert("Facebook Sign In",message);
     } finally {
