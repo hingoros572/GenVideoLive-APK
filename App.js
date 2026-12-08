@@ -881,6 +881,9 @@ function AppContent() {
   const [posts,setPosts] = useState([]);
   const [following,setFollowing] = useState({});
   const [mutualFriends,setMutualFriends] = useState([]);
+  const [connectionsTab,setConnectionsTab] = useState("Followers");
+  const [connectionsUsers,setConnectionsUsers] = useState([]);
+  const [connectionsLoading,setConnectionsLoading] = useState(false);
   const [activeFriendReelIndex,setActiveFriendReelIndex] = useState(0);
   const friendReelLayoutsRef = useRef({});
   const [refreshing,setRefreshing] = useState(false);
@@ -5461,6 +5464,77 @@ function AppContent() {
     }
   }
 
+  async function openConnections(initialTab="Followers") {
+    setConnectionsTab(initialTab);
+    setConnectionsUsers([]);
+    setConnectionsLoading(true);
+    setPage("Connections");
+    if(!user?.token) { setConnectionsLoading(false); return; }
+    try {
+      const auth=encodeURIComponent(user.token);
+      const [followersResponse,followingResponse,usersResponse]=await Promise.all([
+        fetch(`${DATABASE_URL}/followers/${user.id}.json?auth=${auth}`),
+        fetch(`${DATABASE_URL}/following/${user.id}.json?auth=${auth}`),
+        fetch(`${DATABASE_URL}/users.json?auth=${auth}`)
+      ]);
+      const [followersData,followingData,usersData]=await Promise.all([
+        followersResponse.json(),followingResponse.json(),usersResponse.json()
+      ]);
+      if(!followersResponse.ok) throw new Error("Followers list load nahi hui.");
+      if(!followingResponse.ok) throw new Error("Following list load nahi hui.");
+      if(!usersResponse.ok) throw new Error("User directory load nahi hui. Firebase Rules mein authenticated users ke liye public users list read permission chahiye.");
+      const followers=followersData&&typeof followersData==="object"?followersData:{};
+      const follows=followingData&&typeof followingData==="object"?followingData:{};
+      const allUsers=usersData&&typeof usersData==="object"?usersData:{};
+      const ids=Object.keys(allUsers).filter(id=>id!==String(user.id));
+      const selected=ids.filter(id=>{
+        const isFollower=!!followers[id],isFollowing=!!follows[id];
+        if(connectionsTab==="Followers") return isFollower;
+        if(connectionsTab==="Following") return isFollowing;
+        if(connectionsTab==="Friends") return isFollower&&isFollowing;
+        return !isFollower&&!isFollowing;
+      });
+      const list=selected.map(id=>({id,...allUsers[id]})).filter(item=>!blockedUsers.some(blocked=>blocked.id===item.id)&&!blockedByUsers[item.id]);
+      setConnectionsUsers(list);
+      setUserProfiles(old=>({...old,...Object.fromEntries(list.map(item=>[item.id,item]))}));
+    } catch(error) {
+      Alert.alert("Connections",error.message||"Users load nahi ho sake.");
+    } finally {
+      setConnectionsLoading(false);
+    }
+  }
+
+  function renderConnections() {
+    const tabs=["Followers","Following","Friends","Discover"];
+    return (
+      <View style={{flex:1,backgroundColor:C.bg}}>
+        <View style={{height:54,flexDirection:"row",alignItems:"center",paddingHorizontal:16,borderBottomWidth:1,borderBottomColor:C.card2}}>
+          <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={{color:C.white,fontSize:28,marginRight:18}}>‹</Text></TouchableOpacity>
+          <Text style={{color:C.white,fontSize:18,fontWeight:"900"}}>Connections</Text>
+        </View>
+        <View style={{flexDirection:"row",paddingHorizontal:8,borderBottomWidth:1,borderBottomColor:C.card2}}>
+          {tabs.map(tab=><TouchableOpacity key={tab} onPress={()=>openConnections(tab)} style={{flex:1,alignItems:"center",paddingVertical:14,borderBottomWidth:connectionsTab===tab?3:0,borderBottomColor:C.pink}}>
+            <Text style={{color:connectionsTab===tab?C.white:C.gray,fontSize:12,fontWeight:"900"}}>{tab}</Text>
+          </TouchableOpacity>)}
+        </View>
+        {connectionsLoading?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:35}}/>:
+        <ScrollView contentContainerStyle={{padding:12,paddingBottom:35}}>
+          {connectionsUsers.length===0?<Text style={{color:C.gray,textAlign:"center",marginTop:40}}>{connectionsTab==="Discover"?"Abhi discover karne ke liye koi naya user nahi hai.":`Abhi koi ${connectionsTab.toLowerCase()} nahi hai.`}</Text>:
+          connectionsUsers.map(item=><TouchableOpacity key={item.id} onPress={()=>{setSelectedProfileId(item.id);setSelectedProfileData(item);setSelectedProfileFollowerCount(0);setPage("Profile");loadPosts();}} style={{flexDirection:"row",alignItems:"center",padding:11,marginBottom:8,backgroundColor:C.card,borderRadius:13}}>
+            <View style={{width:48,height:48,borderRadius:24,overflow:"hidden",backgroundColor:C.card2,alignItems:"center",justifyContent:"center",marginRight:12}}>
+              {item.profileImage?<Image source={{uri:item.profileImage}} style={{width:48,height:48}}/>:<Text style={{fontSize:22}}>👤</Text>}
+            </View>
+            <View style={{flex:1}}>
+              <Text style={{color:C.white,fontSize:14,fontWeight:"900"}}>{item.username||"User"}</Text>
+              {!!item.bio&&<Text numberOfLines={1} style={{color:C.gray,fontSize:11,marginTop:3}}>{item.bio}</Text>}
+            </View>
+            <Text style={{color:C.magenta,fontSize:20}}>›</Text>
+          </TouchableOpacity>)}
+        </ScrollView>}
+      </View>
+    );
+  }
+
   function renderProfile() {
     const viewingOther=!!selectedProfileId&&selectedProfileId!==user?.id;
     const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{username,bio,location,profileImage,coverImage};
@@ -5561,9 +5635,9 @@ function AppContent() {
           <View style={styles.statsRow}>
             <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.length}</Text><Text style={styles.statLabel} translate>Posts</Text></View>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?selectedProfileFollowerCount:followerCount}</Text><Text style={styles.statLabel} translate>Followers</Text></View>
+            <TouchableOpacity style={styles.stat} onPress={()=>openConnections("Followers")}><Text style={styles.statNumber}>{viewingOther?selectedProfileFollowerCount:followerCount}</Text><Text style={styles.statLabel} translate>Followers</Text></TouchableOpacity>
             <View style={styles.statDivider}/>
-            <View style={styles.stat}><Text style={styles.statNumber}>{viewingOther?Number(shownProfile.followingCount||0):Object.keys(following).length}</Text><Text style={styles.statLabel} translate>Following</Text></View>
+            <TouchableOpacity style={styles.stat} onPress={()=>openConnections("Following")}><Text style={styles.statNumber}>{viewingOther?Number(shownProfile.followingCount||0):Object.keys(following).length}</Text><Text style={styles.statLabel} translate>Following</Text></TouchableOpacity>
             <View style={styles.statDivider}/>
             <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
@@ -6327,6 +6401,7 @@ function AppContent() {
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
       {page==="Profile"&&renderProfile()}
+      {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
