@@ -3673,6 +3673,29 @@ function AppContent() {
     const message=String(helpChatDraft||"").trim();
     if((!message&&!helpChatImageDraft)||helpChatSending)return;
     if(!user?.id||!user?.token){Alert.alert("Login required","Chat use karne ke liye dobara login karein.");return;}
+    if(helpChatType==="ai"&&/video\\s*(report|complaint)|report\\s*(a\\s*)?video|video\\s*issue/i.test(message)) {
+      setHelpTopicCategory("Posts");
+      setHelpTopicTitle("Video Report");
+      setPage("HelpTopic");
+      return;
+    }
+    if(helpChatType==="ai") {
+      const routes=[
+        {match:/account|login|password|profile|username/i,category:"Account"},
+        {match:/privacy|safety|blocked|harass|abuse/i,category:"Privacy & Safety"},
+        {match:/post|upload|video|feed|views/i,category:"Posts"},
+        {match:/live|stream|gift/i,category:"LIVE"},
+        {match:/follow|message|inbox|like|save/i,category:"Using Gen Video Live"},
+        {match:/payment|earning|monetiz|reward|advertis/i,category:"Monetization"}
+      ];
+      const route=routes.find(item=>item.match.test(message));
+      if(route) {
+        setHelpTopicCategory(route.category);
+        setHelpTopicTitle(route.category);
+        setPage("HelpTopic");
+        return;
+      }
+    }
     setHelpChatSending(true);
     try {
       let imageUrl="";
@@ -3712,7 +3735,18 @@ function AppContent() {
         </View>
         <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"AI aapke sawalon ka jawab dega. Agar AI service temporarily unavailable ho to Help Support par human team se rabta karein.":"Aapka message secure Support Inbox mein jayega. Support Team Admin Panel se jawab de sakti hai."}</Text></View>
         <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
-          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal ya screenshot neeche bhejein.":"Apna masla ya screenshot neeche bhejein."}</Text></View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
+          {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal type karein ya neeche Video Report select karein.":"Apna masla ya screenshot neeche bhejein."}</Text>
+            {isAI&&<View style={{width:"100%",gap:9,marginTop:18}}>
+              <TouchableOpacity onPress={()=>setHelpChatDraft("")} style={{backgroundColor:C.card2,borderRadius:12,padding:13,borderWidth:1,borderColor:C.magenta}}>
+                <Text style={{color:C.white,fontWeight:"900"}}>💬 Ask an AI question</Text>
+                <Text style={{color:C.gray,fontSize:11,marginTop:4}}>Apna koi bhi sawal neeche message box mein likhein</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={()=>setPage("SafetyEngine")} style={{backgroundColor:C.card2,borderRadius:12,padding:13,borderWidth:1,borderColor:C.pink}}>
+                <Text style={{color:C.white,fontWeight:"900"}}>🎬 Video Report</Text>
+                <Text style={{color:C.gray,fontSize:11,marginTop:4}}>Video report form kholein</Text>
+              </TouchableOpacity>
+            </View>}
+          </View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
             {!!item.imageUrl&&<Image source={{uri:item.imageUrl}} style={{width:220,height:180,borderRadius:10,marginBottom:item.text?8:0}} resizeMode="contain"/>}
             {!!(item.text||item.message)&&<Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message}</Text>}
             <Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text>
