@@ -856,6 +856,9 @@ function AppContent() {
   const [callSpeakerOn,setCallSpeakerOn] = useState(false);
   const [callFrontCamera,setCallFrontCamera] = useState(true);
   const [callRemoteStream,setCallRemoteStream] = useState("");
+  const [callChatMessages,setCallChatMessages] = useState([]);
+  const [callChatDraft,setCallChatDraft] = useState("");
+  const [callChatVisible,setCallChatVisible] = useState(false);
   const voiceRecordingRef = useRef(null);
   const activeCallRef = useRef(null);
   const joinedCallRef = useRef("");
@@ -5106,6 +5109,38 @@ function AppContent() {
     return ()=>{active=false;clearInterval(timer);};
   },[user?.id,user?.token,callState,username]);
 
+  useEffect(()=>{
+    const call=callInfo;
+    if(!user?.id||!user?.token||!call?.chatId||!["active","connecting"].includes(callState)){setCallChatMessages([]);return;}
+    let active=true,busy=false;
+    const refreshCallChat=async()=>{
+      if(!active||busy)return;busy=true;
+      try{
+        const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(call.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
+        const data=await response.json();
+        if(active&&response.ok){
+          const items=data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).filter(item=>String(item.senderId)===String(call.callerId)||String(item.senderId)===String(call.recipientId)).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[];
+          setCallChatMessages(items.slice(-60));
+        }
+      }catch(error){console.log("CALL CHAT:",error?.message||error);}finally{busy=false;}
+    };
+    refreshCallChat();const timer=setInterval(refreshCallChat,1600);
+    return ()=>{active=false;clearInterval(timer);};
+  },[user?.id,user?.token,callInfo?.callId,callInfo?.chatId,callState]);
+
+  async function sendCallChatMessage(){
+    const call=activeCallRef.current||callInfo,textValue=callChatDraft.trim();
+    if(!textValue||!call?.chatId||!user?.id||callState!=="active")return;
+    const now=Date.now(),mine=String(call.callerId)===String(user.id);
+    const message={type:"text",senderId:String(user.id),senderUsername:username||"User",recipientId:mine?String(call.recipientId):String(call.callerId),recipientUsername:mine?(call.recipientName||"User"):(call.callerName||"User"),text:textValue,createdAt:now,seen:false,callId:call.callId};
+    const messageId="callmsg_"+now+"_"+Math.random().toString(36).slice(2,8);
+    try{
+      const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(call.chatId)}/${encodeURIComponent(messageId)}.json?auth=${encodeURIComponent(user.token)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(message)});
+      const result=await response.json();if(!response.ok)throw new Error(result?.error||"Message send nahi hua.");
+      setCallChatMessages(old=>[...old,{id:messageId,...message}].slice(-60));setCallChatDraft("");
+    }catch(error){Alert.alert("Call chat",error?.message||"Message send nahi hua.");}
+  }
+
   async function sendDirectMessage() {
     const text=messageDraft.trim();
     if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy||voiceRecording)return;
@@ -5939,6 +5974,15 @@ function AppContent() {
               <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
           </View>}
+                    {callChatVisible&&callState==="active"&&<View style={styles.callChatPanel}>
+            <View style={styles.callChatHeader}><Text style={styles.callChatTitle}>Call chat</Text><TouchableOpacity onPress={()=>setCallChatVisible(false)}><Text style={styles.callChatClose}>×</Text></TouchableOpacity></View>
+            <ScrollView style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
+              {callChatMessages.map(item=><View key={item.id} style={[styles.callChatBubble,String(item.senderId)===String(user.id)?styles.callChatMine:styles.callChatTheirs]}><Text style={styles.callChatSender}>{String(item.senderId)===String(user.id)?"You":(item.senderUsername||"User")}</Text><Text style={styles.callChatText}>{item.text||""}</Text></View>)}
+              {!callChatMessages.length&&<Text style={styles.callChatEmpty}>Call ke dauran yahan message bhejein.</Text>}
+            </ScrollView>
+            <View style={styles.callChatComposer}><TextInput value={callChatDraft} onChangeText={setCallChatDraft} placeholder="Message..." placeholderTextColor={C.gray} style={styles.callChatInput} returnKeyType="send" onSubmitEditing={sendCallChatMessage}/><TouchableOpacity style={styles.callChatSend} onPress={sendCallChatMessage}><Text style={styles.callChatSendText}>Send</Text></TouchableOpacity></View>
+          </View>}
+
           {callState==="incoming" ? (
             <View style={styles.callControls}>
               <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}>
@@ -5952,6 +5996,7 @@ function AppContent() {
             </View>
           ) : (
             <View style={styles.callControls}>
+              {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>setCallChatVisible(v=>!v)}><Text style={{color:"#fff",fontSize:22}}>💬</Text><Text style={styles.callControlText}>Chat</Text></TouchableOpacity>}
               {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallMute}><Text style={{color:"#fff",fontSize:23}}>{callMuted?"🔇":"🎙"}</Text><Text style={styles.callControlText}>{callMuted?"Unmute":"Mute"}</Text></TouchableOpacity>}
               {callState==="active"&&callInfo?.mode==="video"&&<TouchableOpacity style={styles.callControl} onPress={toggleCallCamera}><Text style={{color:"#fff",fontSize:23}}>{callCameraOn?"📷":"🚫"}</Text><Text style={styles.callControlText}>{callCameraOn?"Camera On":"Camera Off"}</Text></TouchableOpacity>}
               {callState==="active"&&<TouchableOpacity style={styles.callControl} onPress={()=>Alert.alert("Call settings","Additional call controls",[
@@ -6073,6 +6118,15 @@ function AppContent() {
               <Text style={styles.callStatus}>{callState==="calling"?"Calling...":callState==="connecting"?"Connecting securely...":"Call connected"}</Text>
             </>}
           </View>}
+                    {callChatVisible&&callState==="active"&&<View style={styles.callChatPanel}>
+            <View style={styles.callChatHeader}><Text style={styles.callChatTitle}>Call chat</Text><TouchableOpacity onPress={()=>setCallChatVisible(false)}><Text style={styles.callChatClose}>×</Text></TouchableOpacity></View>
+            <ScrollView style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
+              {callChatMessages.map(item=><View key={item.id} style={[styles.callChatBubble,String(item.senderId)===String(user.id)?styles.callChatMine:styles.callChatTheirs]}><Text style={styles.callChatSender}>{String(item.senderId)===String(user.id)?"You":(item.senderUsername||"User")}</Text><Text style={styles.callChatText}>{item.text||""}</Text></View>)}
+              {!callChatMessages.length&&<Text style={styles.callChatEmpty}>Call ke dauran yahan message bhejein.</Text>}
+            </ScrollView>
+            <View style={styles.callChatComposer}><TextInput value={callChatDraft} onChangeText={setCallChatDraft} placeholder="Message..." placeholderTextColor={C.gray} style={styles.callChatInput} returnKeyType="send" onSubmitEditing={sendCallChatMessage}/><TouchableOpacity style={styles.callChatSend} onPress={sendCallChatMessage}><Text style={styles.callChatSendText}>Send</Text></TouchableOpacity></View>
+          </View>}
+
           {callState==="incoming"?<View style={styles.callControls}>
             <TouchableOpacity style={[styles.callControl,styles.callEndControl]} onPress={rejectIncomingCall}><Text style={{color:"#fff",fontSize:25}}>✕</Text><Text style={styles.callControlText}>Reject</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.callControl,styles.callAcceptControl]} onPress={acceptIncomingCall}><Text style={{color:"#10101a",fontSize:25}}>☎</Text><Text style={[styles.callControlText,{color:"#10101a"}]}>Accept</Text></TouchableOpacity>
@@ -6548,6 +6602,21 @@ const createStyles=()=>StyleSheet.create({
   inboxCallEventSub:{color:C.gray,fontSize:11,marginTop:4},
   callName:{color:C.white,fontSize:22,fontWeight:"900",marginTop:16},
   callStatus:{color:C.gray,fontSize:13,marginTop:8},
+  callChatPanel:{width:"100%",height:174,backgroundColor:"#21172d",borderRadius:14,borderWidth:1,borderColor:"#56345f",paddingHorizontal:10,paddingTop:7,paddingBottom:8},
+  callChatHeader:{height:25,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  callChatTitle:{color:C.white,fontSize:12,fontWeight:"900"},
+  callChatClose:{color:C.white,fontSize:24,lineHeight:24,paddingHorizontal:5},
+  callChatList:{flex:1},
+  callChatBubble:{maxWidth:"85%",paddingHorizontal:9,paddingVertical:5,borderRadius:10,marginVertical:3},
+  callChatMine:{alignSelf:"flex-end",backgroundColor:"#6b285c"},
+  callChatTheirs:{alignSelf:"flex-start",backgroundColor:"#393047"},
+  callChatSender:{fontSize:9,color:"#e9a6df",fontWeight:"800",marginBottom:2},
+  callChatText:{fontSize:12,color:C.white},
+  callChatEmpty:{fontSize:11,color:C.gray,textAlign:"center",marginTop:15},
+  callChatComposer:{flexDirection:"row",alignItems:"center",gap:7,paddingTop:5},
+  callChatInput:{flex:1,height:34,borderRadius:17,backgroundColor:"#30263c",paddingHorizontal:12,color:C.white,fontSize:12},
+  callChatSend:{height:34,paddingHorizontal:13,borderRadius:17,backgroundColor:C.pink,alignItems:"center",justifyContent:"center"},
+  callChatSendText:{fontSize:11,color:"#fff",fontWeight:"900"},
   callControls:{width:"100%",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:10,paddingTop:10,paddingBottom:4},
   callControl:{width:60,height:60,borderRadius:30,backgroundColor:"#30263c",alignItems:"center",justifyContent:"center"},
   callControlText:{color:C.white,fontSize:12,fontWeight:"800",marginTop:4},
