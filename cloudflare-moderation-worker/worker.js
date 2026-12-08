@@ -639,7 +639,17 @@ export default {
         const saved=await firebaseRequest(env,"users/"+uid+"/"+path,"POST",userRecord);
         if(!saved?.name) throw new Error("Message save nahi hua.");
         let aiReply=null;
+        let aiActionType=null;
         if(type==="ai") {
+          const passwordHelp=/forgot.{0,20}password|password.{0,30}(reset|change|badal|bhool|bhul|yaad nahi)|change.{0,20}password|reset.{0,20}password|password.{0,20}change|password.{0,20}reset/i.test(message);
+          if(passwordHelp) {
+            aiActionType="password_reset";
+            aiReply="Bilkul, main aapko password reset karne mein madad karta hoon. Neeche button dabayein. Gen Video Live aapke account ke registered email par Firebase ka secure password reset link bhejega. Email mein link khol kar naya password set karein.";
+            await firebaseRequest(env,"users/"+uid+"/"+path,"POST",{
+              text:aiReply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",
+              senderType:"ai",actionType:aiActionType,createdAt:Date.now()
+            });
+          } else {
           if(!env.AI) return json({ok:true,saved:true,aiConfigured:false,messageId:saved.name,error:"Cloudflare Workers AI binding configure nahi hai. Admin se AI binding enable karwani hogi."},503);
           const history=await firebaseRequest(env,"users/"+uid+"/"+path,"GET");
           const recent=Object.values(history||{}).slice(-12).map(x=>{
@@ -674,8 +684,9 @@ export default {
             // User ka sawal pehle hi save ho chuka hai; AI failure ko message-send failure na banayein.
             return json({ok:true,saved:true,messageId:saved.name,reply:null,aiError:safeMessage(aiFailure)});
           }
+          }
         }
-        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply,ticket});
+        return json({ok:true,saved:true,messageId:saved.name,reply:aiReply,actionType:aiActionType,ticket});
       } catch(e) { return json({error:safeMessage(e)},400); }
     }
 
