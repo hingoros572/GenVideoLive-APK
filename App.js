@@ -3801,7 +3801,7 @@ function AppContent() {
     setHelpArticleFeedbackSending(true);
     setHelpArticleFeedbackStatus("");
     try {
-      const articleKey=encodeURIComponent(helpTopicTitle).replace(/\\./g,"%2E");
+      const articleKey=encodeURIComponent(helpTopicTitle).replace(/\./g,"%2E");
       const response=await fetch(`https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app/users/${user.id}/helpArticleFeedback/${articleKey}.json?auth=${user.token}`,{
         method:"PUT",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({article:helpTopicTitle,feedback:value,userId:user.id,createdAt:Date.now()})
