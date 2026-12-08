@@ -3808,7 +3808,7 @@ function AppContent() {
       });
       if(!response.ok) throw new Error("Feedback save nahi ho saka.");
       setHelpArticleFeedback(value);
-      setHelpArticleFeedbackStatus("Thanks for your feedback!");
+      setHelpArticleFeedbackStatus("Thanks for feedback!");
     } catch(error) {
       setHelpArticleFeedbackStatus(error?.message||"Feedback save nahi ho saka. Dobara try karein.");
     } finally {
