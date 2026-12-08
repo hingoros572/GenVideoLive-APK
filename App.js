@@ -3681,7 +3681,7 @@ function AppContent() {
     }
     if(helpChatType==="ai") {
       const routes=[
-        {match:/account|login|password|profile|username/i,category:"Account"},
+        {match:/account|login|profile|username/i,category:"Account"},
         {match:/privacy|safety|blocked|harass|abuse/i,category:"Privacy & Safety"},
         {match:/post|upload|video|feed|views/i,category:"Posts"},
         {match:/live|stream|gift/i,category:"LIVE"},
@@ -3713,7 +3713,7 @@ function AppContent() {
         const now=Date.now();
         const localRecord={text:message,imageUrl,...(result.ticket?{ticketNumber:result.ticket.ticketNumber,ticketStatus:result.ticket.status}:{}),senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
         setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(now),...localRecord}]);
-        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
+        if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,...(result.actionType?{actionType:result.actionType}:{}),senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
         setHelpChatDraft("");
         setHelpChatImageDraft(null);
       }
@@ -3726,6 +3726,38 @@ function AppContent() {
     }catch(error){
       Alert.alert("Chat",error?.message||"Message send nahi hua. Internet check karein.");
     }finally{setHelpChatSending(false);}
+  }
+
+  async function sendAiPasswordResetLink(messageId) {
+    const targetEmail=String(user?.email||"").trim();
+    if(!targetEmail) {
+      Alert.alert("Email required","Apne Gen Video Live account ke registered email se login karein.");
+      return;
+    }
+    setHelpChatSending(true);
+    try {
+      const response=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${API_KEY}`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({requestType:"PASSWORD_RESET",email:targetEmail})
+      });
+      const data=await response.json();
+      if(!response.ok) {
+        const code=data?.error?.message||"";
+        if(code==="TOO_MANY_ATTEMPTS_TRY_LATER") throw new Error("Bohat zyada koshish hui hai. Kuch dair baad dobara try karein.");
+        if(code==="OPERATION_NOT_ALLOWED") throw new Error("Firebase mein Email/Password sign-in enable nahi hai.");
+        if(code==="EMAIL_NOT_FOUND") throw new Error("Is email par password reset available nahi. Agar aap Google ya Facebook se login karte hain to usi method se login karein.");
+        throw new Error("Password reset email nahi bheji ja saki. Dobara try karein.");
+      }
+      setHelpChatMessages(previous=>[
+        ...previous.map(item=>item.id===messageId?{...item,actionType:"password_reset_sent"}:item),
+        {id:"reset-sent-"+Date.now(),text:"Secure password reset link aapke registered email par bhej diya gaya hai. Apna Inbox ya Spam folder check karein, email ke link se naya password set karein.",senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:Date.now()}
+      ]);
+    } catch(error) {
+      Alert.alert("Password reset",error?.message||"Dobara try karein.");
+    } finally {
+      setHelpChatSending(false);
+    }
   }
 
   function renderHelpChat() {
@@ -3752,6 +3784,8 @@ function AppContent() {
           </View>:helpChatMessages.map(item=><View key={item.id} style={{alignSelf:item.senderType==="user"?"flex-end":"flex-start",maxWidth:"88%",backgroundColor:item.senderType==="user"?"#472044":C.card,borderRadius:15,padding:12}}>
             {!!item.imageUrl&&<Image source={{uri:item.imageUrl}} style={{width:220,height:180,borderRadius:10,marginBottom:item.text?8:0}} resizeMode="contain"/>}
             {!!(item.text||item.message)&&<Text style={{color:C.white,fontSize:14,lineHeight:20}}>{item.text||item.message}</Text>}
+            {item.actionType==="password_reset"&&<TouchableOpacity onPress={()=>sendAiPasswordResetLink(item.id)} disabled={helpChatSending} style={{marginTop:10,paddingVertical:12,paddingHorizontal:13,borderRadius:10,backgroundColor:C.pink,alignItems:"center",opacity:helpChatSending?0.6:1}}><Text style={{color:"#fff",fontSize:13,fontWeight:"900"}}>{helpChatSending?"Sending...":"Send Password Reset Link"}</Text></TouchableOpacity>}
+            {item.actionType==="password_reset_sent"&&<Text style={{color:C.green,fontSize:11,fontWeight:"900",marginTop:8}}>✓ Reset email sent</Text>}
             {!!item.ticketNumber&&<View style={{marginTop:8,padding:8,borderRadius:8,backgroundColor:C.card2}}><Text style={{color:C.gold,fontSize:11,fontWeight:"900"}}>Ticket: {item.ticketNumber}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>Status: {item.ticketStatus||"Pending"} • Expected response: 1–2 din</Text></View>}
             <Text style={{color:"#aaa",fontSize:9,textAlign:"right",marginTop:6}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text>
           </View>)}
