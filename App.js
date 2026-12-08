@@ -3800,8 +3800,9 @@ function AppContent() {
             ["♙","Account recovery","Account"],
             ["🛡","Safety Center","Privacy & Safety"],
             ["▶","Video Report","Posts"],
-            ["◷","Support history","Other"]
-          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+            ["◷","Support history","Other"],
+            ["🤖","AI Help Chat","Other"]
+          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>title==="AI Help Chat"?openHelpChat("ai"):openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
             <Text style={{fontSize:24,color:C.magenta}}>{icon}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:14,marginTop:12}}>{title}</Text>
           </TouchableOpacity>)}
         </ScrollView>
