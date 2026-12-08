@@ -3711,7 +3711,7 @@ function AppContent() {
       // AI reply fail ho tab bhi server par save hua user message chat mein dikhna chahiye.
       if(result?.saved) {
         const now=Date.now();
-        const localRecord={text:message,imageUrl,senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
+        const localRecord={text:message,imageUrl,...(result.ticket?{ticketNumber:result.ticket.ticketNumber,ticketStatus:result.ticket.status}:{}),senderId:user.id,senderName:username||"User",senderType:"user",createdAt:now};
         setHelpChatMessages(previous=>[...previous,{id:result.messageId||String(now),...localRecord}]);
         if(result.reply) setHelpChatMessages(previous=>[...previous,{id:"ai-"+(now+1),text:result.reply,senderId:"gen-video-live-ai",senderName:"Gen Video Live AI",senderType:"ai",createdAt:now+1}]);
         setHelpChatDraft("");
