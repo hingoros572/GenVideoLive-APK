@@ -1025,6 +1025,7 @@ function AppContent() {
   const [helpChatType,setHelpChatType] = useState("support");
   const [helpTopicCategory,setHelpTopicCategory] = useState("Account");
   const [helpTopicTitle,setHelpTopicTitle] = useState("");
+  const [helpArticleFeedback,setHelpArticleFeedback] = useState("");
   const [helpChatMessages,setHelpChatMessages] = useState([]);
   const [helpChatDraft,setHelpChatDraft] = useState("");
   const [helpChatImageDraft,setHelpChatImageDraft] = useState(null);
@@ -3784,7 +3785,37 @@ function AppContent() {
   function openHelpTopic(category,title) {
     setHelpTopicCategory(category);
     setHelpTopicTitle(title);
+    setHelpArticleFeedback("");
     setPage("HelpTopic");
+  }
+
+  function openForYouHelp() {
+    setHelpTopicCategory("For You");
+    setPage("ForYouHelp");
+  }
+
+  function renderForYouHelp() {
+    const articles=[
+      "What is For You on Gen Video Live?",
+      "Why do you see certain posts on Gen Video Live?",
+      "How to manage your For You feed",
+      "What is the Feed Interest Card?",
+      "How to manage your interest tabs"
+    ];
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
+        <Text style={{color:C.white,fontSize:19,fontWeight:"900",flex:1}}>For You</Text>
+      </View>
+      <ScrollView contentContainerStyle={{padding:18,paddingBottom:42}}>
+        <Text style={{color:C.white,fontSize:26,fontWeight:"900",marginBottom:10}}>For You</Text>
+        <Text style={{color:C.gray,fontSize:14,lineHeight:21,marginBottom:22}}>For You feed aur recommendations ke bare mein madad hasil karein. Kisi topic par tap karein; uski tafseel alag page par khulegi.</Text>
+        <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginBottom:12}}>Jump to a section</Text>
+        {articles.map((title,index)=><TouchableOpacity key={title} onPress={()=>openHelpTopic("For You",title)} style={{paddingVertical:16,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+          <Text style={{color:C.magenta,fontSize:15,fontWeight:"800",flex:1,lineHeight:22}}>{title}</Text><Text style={{color:C.gray,fontSize:25,marginLeft:10}}>›</Text>
+        </TouchableOpacity>)}
+      </ScrollView>
+    </View>;
   }
 
   function renderHelpSupport() {
@@ -3792,12 +3823,13 @@ function AppContent() {
       {name:"Account",items:["Account recovery","Login and password","Profile settings","My account is restricted","Account safety"]},
       {name:"Privacy & Safety",items:["Report a technical problem","Account safety","Report an account","Report another issue","Report a direct message"]},
       {name:"Posts",items:["For You feed","Refresh your For You feed","Video upload problem","My posts are not getting views","Video Report"]},
+      {name:"For You",items:["What is For You on Gen Video Live?","Why do you see certain posts on Gen Video Live?","How to manage your For You feed","What is the Feed Interest Card?","How to manage your interest tabs"]},
       {name:"LIVE",items:["LIVE events","How to go LIVE","LIVE match","LIVE gifts","LIVE access problem"]},
       {name:"Using Gen Video Live",items:["Direct messages","Following and unfollowing","Manage direct messages","Liking and saving","Removing followers"]},
       {name:"Monetization",items:["Creator rewards","Advertising and promotion","LIVE promotion","Earnings and payments","Monetization eligibility"]},
       {name:"Other",items:["Discover and search","Creator subscriptions","App settings","Support history","Other issue"]}
     ];
-    const openCategory=(name)=>openHelpTopic(name,name);
+    const openCategory=(name)=>name==="For You"?openForYouHelp():openHelpTopic(name,name);
     return <View style={{flex:1,backgroundColor:C.bg}}>
       <View style={{height:60,paddingHorizontal:16,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
@@ -3816,8 +3848,9 @@ function AppContent() {
             ["🛡","Safety Center","Privacy & Safety"],
             ["▶","Video Report","Posts"],
             ["◷","Support history","Other"],
-            ["🤖","AI Help Chat","Other"]
-          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>title==="AI Help Chat"?openHelpChat("ai"):openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+            ["🤖","AI Help Chat","Other"],
+            ["✨","For You Guide","For You"]
+          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>title==="AI Help Chat"?openHelpChat("ai"):category==="For You"?openForYouHelp():openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
             <Text style={{fontSize:24,color:C.magenta}}>{icon}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:14,marginTop:12}}>{title}</Text>
           </TouchableOpacity>)}
         </ScrollView>
@@ -3839,10 +3872,20 @@ function AppContent() {
       "Account":["Account recovery","Login and password","Profile settings","My account is restricted","Account safety"],
       "Privacy & Safety":["Report a technical problem","Account safety","Report an account","Report another issue","Report a direct message"],
       "Posts":["For You feed","Refresh your For You feed","Video upload problem","My posts are not getting views","Video Report"],
+      "For You":["What is For You on Gen Video Live?","Why do you see certain posts on Gen Video Live?","How to manage your For You feed","What is the Feed Interest Card?","How to manage your interest tabs"],
       "LIVE":["LIVE events","How to go LIVE","LIVE match","LIVE gifts","LIVE access problem"],
       "Using Gen Video Live":["Direct messages","Following and unfollowing","Manage direct messages","Liking and saving","Removing followers"],
       "Monetization":["Creator rewards","Advertising and promotion","LIVE promotion","Earnings and payments","Monetization eligibility"],
       "Other":["Discover and search","Creator subscriptions","App settings","Support history","Other issue"]
+    };
+    const isForYouArticle=helpTopicCategory==="For You";
+    const forYouIntro="For You feed aapko videos discover karne mein madad deta hai. Neeche diye gaye articles mein recommendations aur feed controls ki tafseel hai.";
+    const forYouArticleContent={
+      "What is For You on Gen Video Live?":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>What is For You on Gen Video Live?</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>For You aapki feed hai jahan videos dikhaye jate hain. Aapki dekhi hui videos aur engagement se feed ko aapki pasand ke mutabiq behtar banane mein madad mil sakti hai. App kholne par Home feed mein For You tab se videos dekh sakte hain.</Text></>,
+      "Why do you see certain posts on Gen Video Live?":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>Why do you see certain posts?</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>Recommendations par aapki recent activity, video ki popularity, video kitni nayi hai, video ki length aur creator ko follow karna jaise factors asar انداز ho sakte hain. Har video ke recommend hone ki exact wajah app mein alag se dikhana abhi confirm nahi hai.</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23,marginTop:12}}>Agar aapko kisi video ke bare mein madad chahiye, us video ka screenshot ya link Help Support ko bhej sakte hain.</Text></>,
+      "How to manage your For You feed":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>How to manage your For You feed</Text><Text style={{color:C.white,fontSize:15,fontWeight:"800",marginTop:8}}>Not interested</Text><Text style={{color:C.gray,fontSize:14,lineHeight:22}}>Agar kisi video mein dilchaspi nahi hai to us video ke options mein Not interested ka control tabhi use karein jab woh aapko app mein nazar aaye. Yeh control har version mein available hona abhi confirm nahi.</Text><Text style={{color:C.white,fontSize:15,fontWeight:"800",marginTop:12}}>Refresh your feed</Text><Text style={{color:C.gray,fontSize:14,lineHeight:22}}>Feed refresh karne ka dedicated control abhi Gen Video Live mein confirm nahi hai.</Text><Text style={{color:C.white,fontSize:15,fontWeight:"800",marginTop:12}}>Filter keywords</Text><Text style={{color:C.gray,fontSize:14,lineHeight:22}}>Specific words ya hashtags filter karne ka control abhi confirm nahi hai.</Text><Text style={{color:C.white,fontSize:15,fontWeight:"800",marginTop:12}}>Manage topics</Text><Text style={{color:C.gray,fontSize:14,lineHeight:22}}>Topics ke mutabiq recommendation preferences badalne ka control abhi confirm nahi hai. In controls ke available hone par hi unke exact steps diye ja sakenge.</Text></>,
+      "What is the Feed Interest Card?":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>What is the Feed Interest Card?</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>Feed Interest Card ek topic card ka concept hai jo aapki dilchaspi se mutaliq content tak le ja sakta hai. Gen Video Live mein Feed Interest Card aur Explore page par topic cards ka feature abhi confirm nahi hai; is liye iske open ya dismiss karne ke buttons ke steps available nahi hain.</Text></>,
+      "How to manage your interest tabs":<><Text style={{color:C.white,fontSize:19,fontWeight:"900",marginTop:8,marginBottom:10}}>How to manage your interest tabs</Text><Text style={{color:C.gray,fontSize:15,lineHeight:23}}>Interest tabs ko reorder ya delete karne ke controls Gen Video Live mein abhi confirm nahi hain. Agar future update mein yeh feature add hota hai to isi Help Center page par iske step-by-step instructions update kiye ja sakenge.</Text></>
     };
     const isVideoReport=/video report|report a video|reported video/i.test(helpTopicTitle);
     const isHistory=/support history/i.test(helpTopicTitle);
@@ -3853,10 +3896,19 @@ function AppContent() {
       </View>
       <ScrollView contentContainerStyle={{padding:18,paddingBottom:40}}>
         <Text style={{color:C.white,fontSize:25,fontWeight:"900",marginBottom:8}}>{helpTopicTitle}</Text>
-        <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>Gen Video Live Help Center mein is topic ke liye madad hasil karein.</Text>
+        <Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>{isForYouArticle?forYouIntro:"Gen Video Live Help Center mein is topic ke liye madad hasil karein."}</Text>
+        {isForYouArticle?forYouArticleContent[helpTopicTitle]||null:null}
         {isVideoReport?<TouchableOpacity onPress={()=>setPage("SafetyEngine")} style={{padding:16,backgroundColor:C.card,borderRadius:14,borderWidth:1,borderColor:C.magenta}}><Text style={{color:C.white,fontWeight:"900",fontSize:15}}>Open Video Report</Text><Text style={{color:C.gray,fontSize:12,marginTop:6}}>Video report form aur review request kholein</Text></TouchableOpacity>:null}
         {isHistory?<TouchableOpacity onPress={()=>openHelpChat("support")} style={{padding:15,backgroundColor:C.card,borderRadius:12}}><Text style={{color:C.white,fontWeight:"900"}}>Open Support History</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apne tickets aur Support Team ke replies chat mein dekhein.</Text></TouchableOpacity>:null}
-        {(groups[helpTopicCategory]||[]).filter(item=>item!==helpTopicTitle).map(item=><TouchableOpacity key={item} onPress={()=>openHelpTopic(helpTopicCategory,item)} style={{paddingVertical:15,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{item}</Text><Text style={{color:C.gray,fontSize:24}}>›</Text></TouchableOpacity>)}
+        {!isForYouArticle&&(groups[helpTopicCategory]||[]).filter(item=>item!==helpTopicTitle).map(item=><TouchableOpacity key={item} onPress={()=>openHelpTopic(helpTopicCategory,item)} style={{paddingVertical:15,borderBottomWidth:1,borderBottomColor:C.card2,flexDirection:"row",alignItems:"center"}}><Text style={{color:C.white,fontSize:15,flex:1}}>{item}</Text><Text style={{color:C.gray,fontSize:24}}>›</Text></TouchableOpacity>)}
+        {isForYouArticle?<View style={{marginTop:24,padding:16,borderRadius:14,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+          <Text style={{color:C.white,fontSize:16,fontWeight:"900",marginBottom:12}}>Was this helpful?</Text>
+          <View style={{flexDirection:"row",gap:10}}>
+            <TouchableOpacity onPress={()=>setHelpArticleFeedback("Yes")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="Yes"?C.green:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="Yes"?C.green:C.card2}}><Text style={{color:helpArticleFeedback==="Yes"?"#10101a":C.white,fontWeight:"900"}}>Yes</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setHelpArticleFeedback("No")} style={{flex:1,paddingVertical:12,borderRadius:10,alignItems:"center",backgroundColor:helpArticleFeedback==="No"?C.pink:C.card2,borderWidth:1,borderColor:helpArticleFeedback==="No"?C.pink:C.card2}}><Text style={{color:C.white,fontWeight:"900"}}>No</Text></TouchableOpacity>
+          </View>
+          {helpArticleFeedback!==""?<Text style={{color:C.green,fontSize:12,marginTop:12,fontWeight:"800"}}>Thanks for your feedback!</Text>:null}
+        </View>:null}
         <TouchableOpacity onPress={()=>openHelpChat("ai")} style={{marginTop:22,backgroundColor:C.card,borderRadius:14,padding:16,borderWidth:1,borderColor:C.magenta}}>
           <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>🤖 Ask AI Help Chat</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>Apna sawal AI se poochhein.</Text>
         </TouchableOpacity>
@@ -6209,6 +6261,7 @@ function AppContent() {
       {page==="BlockedUsers"&&renderBlockedUsers()}
       {page==="DataStorage"&&renderDataStorage()}
       {page==="HelpSupport"&&renderHelpSupport()}
+      {page==="ForYouHelp"&&renderForYouHelp()}
       {page==="HelpTopic"&&renderHelpTopic()}
       {page==="SafetyEngine"&&renderSafetyReportPage()}
       {page==="HelpSupportChat"&&renderHelpChat()}
