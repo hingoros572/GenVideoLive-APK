@@ -5464,17 +5464,17 @@ function AppContent() {
     }
   }
 
-  async function openConnections(initialTab="Followers") {
+  async function openConnections(initialTab="Followers",profileId=selectedProfileId||user?.id) {
     setConnectionsTab(initialTab);
     setConnectionsUsers([]);
     setConnectionsLoading(true);
     setPage("Connections");
-    if(!user?.token) { setConnectionsLoading(false); return; }
+    if(!user?.token||!profileId) { setConnectionsLoading(false); return; }
     try {
       const auth=encodeURIComponent(user.token);
       const [followersResponse,followingResponse,usersResponse]=await Promise.all([
-        fetch(`${DATABASE_URL}/followers/${user.id}.json?auth=${auth}`),
-        fetch(`${DATABASE_URL}/following/${user.id}.json?auth=${auth}`),
+        fetch(`${DATABASE_URL}/followers/${profileId}.json?auth=${auth}`),
+        fetch(`${DATABASE_URL}/following/${profileId}.json?auth=${auth}`),
         fetch(`${DATABASE_URL}/users.json?auth=${auth}`)
       ]);
       const [followersData,followingData,usersData]=await Promise.all([
@@ -5489,9 +5489,9 @@ function AppContent() {
       const ids=Object.keys(allUsers).filter(id=>id!==String(user.id));
       const selected=ids.filter(id=>{
         const isFollower=!!followers[id],isFollowing=!!follows[id];
-        if(connectionsTab==="Followers") return isFollower;
-        if(connectionsTab==="Following") return isFollowing;
-        if(connectionsTab==="Friends") return isFollower&&isFollowing;
+        if(initialTab==="Followers") return isFollower;
+        if(initialTab==="Following") return isFollowing;
+        if(initialTab==="Friends") return isFollower&&isFollowing;
         return !isFollower&&!isFollowing;
       });
       const list=selected.map(id=>({id,...allUsers[id]})).filter(item=>!blockedUsers.some(blocked=>blocked.id===item.id)&&!blockedByUsers[item.id]);
