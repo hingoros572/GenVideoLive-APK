@@ -76,7 +76,9 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc"
     ],
     "icon": "./assets/icon.png",
     "splash": {
