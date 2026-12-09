@@ -4641,7 +4641,7 @@ function AppContent() {
         <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Audio call" onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Ionicons name="call-outline" size={23} color={C.magenta}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Video call" onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Ionicons name="videocam-outline" size={24} color={C.magenta}/></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
           {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
-            {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
+            {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){addToWatchHistory(item);recordPostView(item);setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
             {message.type==="call"&&<View style={styles.inboxCallEvent}>
@@ -5671,7 +5671,7 @@ function AppContent() {
           {profileVideos.length>0?(
             <View style={styles.videoGrid}>
               {profileVideos.map(item=>(
-                <TouchableOpacity key={item.id} style={styles.videoGridItem} onPress={()=>{if(item.videoUrl){recordPostView(item);setPlayingPost(item);}else Alert.alert("Video unavailable","Yeh video abhi play nahi ho sakti.");}}>
+                <TouchableOpacity key={item.id} style={styles.videoGridItem} onPress={()=>{if(item.videoUrl){addToWatchHistory(item);recordPostView(item);setPlayingPost(item);}else Alert.alert("Video unavailable","Yeh video abhi play nahi ho sakti.");}}>
                   <View style={styles.videoGridPlaceholder}>
                     {getVideoThumbnail(item)?<Image source={{uri:getVideoThumbnail(item)}} style={styles.videoGridThumbnail}/>:<View style={styles.videoGridNoThumbnail}/>}
                     <View style={styles.videoGridOverlay}><View style={styles.videoGridViewBadge}><Text style={styles.videoGridViewText}>▷ {Object.keys(item.viewsByUser||{}).length}</Text></View></View>
@@ -5764,7 +5764,7 @@ function AppContent() {
                 key={item.id}
                 style={styles.videoGridItem}
                 onPress={()=>{
-                  if(item.videoUrl) { recordPostView(item); setPlayingPost(item); }
+                  if(item.videoUrl) { addToWatchHistory(item); recordPostView(item); setPlayingPost(item); }
                   else Alert.alert("Sample Reel","Yeh demo video player se nahi chalegi.");
                 }}
               >
