@@ -1969,7 +1969,7 @@ function AppContent() {
       if(await isBlockedBetweenUsers(user.id,chat.otherUserId)){setSelectedChat(null);throw new Error("Is user ke saath messaging block hai.");}
       const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(chat.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
       const data=await response.json();if(!response.ok)throw new Error(data?.error||"Messages load nahi hue.");
-      setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).filter(item=>!item.hiddenFor?.[user.id]).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
+      setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).filter(item=>!item.hiddenFor?.[user.id]&&!item.deletedForEveryone).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
     } catch(error){Alert.alert("Inbox",error.message||"Messages load nahi hue.");}
     finally{setConversationLoading(false);}
   }
@@ -4640,8 +4640,8 @@ function AppContent() {
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
         <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Audio call" onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Ionicons name="call-outline" size={23} color={C.magenta}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Video call" onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Ionicons name="videocam-outline" size={24} color={C.magenta}/></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
-          {conversationMessages.map(message=><TouchableOpacity key={message.id} activeOpacity={1} onLongPress={()=>showMessageDeleteOptions(message)} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
-            {message.deletedForEveryone?<Text style={{color:C.gray,fontStyle:"italic",fontSize:12}}>This message was deleted</Text>:<>
+          {conversationMessages.map(message=><TouchableOpacity key={message.id} activeOpacity={1} onLongPress={message.senderId===user.id?()=>showMessageDeleteOptions(message):undefined} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
+            {!message.deletedForEveryone&&<>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){addToWatchHistory(item);recordPostView(item);setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
@@ -5496,41 +5496,24 @@ function AppContent() {
     }catch(error){Alert.alert("Call chat",error?.message||"Message send nahi hua.");}
   }
 
-  async function deleteMessageForMe(message) {
-    if(!selectedChat||!message?.id||!user?.token) return;
+  async function deleteMessageForEveryone(message) {
+    if(!selectedChat||!message?.id||!user?.token||String(message.senderId)!==String(user.id)) return;
     try {
-      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/hiddenFor/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`;
+      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/deletedForEveryone.json?auth=${encodeURIComponent(user.token)}`;
       const response=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:"true"});
       const result=await response.json();
-      if(!response.ok) throw new Error(result?.error||"Message delete nahi hua.");
+      if(!response.ok) throw new Error(result?.error||"Message dono Inbox se delete nahi hua.");
       setConversationMessages(old=>old.filter(item=>item.id!==message.id));
     } catch(error) {
       RNAlert.alert("Delete message",error.message||"Message delete nahi hua.");
     }
   }
 
-  async function deleteMessageForEveryone(message) {
-    if(!selectedChat||!message?.id||!user?.token) return;
-    try {
-      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/deletedForEveryone.json?auth=${encodeURIComponent(user.token)}`;
-      const response=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:"true"});
-      const result=await response.json();
-      if(!response.ok) throw new Error(result?.error||"Message sab ke liye delete nahi hua.");
-      setConversationMessages(old=>old.map(item=>item.id===message.id?{...item,deletedForEveryone:true}:item));
-    } catch(error) {
-      RNAlert.alert("Delete for Everyone",error.message||"Message delete nahi hua.");
-    }
-  }
-
   function showMessageDeleteOptions(message) {
-    if(message?.deletedForEveryone) return;
-    RNAlert.alert("Message options","Aap is message ko kahan se delete karna chahte hain?",[
-      {text:"Delete for Me",onPress:()=>deleteMessageForMe(message)},
-      {text:"Delete for Everyone",style:"destructive",onPress:()=>RNAlert.alert("Delete for Everyone","Kya aap is message ko dono users ke Inbox se delete karna chahte hain?",[
-        {text:"Cancel",style:"cancel"},
-        {text:"Delete for Everyone",style:"destructive",onPress:()=>deleteMessageForEveryone(message)}
-      ])},
-      {text:"Cancel",style:"cancel"}
+    if(!message?.id||String(message.senderId)!==String(user?.id)||message.deletedForEveryone) return;
+    RNAlert.alert("Delete message","Kya aap apna bheja hua message dono users ke Inbox se delete karna chahte hain?",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Delete for Everyone",style:"destructive",onPress:()=>deleteMessageForEveryone(message)}
     ]);
   }
 
