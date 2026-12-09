@@ -1901,7 +1901,7 @@ function AppContent() {
     }
     if(notification.targetPostId) {
       const post=allReels.find(item=>item.id===notification.targetPostId);
-      if(post) { setPlayingPost(post); setPage("Home"); return; }
+      if(post) { addToWatchHistory(post); recordPostView(post); setPlayingPost(post); setPage("Home"); return; }
     }
     if(notification.actorId) openUserProfile(notification.actorId);
   }
@@ -5987,7 +5987,7 @@ function AppContent() {
             </View>
             {filteredSoundReels.length>0?<View style={{flexDirection:"row",flexWrap:"wrap",gap:2}}>
               {filteredSoundReels.map(reel=>(
-                <TouchableOpacity key={reel.id} onPress={()=>{setPlayingPost(reel);setPage("Home");setFeedTab("For You");}} style={{width:"32.9%",aspectRatio:0.72,backgroundColor:"#ddd",overflow:"hidden"}}>
+                <TouchableOpacity key={reel.id} onPress={()=>{addToWatchHistory(reel);recordPostView(reel);setPlayingPost(reel);setPage("Home");setFeedTab("For You");}} style={{width:"32.9%",aspectRatio:0.72,backgroundColor:"#ddd",overflow:"hidden"}}>
                   {getVideoThumbnail(reel)?<Image source={{uri:getVideoThumbnail(reel)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:30}} translate>🎬</Text></View>}
                   {reel.id===soundSourcePostId?<View style={{position:"absolute",top:7,left:6,backgroundColor:"#ff315f",paddingHorizontal:7,paddingVertical:3,borderRadius:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}} translate>Original</Text></View>:null}
                   <View style={{position:"absolute",left:6,bottom:7,flexDirection:"row",alignItems:"center",gap:4}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900",textShadowColor:"#000",textShadowRadius:4}}>▶ {reel.views||0}</Text></View>
