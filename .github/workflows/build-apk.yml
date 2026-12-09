@@ -29,9 +29,12 @@ jobs:
         run: npx expo prebuild --platform android --no-install --non-interactive
       - name: Build installable APK and Play Store AAB
         working-directory: android
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease --no-daemon
+          ./gradlew clean --no-daemon --stacktrace
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace --info --max-workers=2
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
