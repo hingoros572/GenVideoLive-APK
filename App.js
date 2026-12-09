@@ -5496,6 +5496,19 @@ function AppContent() {
     }catch(error){Alert.alert("Call chat",error?.message||"Message send nahi hua.");}
   }
 
+  async function deleteMessageForMe(message) {
+    if(!selectedChat||!message?.id||!user?.token||String(message.senderId)!==String(user.id)) return;
+    try {
+      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/hiddenFor/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`;
+      const response=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:"true"});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result?.error||"Message aapki chat se delete nahi hua.");
+      setConversationMessages(old=>old.filter(item=>item.id!==message.id));
+    } catch(error) {
+      RNAlert.alert("Delete message",error.message||"Message delete nahi hua.");
+    }
+  }
+
   async function deleteMessageForEveryone(message) {
     if(!selectedChat||!message?.id||!user?.token||String(message.senderId)!==String(user.id)) return;
     try {
@@ -5511,9 +5524,13 @@ function AppContent() {
 
   function showMessageDeleteOptions(message) {
     if(!message?.id||String(message.senderId)!==String(user?.id)||message.deletedForEveryone) return;
-    RNAlert.alert("Delete message","Kya aap apna bheja hua message dono users ke Inbox se delete karna chahte hain?",[
+    RNAlert.alert("Delete message","Apne bheje hue message ke liye delete option chunein.",[
       {text:"Cancel",style:"cancel"},
-      {text:"Delete for Everyone",style:"destructive",onPress:()=>deleteMessageForEveryone(message)}
+      {text:"Delete for Me",onPress:()=>deleteMessageForMe(message)},
+      {text:"Delete for Everyone",style:"destructive",onPress:()=>RNAlert.alert("Delete for Everyone","Kya aap is message ko dono users ki chat se delete karna chahte hain?",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Delete",style:"destructive",onPress:()=>deleteMessageForEveryone(message)}
+      ])}
     ]);
   }
 
