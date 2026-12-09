@@ -876,6 +876,30 @@ function AppContent() {
   const [adminSupportSending,setAdminSupportSending] = useState({});
   const [page,setPage] = useState("Home");
   const [feedTab,setFeedTab] = useState("For You");
+  const [watchHistory,setWatchHistory] = useState([]);
+  const [watchHistoryMenuVisible,setWatchHistoryMenuVisible] = useState(false);
+  const [watchHistoryLoaded,setWatchHistoryLoaded] = useState(false);
+
+  useEffect(()=>{
+    let active=true;
+    setWatchHistoryLoaded(false);
+    setWatchHistory([]);
+    if(!user?.id) return ()=>{active=false;};
+    const key=`genVideoLive.watchHistory.v1.${user.id}`;
+    AsyncStorage.getItem(key).then(raw=>{
+      if(!active) return;
+      let items=[];
+      try {
+        const parsed=raw?JSON.parse(raw):[];
+        if(Array.isArray(parsed)) items=parsed.filter(item=>item&&item.id&&item.videoUrl);
+      } catch(error) {}
+      setWatchHistory(items);
+      setWatchHistoryLoaded(true);
+    }).catch(()=>{
+      if(active) setWatchHistoryLoaded(true);
+    });
+    return ()=>{active=false;};
+  },[user?.id]);
   const [profileTab,setProfileTab] = useState("Videos");
 
   const [posts,setPosts] = useState([]);
@@ -1630,6 +1654,61 @@ function AppContent() {
       delete viewedPostIdsRef.current[post.id];
       console.log("POST VIEW ERROR:",error.message);
     }
+  }
+
+  async function addToWatchHistory(post) {
+    if(!user?.id||!post?.id||!post?.videoUrl) return;
+    const key=`genVideoLive.watchHistory.v1.${user.id}`;
+    let current=watchHistory;
+    if(!watchHistoryLoaded) {
+      try {
+        const raw=await AsyncStorage.getItem(key);
+        const parsed=raw?JSON.parse(raw):[];
+        current=Array.isArray(parsed)?parsed.filter(item=>item&&item.id&&item.videoUrl):[];
+      } catch(error) { current=[]; }
+    }
+    const entry={
+      id:String(post.id),
+      ownerId:post.ownerId||"",
+      creator:post.creator||"Creator",
+      avatarUrl:post.avatarUrl||"",
+      caption:post.caption||"",
+      videoUrl:post.videoUrl,
+      music:post.music||"",
+      soundCreator:post.soundCreator||"",
+      createdAt:post.createdAt||Date.now(),
+      historyViewedAt:Date.now(),
+      likes:Number(post.likes||0)
+    };
+    const next=[entry,...current.filter(item=>String(item.id)!==String(entry.id))].slice(0,500);
+    setWatchHistory(next);
+    setWatchHistoryLoaded(true);
+    try { await AsyncStorage.setItem(key,JSON.stringify(next)); }
+    catch(error) { console.log("WATCH HISTORY SAVE ERROR:",error?.message||error); }
+  }
+
+  async function clearWatchHistory() {
+    if(!user?.id) return;
+    try {
+      await AsyncStorage.removeItem(`genVideoLive.watchHistory.v1.${user.id}`);
+      setWatchHistory([]);
+      setWatchHistoryMenuVisible(false);
+    } catch(error) {
+      RNAlert.alert("Watch History","History clear nahi ho saki. Dobara try karein.");
+    }
+  }
+
+  function confirmClearWatchHistory() {
+    if(!watchHistory.length) {
+      setWatchHistoryMenuVisible(false);
+      RNAlert.alert("Watch History","Aapki History pehle se khaali hai.");
+      return;
+    }
+    setWatchHistoryMenuVisible(false);
+    RNAlert.alert("Clear All History","Kya aap waqai tamam dekhi hui videos ki History delete karna chahte hain?",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Clear All",style:"destructive",onPress:clearWatchHistory}
+    ]);
   }
 
   // Load posts from Firebase
@@ -4206,7 +4285,10 @@ function AppContent() {
   const activeReelId=page==="Home"?visibleReels[activeReelIndex]?.id:null;
   useEffect(()=>{
     const activePost=visibleReels.find(item=>item.id===activeReelId);
-    if(activePost) recordPostView(activePost);
+    if(activePost) {
+      recordPostView(activePost);
+      addToWatchHistory(activePost);
+    }
   },[activeReelId]);
 
   const myPosts=posts.filter(post=>post.ownerId===user?.id && isRealVideoPost(post));
@@ -6194,6 +6276,56 @@ function AppContent() {
     </View>;
   }
 
+  function renderWatchHistory() {
+    return (
+      <View style={{flex:1,backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}}>
+        <View style={{height:60,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+          <TouchableOpacity onPress={()=>setPage("Settings")} style={{paddingRight:14,paddingVertical:8}}>
+            <Text style={{color:C.magenta,fontSize:29}}>‹</Text>
+          </TouchableOpacity>
+          <Text style={{color:C.white,fontSize:19,fontWeight:"900",flex:1}}>Watch History</Text>
+          <TouchableOpacity onPress={()=>RNAlert.alert("Watch History","History options",[
+            {text:"Clear All History",style:"destructive",onPress:confirmClearWatchHistory},
+            {text:"Cancel",style:"cancel"}
+          ])} style={{width:42,height:44,alignItems:"center",justifyContent:"center"}}>
+            <Ionicons name="ellipsis-vertical" size={23} color={C.white}/>
+          </TouchableOpacity>
+        </View>
+        {!watchHistoryLoaded ? (
+          <View style={{flex:1,alignItems:"center",justifyContent:"center"}}>
+            <ActivityIndicator color={C.magenta}/>
+            <Text style={{color:C.gray,marginTop:10}}>Loading History...</Text>
+          </View>
+        ) : watchHistory.length===0 ? (
+          <View style={{flex:1,alignItems:"center",justifyContent:"center",padding:28}}>
+            <Ionicons name="time-outline" size={58} color={C.magenta}/>
+            <Text style={{color:C.white,fontSize:17,fontWeight:"900",marginTop:14}}>No Watch History Yet</Text>
+            <Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7,lineHeight:18}}>Aap jo videos dekhenge, woh yahan nazar aayengi.</Text>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={{padding:12,paddingBottom:35}}>
+            {watchHistory.map(item=>(
+              <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={()=>{addToWatchHistory(item);recordPostView(item);setPlayingPost(item);}} style={{flexDirection:"row",alignItems:"center",backgroundColor:C.card,borderRadius:13,padding:9,marginBottom:10,borderWidth:1,borderColor:"#302b40"}}>
+                <View style={{width:88,height:112,borderRadius:9,backgroundColor:C.card2,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
+                  {getVideoThumbnail(item)?<Image source={{uri:getVideoThumbnail(item)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Ionicons name="play-circle" size={34} color={C.magenta}/>}
+                  <View style={{position:"absolute",right:6,bottom:6,backgroundColor:"#000b",borderRadius:5,paddingHorizontal:6,paddingVertical:3}}>
+                    <Ionicons name="play" size={12} color="#fff"/>
+                  </View>
+                </View>
+                <View style={{flex:1,paddingHorizontal:11}}>
+                  <Text numberOfLines={2} style={{color:C.white,fontSize:13,fontWeight:"800"}}>{item.caption||"Video"}</Text>
+                  <Text numberOfLines={1} style={{color:C.magenta,fontSize:11,marginTop:7}}>@{item.creator||"Creator"}</Text>
+                  <Text style={{color:C.gray,fontSize:10,marginTop:6}}>{item.historyViewedAt?new Date(item.historyViewedAt).toLocaleString():"Watched"}</Text>
+                </View>
+                <Ionicons name="play-circle-outline" size={25} color={C.white}/>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+      </View>
+    );
+  }
+
   function renderSettings() {
     return (
       <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
@@ -6219,10 +6351,11 @@ function AppContent() {
           ["🌙","Appearance / Dark Mode"],
           ["🌐","App Language"],
           ["📦","Data & Storage"],
+          ["🕘","Watch History"],
           ["❓","Help & Support"],
           ...(String(user?.email||"").toLowerCase()==="sijawalhingoro786@gmail.com"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -6405,6 +6538,7 @@ function AppContent() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="Settings"&&renderSettings()}
+      {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
       {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
       {page==="PrivacySecurity"&&renderPrivacySecurity()}
