@@ -1969,7 +1969,7 @@ function AppContent() {
       if(await isBlockedBetweenUsers(user.id,chat.otherUserId)){setSelectedChat(null);throw new Error("Is user ke saath messaging block hai.");}
       const response=await fetch(`${DATABASE_URL}/messages/${encodeURIComponent(chat.chatId)}.json?auth=${encodeURIComponent(user.token)}`);
       const data=await response.json();if(!response.ok)throw new Error(data?.error||"Messages load nahi hue.");
-      setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
+      setConversationMessages(data&&typeof data==="object"?Object.entries(data).map(([id,item])=>({id,...item})).filter(item=>!item.hiddenFor?.[user.id]).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)):[]);
     } catch(error){Alert.alert("Inbox",error.message||"Messages load nahi hue.");}
     finally{setConversationLoading(false);}
   }
@@ -4640,7 +4640,8 @@ function AppContent() {
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
         <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Audio call" onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Ionicons name="call-outline" size={23} color={C.magenta}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Video call" onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Ionicons name="videocam-outline" size={24} color={C.magenta}/></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
         {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
-          {conversationMessages.map(message=><View key={message.id} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
+          {conversationMessages.map(message=><TouchableOpacity key={message.id} activeOpacity={1} onLongPress={()=>showMessageDeleteOptions(message)} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
+            {message.deletedForEveryone?<Text style={{color:C.gray,fontStyle:"italic",fontSize:12}}>This message was deleted</Text>:<>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){addToWatchHistory(item);recordPostView(item);setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
               <Text style={styles.messageVideoIcon} translate>▶</Text><View style={{flex:1}}><Text style={styles.messageVideoCreator}>@{message.post.creator||"Creator"}</Text><TranslatableText numberOfLines={2} text={message.post.caption||"Shared a video"} style={styles.messageVideoCaption}/></View>
             </TouchableOpacity>}
@@ -4657,7 +4658,8 @@ function AppContent() {
               </View>
             </View>}
             {!!message.text&&<TranslatableText text={message.text} style={styles.messageText} onLongPress={async()=>{try{await Clipboard.setStringAsync(String(message.text||""));Alert.alert("Copied","Message text copied.");}catch(error){Alert.alert("Copy failed","Message text copy nahi ho saka.");}}}/>}<Text style={styles.messageTime}>{message.createdAt?new Date(message.createdAt).toLocaleString():""}</Text>
-          </View>)}
+            </>}
+          </TouchableOpacity>)}
           {!conversationMessages.length&&<Text style={styles.smallMuted} translate>Abhi koi message nahi.</Text>}
         </ScrollView>}
         {!!inboxMediaDraft&&<View style={styles.inboxMediaDraftRow}>
@@ -5494,6 +5496,44 @@ function AppContent() {
     }catch(error){Alert.alert("Call chat",error?.message||"Message send nahi hua.");}
   }
 
+  async function deleteMessageForMe(message) {
+    if(!selectedChat||!message?.id||!user?.token) return;
+    try {
+      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/hiddenFor/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`;
+      const response=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:"true"});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result?.error||"Message delete nahi hua.");
+      setConversationMessages(old=>old.filter(item=>item.id!==message.id));
+    } catch(error) {
+      RNAlert.alert("Delete message",error.message||"Message delete nahi hua.");
+    }
+  }
+
+  async function deleteMessageForEveryone(message) {
+    if(!selectedChat||!message?.id||!user?.token) return;
+    try {
+      const url=`${DATABASE_URL}/messages/${encodeURIComponent(selectedChat.chatId)}/${encodeURIComponent(message.id)}/deletedForEveryone.json?auth=${encodeURIComponent(user.token)}`;
+      const response=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:"true"});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result?.error||"Message sab ke liye delete nahi hua.");
+      setConversationMessages(old=>old.map(item=>item.id===message.id?{...item,deletedForEveryone:true}:item));
+    } catch(error) {
+      RNAlert.alert("Delete for Everyone",error.message||"Message delete nahi hua.");
+    }
+  }
+
+  function showMessageDeleteOptions(message) {
+    if(message?.deletedForEveryone) return;
+    RNAlert.alert("Message options","Aap is message ko kahan se delete karna chahte hain?",[
+      {text:"Delete for Me",onPress:()=>deleteMessageForMe(message)},
+      {text:"Delete for Everyone",style:"destructive",onPress:()=>RNAlert.alert("Delete for Everyone","Kya aap is message ko dono users ke Inbox se delete karna chahte hain?",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Delete for Everyone",style:"destructive",onPress:()=>deleteMessageForEveryone(message)}
+      ])},
+      {text:"Cancel",style:"cancel"}
+    ]);
+  }
+
   async function sendDirectMessage() {
     const text=messageDraft.trim();
     if((!text&&!inboxMediaDraft)||!selectedChat||messageSendingText||inboxMediaBusy||voiceRecording)return;
@@ -6303,23 +6343,21 @@ function AppContent() {
             <Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7,lineHeight:18}}>Aap jo videos dekhenge, woh yahan nazar aayengi.</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{padding:12,paddingBottom:35}}>
-            {watchHistory.map(item=>(
-              <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={()=>{addToWatchHistory(item);recordPostView(item);setPlayingPost(item);}} style={{flexDirection:"row",alignItems:"center",backgroundColor:C.card,borderRadius:13,padding:9,marginBottom:10,borderWidth:1,borderColor:"#302b40"}}>
-                <View style={{width:88,height:112,borderRadius:9,backgroundColor:C.card2,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
-                  {getVideoThumbnail(item)?<Image source={{uri:getVideoThumbnail(item)}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Ionicons name="play-circle" size={34} color={C.magenta}/>}
-                  <View style={{position:"absolute",right:6,bottom:6,backgroundColor:"#000b",borderRadius:5,paddingHorizontal:6,paddingVertical:3}}>
-                    <Ionicons name="play" size={12} color="#fff"/>
+          <ScrollView contentContainerStyle={{paddingHorizontal:9,paddingTop:8,paddingBottom:35}}>
+            <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"flex-start",gap:3}}>
+              {watchHistory.map(item=>{
+                const tileWidth=(Dimensions.get("window").width-24)/3;
+                const thumbnail=getVideoThumbnail(item);
+                return <TouchableOpacity key={item.id} activeOpacity={0.86} onPress={()=>{addToWatchHistory(item);recordPostView(item);setPlayingPost(item);setPage("Home");}} style={{width:tileWidth,aspectRatio:0.68,backgroundColor:C.card,borderRadius:5,overflow:"hidden"}}>
+                  {thumbnail?<Image source={{uri:thumbnail}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="play-circle" size={36} color={C.magenta}/></View>}
+                  <View style={{position:"absolute",left:5,right:5,bottom:5}}>
+                    <Text numberOfLines={2} style={{color:"#fff",fontSize:10,fontWeight:"800",textShadowColor:"#000",textShadowRadius:4}}>@{item.creator||"Creator"}</Text>
+                    <Text numberOfLines={1} style={{color:"#fff",fontSize:9,textShadowColor:"#000",textShadowRadius:4}}>{item.caption||"Video"}</Text>
                   </View>
-                </View>
-                <View style={{flex:1,paddingHorizontal:11}}>
-                  <Text numberOfLines={2} style={{color:C.white,fontSize:13,fontWeight:"800"}}>{item.caption||"Video"}</Text>
-                  <Text numberOfLines={1} style={{color:C.magenta,fontSize:11,marginTop:7}}>@{item.creator||"Creator"}</Text>
-                  <Text style={{color:C.gray,fontSize:10,marginTop:6}}>{item.historyViewedAt?new Date(item.historyViewedAt).toLocaleString():"Watched"}</Text>
-                </View>
-                <Ionicons name="play-circle-outline" size={25} color={C.white}/>
-              </TouchableOpacity>
-            ))}
+                  <View style={{position:"absolute",top:5,right:5,backgroundColor:"#0009",borderRadius:12,padding:4}}><Ionicons name="play" size={12} color="#fff"/></View>
+                </TouchableOpacity>;
+              })}
+            </View>
           </ScrollView>
         )}
       </View>
