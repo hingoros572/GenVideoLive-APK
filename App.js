@@ -20,6 +20,7 @@ import * as Notifications from "expo-notifications";
 import { onTranslateTask } from "expo-translate-text";
 import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
+import LiveScreen from "./LiveScreen";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -875,6 +876,7 @@ function AppContent() {
   const [adminSupportReplies,setAdminSupportReplies] = useState({});
   const [adminSupportSending,setAdminSupportSending] = useState({});
   const [page,setPage] = useState("Home");
+  const [liveReturnPage,setLiveReturnPage] = useState("Home");
   const [feedTab,setFeedTab] = useState("For You");
   const [watchHistory,setWatchHistory] = useState([]);
   const [watchHistoryMenuVisible,setWatchHistoryMenuVisible] = useState(false);
@@ -3430,10 +3432,9 @@ function AppContent() {
     setPage("Sound");
   }
 
-  function openLive() {
-    if(!liveUnlocked)
-      return Alert.alert("Live Locked 🔒",`Live feature 1,000 followers ke baad unlock hoga.\nAapke followers: ${followerCount}`);
-    Alert.alert("Live","Live streaming abhi connect nahi hui.");
+  function openLive(returnTo="Home") {
+    setLiveReturnPage(returnTo);
+    setPage("Live");
   }
 
   async function shareReel(reel) {
@@ -4302,7 +4303,7 @@ function AppContent() {
   function renderHeader() {
     return (
       <View style={[styles.header,styles.headerOverlay]}>
-        <TouchableOpacity onPress={openLive} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>openLive("Home")} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
           {["Following","For You"].map(tab=>(
             <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
@@ -4856,6 +4857,7 @@ function AppContent() {
                 <View style={{height:66,backgroundColor:"#050505",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"space-around",marginBottom:3}}>
                   <TouchableOpacity onPress={chooseVideoFromGallery} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}>{firstIsPhoto?<Image source={{uri:firstMedia.uri}} style={{width:34,height:34,borderRadius:6}}/>:<Text style={{fontSize:21,color:"#fff"}} translate>▧</Text>}<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}} translate>GALLERY</Text>{selectedCreateMedia.length>0&&<Text style={{position:"absolute",top:1,right:20,color:C.pink,fontSize:10,fontWeight:"900"}}>{selectedCreateMedia.length}</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();else {setSelectedVideo(null);setSelectedCreateMedia([]);setCreatePhotos([]);stopCameraSelectedSound();}}} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:"#fff",fontSize:14,fontWeight:"900"}} translate>CAMERA</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>openLive("Create")} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}}>LIVE</Text></TouchableOpacity>
                   <TouchableOpacity onPress={()=>setShowCameraFilters(v=>!v)} style={{flex:1,alignItems:"center",justifyContent:"center",height:"100%"}}><Text style={{color:C.pink,fontSize:14,fontWeight:"900"}}>{showCameraFilters?"FILTERS OPEN":"FILTERS"}</Text></TouchableOpacity>
                 </View>
               </View>
@@ -6571,6 +6573,7 @@ function AppContent() {
       {page==="Explore"&&renderExplore()}
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
+      {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} onBack={()=>setPage(liveReturnPage||"Home")}/>}
       {page==="Profile"&&renderProfile()}
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
