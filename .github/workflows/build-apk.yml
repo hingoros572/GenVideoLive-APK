@@ -51,10 +51,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace --info --max-workers=2
 
+      - name: Build Play Store AAB
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon --stacktrace --info --max-workers=2
+
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
           name: Gen-Video-Live-Standalone-APK
           path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gen-Video-Live-Play-Store-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
