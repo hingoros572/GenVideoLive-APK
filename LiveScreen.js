@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, registerGlobals } from "@livekit/react-native";
+import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, registerGlobals, isTrackReference } from "@livekit/react-native";
 import { Track } from "livekit-client";
 
 registerGlobals();
@@ -15,7 +15,7 @@ function RoomContent({role,displayName,onEnd,onLeave}) {
   const [micOn,setMicOn]=useState(role==="host");
   const [cameraOn,setCameraOn]=useState(role==="host");
   const [busy,setBusy]=useState(false);
-  const video=tracks.find(x=>x.participant?.identity?.startsWith("host-"))||tracks[0];
+  const video=tracks.find(x=>isTrackReference(x)&&x.participant?.identity?.startsWith("host-"))||tracks.find(isTrackReference);
   const count=1+(room?.remoteParticipants?.size||0);
   useEffect(()=>{try{AudioSession.startAudioSession();}catch(_){}return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
   const mic=async()=>{if(role!=="host"||busy)return;setBusy(true);try{await room.localParticipant.setMicrophoneEnabled(!micOn);setMicOn(!micOn);}catch(e){Alert.alert("Microphone",e.message||"Mic change nahi hua.");}finally{setBusy(false);}};
