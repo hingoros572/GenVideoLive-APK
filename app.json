@@ -13,7 +13,8 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.READ_MEDIA_VIDEO"
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
@@ -37,7 +38,9 @@
           "cameraPermission": "Gen Video Live ko video record karne ke liye camera ki ijazat dein.",
           "microphonePermission": "Gen Video Live ko video ke sath audio record karne ki ijazat dein."
         }
-      ]
+      ],
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc"
     ],
     "icon": "./assets/icon.png",
     "splash": {
