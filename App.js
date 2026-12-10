@@ -4841,7 +4841,6 @@ function AppContent() {
                     </View>
                   </View>
                   {isRecording&&<Text style={{color:"#fff",fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:12,paddingVertical:5,borderRadius:12,marginTop:5}}>{`● REC  00:${String(Math.max(0,recordingDurationLimit-recordingSeconds)).padStart(2,"0")} LEFT`}</Text>}
-                </View>
                   {showCameraFilters&&<View style={{width:"100%",backgroundColor:"#101020F2",borderTopLeftRadius:26,borderTopRightRadius:26,borderWidth:1.5,borderColor:"#a83cff",paddingTop:9,paddingBottom:8,marginTop:8}}>
                     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:12,marginBottom:7}}>
                       <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>✦  ALL FILTERS</Text>
