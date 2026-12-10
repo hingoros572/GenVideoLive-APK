@@ -6294,7 +6294,7 @@ function AppContent() {
       <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
         <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Admin Panel</Text>
-        <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("AdminPanel");setPage("MusicLibrary");}} style={{paddingHorizontal:10,paddingVertical:8,marginRight:4,backgroundColor:C.card2,borderRadius:10}}><Text style={{color:C.gold,fontWeight:"900",fontSize:11}}>♫ MP3 LIBRARY</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("AdminPanel");setPage("MusicLibrary");}} style={{paddingHorizontal:10,paddingVertical:8,marginRight:4,backgroundColor:C.pink,borderRadius:10}}><Text style={{color:C.white,fontWeight:"900",fontSize:11}}>＋ MP3 UPLOAD</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>setAdminPanelReload(value=>value+1)} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
       </View>
       <WebView
@@ -6600,7 +6600,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
-      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} onBack={()=>setPage(musicLibraryReturnPage||"Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage||"Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
