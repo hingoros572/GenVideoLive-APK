@@ -21,6 +21,7 @@ import { onTranslateTask } from "expo-translate-text";
 import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 import LiveScreen from "./LiveScreen";
+import MusicLibraryScreen from "./MusicLibraryScreen";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -1044,6 +1045,8 @@ function AppContent() {
   const [saveAsDraft,setSaveAsDraft] = useState(false);
 
   const [selectedSound,setSelectedSound] = useState("");
+  const [selectedSoundAudioUrl,setSelectedSoundAudioUrl] = useState("");
+  const [selectedSoundTrackId,setSelectedSoundTrackId] = useState("");
   const [soundTitle,setSoundTitle] = useState("Dil Se Dil Tak");
   const [renameSoundOpen,setRenameSoundOpen] = useState(false);
   const [renameSoundText,setRenameSoundText] = useState("");
@@ -3080,6 +3083,8 @@ function AppContent() {
         format:cloudData?.format||"",
         duration:cloudData?.duration||null,
         music:selectedSound||"Original Sound",
+        musicUrl:selectedSound?selectedSoundAudioUrl:"",
+        musicTrackId:selectedSound?selectedSoundTrackId:"",
         soundSourcePostId:selectedSound?soundSourcePostId:"",
         soundCreator:selectedSound?soundCreator:"",
         soundAvatarUrl:selectedSound?soundAvatarUrl:"",
@@ -4811,7 +4816,7 @@ function AppContent() {
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
                   <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}} translate>GEN-LIVE</Text>
                   <View style={{flexDirection:"row",alignItems:"center",gap:9}}>
-                    <TouchableOpacity onPress={()=>{const source=allReels.find(item=>item.music&&item.music!=="Original Sound")||allReels[0];if(source)openSound(source);else Alert.alert("Add song","Pehle kisi video ke sound ko select karein.");}} style={{height:40,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:"#fff",fontSize:17}}>♫</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>SONG</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>setPage("MusicLibrary")} style={{height:40,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:"#fff",fontSize:17}}>♫</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>SONG</Text></TouchableOpacity>
                     <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}} translate>↻</Text></TouchableOpacity>
                   </View>
                 </View>
@@ -6592,6 +6597,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={UPLOAD_PRESET} onBack={()=>setPage("Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
@@ -6727,7 +6733,7 @@ function AppContent() {
         </View>
       )}
 
-      {page!=="Live"&&page!=="EditProfile"&&page!=="Sound"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
+      {page!=="Live"&&page!=="EditProfile"&&page!=="Sound"&&page!=="MusicLibrary"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
           <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
