@@ -879,6 +879,7 @@ function AppContent() {
   const [adminSupportSending,setAdminSupportSending] = useState({});
   const [page,setPage] = useState("Home");
   const [liveReturnPage,setLiveReturnPage] = useState("Home");
+  const [musicLibraryReturnPage,setMusicLibraryReturnPage] = useState("Create");
   const [feedTab,setFeedTab] = useState("For You");
   const [watchHistory,setWatchHistory] = useState([]);
   const [watchHistoryMenuVisible,setWatchHistoryMenuVisible] = useState(false);
@@ -4817,7 +4818,7 @@ function AppContent() {
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
                   <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}} translate>GEN-LIVE</Text>
                   <View style={{flexDirection:"row",alignItems:"center",gap:9}}>
-                    <TouchableOpacity onPress={()=>setPage("MusicLibrary")} style={{height:40,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:"#fff",fontSize:17}}>♫</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>SONG</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("Create");setPage("MusicLibrary");}} style={{height:40,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:"#fff",fontSize:17}}>♫</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>SONG</Text></TouchableOpacity>
                     <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}} translate>↻</Text></TouchableOpacity>
                   </View>
                 </View>
@@ -6293,6 +6294,7 @@ function AppContent() {
       <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
         <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Admin Panel</Text>
+        <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("AdminPanel");setPage("MusicLibrary");}} style={{paddingHorizontal:10,paddingVertical:8,marginRight:4,backgroundColor:C.card2,borderRadius:10}}><Text style={{color:C.gold,fontWeight:"900",fontSize:11}}>♫ MP3 LIBRARY</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>setAdminPanelReload(value=>value+1)} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
       </View>
       <WebView
@@ -6598,7 +6600,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
-      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} onBack={()=>setPage("Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} onBack={()=>setPage(musicLibraryReturnPage||"Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
