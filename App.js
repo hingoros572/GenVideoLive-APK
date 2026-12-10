@@ -4305,7 +4305,7 @@ function AppContent() {
       <View style={[styles.header,styles.headerOverlay]}>
         <TouchableOpacity onPress={()=>openLive("Home")} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
-          {["Following","For You","Live"].map(tab=>(
+          {["Following","For You"].map(tab=>(
             <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
               <Text style={[styles.headerTab,feedTab===tab&&styles.headerTabActive]}>{tab}</Text>
               {feedTab===tab&&<View style={styles.tabUnderline}/>}
@@ -6579,7 +6579,7 @@ function AppContent() {
       {page==="Explore"&&renderExplore()}
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
-      {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} onBack={()=>setPage(liveReturnPage||"Home")}/>}
+      {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} allowStart={liveReturnPage==="Create"} onBack={()=>setPage(liveReturnPage||"Home")}/>}
       {page==="Profile"&&renderProfile()}
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
