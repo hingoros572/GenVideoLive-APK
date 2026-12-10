@@ -6415,7 +6415,7 @@ function AppContent() {
           ["📦","Data & Storage"],
           ["🕘","Watch History"],
           ["❓","Help & Support"],
-          ...(String(user?.email||"").toLowerCase()==="sijawalhingoro786@gmail.com"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
+          ...(String(user?.id||"")==="GZ4WxlpK8cdlKKOFAHZ1pbMi9Wn1"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
         ].map(item=>(
           <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
