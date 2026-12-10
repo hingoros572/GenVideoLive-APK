@@ -4283,7 +4283,7 @@ function AppContent() {
   const visibleReels=feedTab==="Following"
     ? [...repostFeedEntries,...allReels.filter(reel=>reel.ownerId&&following[reel.ownerId]&&!followingReelIds.has(reel.id))].sort((a,b)=>(b.repostedAt||b.createdAt||0)-(a.repostedAt||a.createdAt||0))
     : allReels;
-  const activeReelId=page==="Home"?visibleReels[activeReelIndex]?.id:null;
+  const activeReelId=page==="Home"&&feedTab!=="Live"?visibleReels[activeReelIndex]?.id:null;
   useEffect(()=>{
     const activePost=visibleReels.find(item=>item.id===activeReelId);
     if(activePost) {
@@ -4305,7 +4305,7 @@ function AppContent() {
       <View style={[styles.header,styles.headerOverlay]}>
         <TouchableOpacity onPress={()=>openLive("Home")} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
-          {["Following","For You"].map(tab=>(
+          {["Following","For You","Live"].map(tab=>(
             <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
               <Text style={[styles.headerTab,feedTab===tab&&styles.headerTabActive]}>{tab}</Text>
               {feedTab===tab&&<View style={styles.tabUnderline}/>}
@@ -4477,15 +4477,20 @@ function AppContent() {
       <View style={styles.screen}>
         {renderHeader()}
 
-        <View
-          style={styles.reelScroll}
-          onLayout={event=>{
-            const height=event.nativeEvent.layout.height;
-            if(height>0&&Math.abs(height-feedHeight)>1) {
-              setFeedHeight(height);
-            }
-          }}
-        >
+        {feedTab==="Live" ? (
+          <View style={[styles.reelScroll,{flex:1}]}>
+            <LiveScreen user={user} username={username} profileImage={profileImage} allowStart={false} onBack={()=>setFeedTab("For You")}/>
+          </View>
+        ) : (
+          <View
+            style={styles.reelScroll}
+            onLayout={event=>{
+              const height=event.nativeEvent.layout.height;
+              if(height>0&&Math.abs(height-feedHeight)>1) {
+                setFeedHeight(height);
+              }
+            }}
+          >
           <ScrollView
             ref={feedScrollRef}
             style={{flex:1}}
@@ -4545,7 +4550,8 @@ function AppContent() {
               </View>
             )}
           </ScrollView>
-        </View>
+          </View>
+        )}
       </View>
     );
   }
