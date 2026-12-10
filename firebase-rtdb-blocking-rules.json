@@ -135,6 +135,13 @@
           ".validate": "newData.hasChildren(['token','platform','updatedAt']) && newData.child('platform').val() === 'android'"
         }
       }
+    },
+    "audioLibrary": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('audioLibraryAdmins').child(auth.uid).val() === true"
+    },
+    "audioLibraryAdmins": {
+      ".read": "auth != null && auth.uid === $uid"
     }
   }
 }
