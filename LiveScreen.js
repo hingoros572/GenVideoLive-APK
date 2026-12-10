@@ -4,7 +4,7 @@ import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, regis
 import { Track } from "livekit-client";
 
 registerGlobals();
-const API = "https://gen-live-background-gf4lnuu1l-gen-video-live1.vercel.app";
+const API = "https://gen-live-background-api.vercel.app";
 const BG="#10101a", CARD="#1c1c2b", PINK="#ff315f", GOLD="#e7b94b", MUTED="#aaaabd";
 function Btn({title,onPress,color=PINK,disabled=false}) {
   return <TouchableOpacity onPress={onPress} disabled={disabled} style={{backgroundColor:disabled?"#555568":color,padding:14,borderRadius:13,alignItems:"center",opacity:disabled?0.6:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{title}</Text></TouchableOpacity>;
