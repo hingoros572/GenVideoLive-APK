@@ -4905,15 +4905,8 @@ function AppContent() {
               }
             }}
             onError={error=>console.log("VIDEO EDITOR:",error?.message||error)}
+            onSaveDraft={async()=>{await saveCurrentDraft();setCameraRecordingComplete(false);setCreateStep("camera");}}
           />
-          <View style={{flexDirection:"row",gap:10,paddingHorizontal:14,paddingTop:8,paddingBottom:Platform.OS==="android"?12:8,backgroundColor:"#10101a"}}>
-            <TouchableOpacity onPress={async()=>{await saveCurrentDraft();setCameraRecordingComplete(false);setCreateStep("camera");}} style={{flex:1,height:50,borderRadius:25,backgroundColor:"#29283b",borderWidth:1,borderColor:"#ff4fc8",alignItems:"center",justifyContent:"center"}}>
-              <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>SAVE DRAFT</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={()=>Alert.alert("Next step","Upar VIDEO EDITOR ke arrow par tap karke pehle editing export karein. Phir agla post step khul jayega.")} style={{flex:1,height:50,borderRadius:25,backgroundColor:"#ff315f",alignItems:"center",justifyContent:"center"}}>
-              <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>NEXT  ›</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       );
     }
