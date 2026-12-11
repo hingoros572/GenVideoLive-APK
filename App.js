@@ -3327,6 +3327,57 @@ function AppContent() {
         newPost={id:firebaseData.name,...postData};
       }
 
+      // Har published video ki audio ko alag MP3 asset bana kar creator ki profile photo ke saath Audio Library mein save karein.
+      if(newPost?.videoUrl) {
+        const extractedMp3Url=getVideoAudioMp3Url(newPost.videoUrl);
+        if(extractedMp3Url) {
+          let savedAudioUrl=extractedMp3Url;
+          try {
+            setUploadStage("Video ki MP3 audio convert aur library mein save ho rahi hai...");
+            const mp3Path=`${FileSystem.cacheDirectory}creator-audio-${newPost.id}.mp3`;
+            const mp3Download=await FileSystem.downloadAsync(extractedMp3Url,mp3Path);
+            if(mp3Download?.uri) {
+              const audioForm=new FormData();
+              audioForm.append("file",{uri:mp3Download.uri,name:`creator-audio-${newPost.id}.mp3`,type:"audio/mpeg"});
+              audioForm.append("upload_preset",AUDIO_UPLOAD_PRESET);
+              audioForm.append("folder","gen-video-live/creator-audio-library");
+              const audioResponse=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:"POST",body:audioForm});
+              const audioData=await audioResponse.json().catch(()=>({}));
+              if(audioResponse.ok&&audioData.secure_url) savedAudioUrl=audioData.secure_url;
+              else console.log("CREATOR MP3 CLOUDINARY SAVE ERROR:",audioData?.error?.message||audioResponse.status);
+            }
+          } catch(audioError) {
+            console.log("CREATOR MP3 CONVERSION ERROR:",audioError?.message||audioError);
+          }
+          const creatorAudioRecord={
+            title:newPost.music&&newPost.music!=="Original Sound"?newPost.music:"Original Sound",
+            artist:username||"Creator",
+            creator:username||"Creator",
+            avatarUrl:profileImage||"",
+            audioUrl:savedAudioUrl,
+            category:"Original",
+            duration:Number(newPost.duration||0),
+            format:"mp3",
+            status:"active",
+            type:"creator_original",
+            sourcePostId:newPost.id,
+            sourceVideoUrl:newPost.videoUrl,
+            uploadedBy:user.id,
+            createdAt:newPost.createdAt||Date.now()
+          };
+          try {
+            const audioSaveResponse=await fetch(`${DATABASE_URL}/audioLibrary/creatorSongs/${newPost.id}.json?auth=${encodeURIComponent(freshUser?.token||user.token)}`,{
+              method:"PUT",
+              headers:{"Content-Type":"application/json"},
+              body:JSON.stringify(creatorAudioRecord)
+            });
+            if(!audioSaveResponse.ok) console.log("CREATOR MP3 LIBRARY SAVE ERROR:",await audioSaveResponse.text());
+          } catch(audioSaveError) {
+            console.log("CREATOR MP3 LIBRARY SAVE ERROR:",audioSaveError?.message||audioSaveError);
+          }
+        }
+      }
+
       setPosts(old=>[newPost,...old.filter(post=>post.id!==newPost.id)]);
 
       setSelectedVideo(null);
