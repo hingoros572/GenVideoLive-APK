@@ -40,6 +40,13 @@ const HELP_CHAT_API_URL = "https://gen-video-live-moderation.sijawalk333.workers
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
+
+// Cloudinary se uploaded video ka audio-only MP3 delivery URL banayein.
+function getVideoAudioMp3Url(videoUrl) {
+  if(!videoUrl || typeof videoUrl!=="string" || !videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) return "";
+  const audioOnlyUrl=videoUrl.replace("/video/upload/","/video/upload/vc_none/");
+  return audioOnlyUrl.replace(/\\.(mp4|mov|webm|mkv|avi|m4v)(?=([?#]|$))/i,".mp3");
+}
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
 // Existing accounts without a saved username timestamp use the project policy start date: 20 Nov 2026 (Pakistan time).
 const LEGACY_USERNAME_BASELINE = 1795114800000;
@@ -3158,6 +3165,8 @@ function AppContent() {
         caption:caption.trim(),
         privacy,
         videoUrl:cloudData?.secure_url||"",
+        // Har published video ke audio ka MP3 version Audio Library mein dikhaya jayega.
+        originalAudioUrl:cloudData?.secure_url?getVideoAudioMp3Url(cloudData.secure_url):"",
         photoUrls,
         coverUrl:finalCoverUrl,
         cloudinaryPublicId:cloudData?.public_id||"",
