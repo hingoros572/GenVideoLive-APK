@@ -2626,7 +2626,8 @@ function AppContent() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
-      if(selectedSound) { await stopCameraSelectedSound(); await startCameraSelectedSound(); }
+      // Record camera video independently; selected music is mixed into the video during post upload.
+      await stopCameraSelectedSound();
       setRecordingSeconds(0);
       setIsRecording(true);
       const recordingStartedAt=Date.now();
@@ -2984,14 +2985,24 @@ function AppContent() {
       const formData=new FormData();
       let videoUploadUri=selectedVideo.uri;
       if(selectedSound) {
-        if(!soundSourceVideoUrl) throw new Error("Selected sound ka original audio source nahi mila. Sound dobara open karke Use sound karein.");
-        setUploadStage("Selected sound add ho raha hai; original video audio band rahegi...");
         if(!MediaEngine.isAvailable()) throw new Error("Audio mixing module native APK mein available nahi hai. Naya Android build zaroori hai.");
-        const sourceVideoPath=`${FileSystem.cacheDirectory}sound-source-${Date.now()}.mp4`;
-        const sourceDownload=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
-        if(!sourceDownload?.uri) throw new Error("Selected sound download nahi ho saka.");
-        const extractedAudioPath=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.m4a`;
-        await MediaEngine.extractAudio(sourceDownload.uri,extractedAudioPath);
+        setUploadStage("Selected sound add ho raha hai; original video audio band rahegi...");
+        let selectedAudioUri="";
+        if(selectedSoundAudioUrl) {
+          const audioExtension=/\\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
+          const audioPath=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.${audioExtension}`;
+          const audioDownload=await FileSystem.downloadAsync(selectedSoundAudioUrl,audioPath);
+          if(!audioDownload?.uri) throw new Error("Selected MP3 audio download nahi ho saka.");
+          selectedAudioUri=audioDownload.uri;
+        } else if(soundSourceVideoUrl) {
+          const sourceVideoPath=`${FileSystem.cacheDirectory}sound-source-${Date.now()}.mp4`;
+          const sourceDownload=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
+          if(!sourceDownload?.uri) throw new Error("Selected sound ka source video download nahi ho saka.");
+          selectedAudioUri=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.m4a`;
+          await MediaEngine.extractAudio(sourceDownload.uri,selectedAudioUri);
+        } else {
+          throw new Error("Selected sound ka audio URL nahi mila. Audio Library se song dobara select karein.");
+        }
         const mixedOutputPath=`${FileSystem.cacheDirectory}gen-live-mixed-${Date.now()}.mp4`;
         const mixDuration=selectedDurationSeconds||30;
         const outputWidth=Number(selectedVideo.width)>0?Math.round(Number(selectedVideo.width)):1080;
@@ -3017,7 +3028,7 @@ function AppContent() {
             {
               type:"audio",
               clips:[{
-                uri:extractedAudioPath,
+                uri:selectedAudioUri,
                 startTime:0,
                 duration:mixDuration,
                 volume:Math.max(0,Math.min(100,selectedSoundVolume))/100
