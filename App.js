@@ -1034,6 +1034,22 @@ function AppContent() {
   const [galleryHasNextPage,setGalleryHasNextPage] = useState(false);
   const [gallerySelectedIds,setGallerySelectedIds] = useState([]);
   const [drafts,setDrafts] = useState([]);
+  const [draftsLoaded,setDraftsLoaded] = useState(false);
+  useEffect(()=>{
+    let active=true;
+    if(!user?.id){setDrafts([]);setDraftsLoaded(false);return ()=>{active=false;};}
+    setDraftsLoaded(false);
+    AsyncStorage.getItem("genVideoLive.drafts."+user.id).then(raw=>{
+      if(!active)return;
+      try { const saved=raw?JSON.parse(raw):[]; setDrafts(Array.isArray(saved)?saved:[]); }
+      catch(e) { setDrafts([]); }
+      setDraftsLoaded(true);
+    }).catch(()=>{if(active)setDraftsLoaded(true);});
+    return ()=>{active=false;};
+  },[user?.id]);
+  useEffect(()=>{
+    if(user?.id&&draftsLoaded) AsyncStorage.setItem("genVideoLive.drafts."+user.id,JSON.stringify(drafts)).catch(error=>console.log("Draft save:",error?.message||error));
+  },[drafts,user?.id,draftsLoaded]);
   const [soundReturnPage,setSoundReturnPage] = useState("Home");
   const [postCoverImage,setPostCoverImage] = useState(null);
   const [postHashtags,setPostHashtags] = useState("");
