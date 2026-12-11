@@ -3365,6 +3365,7 @@ function AppContent() {
             sourcePostId:newPost.id,
             sourceVideoUrl:newPost.videoUrl,
             uploadedBy:user.id,
+            privacy:newPost.privacy||"Public",
             createdAt:newPost.createdAt||Date.now()
           };
           try {
