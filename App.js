@@ -22,6 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
+import VideoEditorScreen from "./VideoEditorScreen";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -4880,6 +4881,38 @@ function AppContent() {
                 <Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>Next ({gallerySelectedIds.length})</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      );
+    }
+    if(createStep==="camera" && cameraRecordingComplete && selectedVideo?.uri) {
+      return (
+        <View style={{flex:1,backgroundColor:"#10101a"}}>
+          <VideoEditorScreen
+            source={selectedVideo.uri}
+            initialSoundName={selectedSound}
+            initialFilter={cameraFilter}
+            initialBrightness={cameraBrightness}
+            onCancel={()=>{setCameraRecordingComplete(false);setSelectedVideo(null);setRecordingSeconds(0);setCreateStep("camera");}}
+            onCoverSelected={cover=>setPostCoverImage(cover?.uri||null)}
+            onExport={result=>{
+              if(result?.uri){
+                const edited={...selectedVideo,uri:result.uri,fileName:"gen-live-edited-"+Date.now()+".mp4",mimeType:"video/mp4",type:"video",durationMs:result.durationMs||selectedVideo.durationMs};
+                setSelectedVideo(edited);
+                setSelectedCreateMedia(old=>[edited,...old.filter(item=>item.type!=="video"&&!item.mimeType?.startsWith("video/"))]);
+                setCameraRecordingComplete(false);
+                setCreateStep("selected");
+              }
+            }}
+            onError={error=>console.log("VIDEO EDITOR:",error?.message||error)}
+          />
+          <View style={{flexDirection:"row",gap:10,paddingHorizontal:14,paddingTop:8,paddingBottom:Platform.OS==="android"?12:8,backgroundColor:"#10101a"}}>
+            <TouchableOpacity onPress={async()=>{await saveCurrentDraft();setCameraRecordingComplete(false);setCreateStep("camera");}} style={{flex:1,height:50,borderRadius:25,backgroundColor:"#29283b",borderWidth:1,borderColor:"#ff4fc8",alignItems:"center",justifyContent:"center"}}>
+              <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>SAVE DRAFT</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={()=>Alert.alert("Next step","Upar VIDEO EDITOR ke arrow par tap karke pehle editing export karein. Phir agla post step khul jayega.")} style={{flex:1,height:50,borderRadius:25,backgroundColor:"#ff315f",alignItems:"center",justifyContent:"center"}}>
+              <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>NEXT  ›</Text>
+            </TouchableOpacity>
           </View>
         </View>
       );
