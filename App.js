@@ -2551,10 +2551,16 @@ function AppContent() {
       }));
       const videos=picked.filter(asset=>asset.type==="video"),photos=picked.filter(asset=>asset.type==="image");
       if(selectedSound && !addingToTimeline) {
-        if(!videos.length) return Alert.alert("Video required","Use This Sound ke liye gallery se video select karein.");
-        const soundVideo=videos[0];
-        setSelectedCreateMedia([soundVideo]); setCreatePhotos([]); setSelectedVideo(soundVideo);
-        setSelectedTimelineIndex(0); setAddingToTimeline(false); setOriginalVideoVolume(0);
+        if(videos.length) {
+          const soundVideo=videos[0];
+          setSelectedCreateMedia([soundVideo]); setCreatePhotos([]); setSelectedVideo(soundVideo);
+          setSelectedTimelineIndex(0); setAddingToTimeline(false); setOriginalVideoVolume(0);
+        } else if(photos.length) {
+          setSelectedCreateMedia(photos); setCreatePhotos(photos); setSelectedVideo(null);
+          setSelectedTimelineIndex(0); setAddingToTimeline(false);
+        } else {
+          return Alert.alert("Media required","Song ke saath photo ya video select karein.");
+        }
         await stopCameraSelectedSound(); setCreateStep("selected");
       } else if(addingToTimeline) {
         setSelectedCreateMedia(old=>{const merged=[...old,...picked.filter(item=>!old.some(existing=>existing.uri===item.uri||existing.id===item.id))];setSelectedTimelineIndex(Math.max(0,merged.length-1));return merged.slice(0,15);});
