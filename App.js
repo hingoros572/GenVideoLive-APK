@@ -2631,8 +2631,8 @@ function AppContent() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
-      // Play the selected MP3 through the phone speaker while the camera records.
-      // The camera microphone captures both the live song playback and surrounding/original sound.
+      // Selected MP3 plays through the speaker, while CameraView mute disables microphone audio.
+      // The MP3 is attached as the only audio track during export; camera sound is never mixed in.
       await stopCameraSelectedSound();
       if(selectedSound) await startCameraSelectedSound();
       setRecordingSeconds(0);
@@ -2646,7 +2646,7 @@ function AppContent() {
       setIsRecording(false);
       await stopCameraSelectedSound();
       if(result?.uri) {
-        const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4",audioRecordedWithCamera:!!selectedSound};
+        const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4",audioRecordedWithCamera:false};
         setSelectedVideo(recorded);
         setSelectedCreateMedia(old=>[recorded,...old.filter(item=>item.uri!==recorded.uri)].slice(0,15));
         setCreateStep("selected");
@@ -2994,7 +2994,7 @@ function AppContent() {
       let videoUploadUri=selectedVideo.uri;
       if(selectedSound && !selectedVideo.audioRecordedWithCamera) {
         if(!MediaEngine.isAvailable()) throw new Error("Audio mixing module native APK mein available nahi hai. Naya Android build zaroori hai.");
-        setUploadStage("Gallery video ke saath selected sound add ho raha hai...");
+        setUploadStage("Selected MP3 ko video ka akela audio track banaya ja raha hai...");
         let selectedAudioUri="";
         if(selectedSoundAudioUrl) {
           const audioExtension=/\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
@@ -4862,7 +4862,7 @@ function AppContent() {
       return (
         <View style={{flex:1,backgroundColor:"#000"}}>
           {cameraPermissionGranted ? (
-            liveHostOverlay ? <LiveScreen user={user} username={username} profileImage={profileImage} embedded autoStart onBack={()=>setLiveHostOverlay(false)}/> : <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={()=>{setTimeout(async()=>{try{if(!cameraFilterThumbUri&&cameraRef.current){const snap=await cameraRef.current.takePictureAsync({quality:0.35,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}}catch(e){console.log("Filter thumbnail capture:",e?.message||e);}},700)}}>
+            liveHostOverlay ? <LiveScreen user={user} username={username} profileImage={profileImage} embedded autoStart onBack={()=>setLiveHostOverlay(false)}/> : <CameraView ref={cameraRef} style={{flex:1}} facing={cameraFacing} mode={cameraCaptureMode==="photo"?"picture":"video"} mute={!!selectedSound} enableTorch={torchEnabled&&cameraFacing==="back"} onCameraReady={()=>{setTimeout(async()=>{try{if(!cameraFilterThumbUri&&cameraRef.current){const snap=await cameraRef.current.takePictureAsync({quality:0.35,skipProcessing:true});if(snap?.uri)setCameraFilterThumbUri(snap.uri);}}catch(e){console.log("Filter thumbnail capture:",e?.message||e);}},700)}}>
               {selectedSound && selectedVideo?.uri && <Video source={{uri:selectedVideo.uri}} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} resizeMode={ResizeMode.CONTAIN} shouldPlay isLooping isMuted useNativeControls={false}/>}
               <View style={{flex:1,justifyContent:"space-between",paddingTop:12,paddingBottom:12,paddingHorizontal:14}}>
                 <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
