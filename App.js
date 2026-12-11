@@ -2989,7 +2989,7 @@ function AppContent() {
         setUploadStage("Selected sound add ho raha hai; original video audio band rahegi...");
         let selectedAudioUri="";
         if(selectedSoundAudioUrl) {
-          const audioExtension=/\\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
+          const audioExtension=/\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
           const audioPath=`${FileSystem.cacheDirectory}selected-sound-${Date.now()}.${audioExtension}`;
           const audioDownload=await FileSystem.downloadAsync(selectedSoundAudioUrl,audioPath);
           if(!audioDownload?.uri) throw new Error("Selected MP3 audio download nahi ho saka.");
