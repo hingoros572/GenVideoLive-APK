@@ -3206,6 +3206,7 @@ function AppContent() {
       }
 
       let newPost=null;
+      let audioLibraryToken=user.token;
 
       if(cloudData?.secure_url) {
         setUploadStage("Login token refresh aur video verification taiyar ho rahi hai...");
@@ -3241,6 +3242,7 @@ function AppContent() {
             refreshToken:tokenRefreshData.refresh_token||user.refreshToken
           };
         }
+        audioLibraryToken=freshUser.token;
         setUser(freshUser);
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...freshUser,username:username||user.email?.split("@")[0]||"User"
@@ -3366,7 +3368,7 @@ function AppContent() {
             createdAt:newPost.createdAt||Date.now()
           };
           try {
-            const audioSaveResponse=await fetch(`${DATABASE_URL}/audioLibrary/creatorSongs/${newPost.id}.json?auth=${encodeURIComponent(freshUser?.token||user.token)}`,{
+            const audioSaveResponse=await fetch(`${DATABASE_URL}/audioLibrary/creatorSongs/${newPost.id}.json?auth=${encodeURIComponent(audioLibraryToken||user.token)}`,{
               method:"PUT",
               headers:{"Content-Type":"application/json"},
               body:JSON.stringify(creatorAudioRecord)
