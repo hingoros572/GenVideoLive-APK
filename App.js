@@ -1011,6 +1011,7 @@ function AppContent() {
   const [cameraScreenMode,setCameraScreenMode] = useState("camera");
   const [liveHostOverlay,setLiveHostOverlay] = useState(false);
   const recordingTimerRef = useRef(null);
+  const recordingLockRef = useRef(false);
   const cameraSelectedSoundRef = useRef(null);
   const [torchEnabled,setTorchEnabled] = useState(false);
   const [cameraFilter,setCameraFilter] = useState("clear");
@@ -2611,6 +2612,7 @@ function AppContent() {
   }
 
   async function recordVideo() {
+    if(recordingLockRef.current || isRecording) return;
     if(!cameraPermissionGranted) {
       try {
         const result=await Camera.requestCameraPermissionsAsync();
@@ -2630,6 +2632,8 @@ function AppContent() {
       }
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
+    if(recordingLockRef.current || isRecording) return;
+    recordingLockRef.current=true;
     try {
       // Selected MP3 plays through the speaker, while CameraView mute disables microphone audio.
       // The MP3 is attached as the only audio track during export; camera sound is never mixed in.
@@ -2657,6 +2661,8 @@ function AppContent() {
       setIsRecording(false);
       await stopCameraSelectedSound();
       Alert.alert("Recording Error",error.message||"Video record nahi ho saki.");
+    } finally {
+      recordingLockRef.current=false;
     }
   }
 
@@ -2677,6 +2683,7 @@ function AppContent() {
   }
 
   function stopCameraRecording() {
+    if(!recordingLockRef.current) return;
     if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     recordingTimerRef.current=null;
     try { cameraRef.current?.stopRecording(); }
@@ -2931,7 +2938,10 @@ function AppContent() {
       postLocation, link:postLink, sound:selectedSound, savedAt:Date.now()
     };
     setDrafts(old=>[draft,...old]);
-    Alert.alert("Draft saved","Draft is app ki current session mein save ho gaya hai. App band/reload karne par yeh draft nahi rahega.");
+    Alert.alert("Draft saved","Aapka video Profile ke Drafts section mein save ho gaya hai.");
+    setProfileTab("Drafts");
+    setSelectedProfileId(null);
+    setPage("Profile");
     setCreateStep("camera");
   }
 
@@ -5087,7 +5097,7 @@ function AppContent() {
             </View>
             <Text style={{color:C.gray,fontSize:11}} translate>Selected sound chalega; aapki nayi video ki original awaaz band rahegi.</Text>
           </View> : null}
-          <Button title="Continue to Post Settings" onPress={()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("location");}}/>
+          <View style={{flexDirection:"row",gap:12,marginTop:16}}><TouchableOpacity onPress={saveCurrentDraft} style={{flex:1,height:54,borderRadius:27,backgroundColor:C.card2,borderWidth:1,borderColor:C.magenta,alignItems:"center",justifyContent:"center"}}><Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>DRAFT</Text></TouchableOpacity><TouchableOpacity onPress={()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Pehle video select karein.");setCreateStep("location");}} style={{flex:1,height:54,borderRadius:27,backgroundColor:C.pink,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>NEXT  ›</Text></TouchableOpacity></View>
         </View>}
 
         {createStep==="location"&&<View style={styles.card}>
@@ -5737,7 +5747,7 @@ function AppContent() {
     const shownUsername=shownProfile.username||"User";
     const profileIsBlocked=viewingOther&&(blockedUsers.some(item=>item.id===selectedProfileId)||!!blockedByUsers[selectedProfileId]);
     const shownPosts=viewingOther?(profileIsBlocked?[]:posts.filter(post=>post.ownerId===selectedProfileId&&post.privacy!=="Private"&&isRealVideoPost(post))):myPosts;
-    const profileVideos=viewingOther?shownPosts:(profileTab==="Videos"?myPublicPosts:profileTab==="Private"?privatePosts:profileTab==="Reposted"?myRepostedPosts:allReels.filter(post=>!!liked[post.id]&&isRealVideoPost(post)));
+    const profileVideos=viewingOther?shownPosts:(profileTab==="Videos"?myPublicPosts:profileTab==="Private"?privatePosts:profileTab==="Reposted"?myRepostedPosts:profileTab==="Drafts"?[]:allReels.filter(post=>!!liked[post.id]&&isRealVideoPost(post)));
 
     if(viewingOther) {
       const otherYoutube=String(shownProfile.youtubeLink||"").trim();
@@ -5857,21 +5867,21 @@ function AppContent() {
         </View>
 
         {!viewingOther&&<View style={styles.profileTabBar}>
-          {["Videos","Reposted","Liked","Private"].map(tab=>(
+          {["Videos","Drafts","Reposted","Liked","Private"].map(tab=>(
             <TouchableOpacity
               key={tab}
               style={styles.profileTab}
               onPress={()=>setProfileTab(tab)}
             >
               <Text style={[styles.profileTabText,profileTab===tab&&styles.profileTabActive]}>
-                {tab==="Videos"?"▦ Videos":tab==="Reposted"?"🔁 Reposted":tab==="Liked"?"♡ Liked":"🔒 Private"}
+                {tab==="Videos"?"▦ Videos":tab==="Drafts"?"📝 Drafts":tab==="Reposted"?"🔁 Reposted":tab==="Liked"?"♡ Liked":"🔒 Private"}
               </Text>
               {profileTab===tab&&<View style={styles.profileTabUnderline}/>}
             </TouchableOpacity>
           ))}
         </View>}
 
-        {profileVideos.length>0?(
+        {profileTab==="Drafts" ? (drafts.length>0 ? <View style={{padding:14,gap:12}}>{drafts.map(draft=><View key={draft.id} style={{backgroundColor:C.card,borderRadius:14,padding:12,borderWidth:1,borderColor:C.border,flexDirection:"row",gap:12,alignItems:"center"}}><View style={{width:76,height:92,borderRadius:9,backgroundColor:"#080810",overflow:"hidden",alignItems:"center",justifyContent:"center"}}>{draft.video?.uri?<Video source={{uri:draft.video.uri}} style={{width:76,height:92}} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted/>:<Text style={{color:C.white,fontSize:25}}>🎬</Text>}</View><View style={{flex:1,gap:7}}><Text numberOfLines={2} style={{color:C.white,fontWeight:"900"}}>{draft.caption?.trim()||draft.video?.fileName||"Untitled draft"}</Text><Text style={{color:C.gray,fontSize:11}}>DRAFT · {new Date(draft.savedAt||Date.now()).toLocaleDateString()}</Text><TouchableOpacity onPress={()=>{setSelectedVideo(draft.video||null);setCaption(draft.caption||"");setPrivacy("Public");setCreatePhotos(draft.photos||[]);setPostCoverImage(draft.cover||null);setPostHashtags(draft.hashtags||"");setPostMention(draft.mention||"");setPostLocation(draft.postLocation||"");setPostLink(draft.link||"");setSelectedSound(draft.sound||"");setCreateStep("post");setPage("Create");}} style={{alignSelf:"flex-start",backgroundColor:C.pink,borderRadius:18,paddingHorizontal:14,paddingVertical:8}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>MAKE PUBLIC  →</Text></TouchableOpacity></View></View>)}</View> : <View style={styles.emptyProfileVideos}><Text style={{fontSize:42}}>📝</Text><Text style={styles.emptyProfileTitle}>No drafts yet</Text><Text style={styles.smallMuted}>Camera se Draft save karne par video yahan nazar aayegi.</Text></View>) : profileVideos.length>0?(
           <View style={styles.videoGrid}>
             {profileVideos.map(item=>(
               <TouchableOpacity
