@@ -2981,6 +2981,7 @@ function AppContent() {
       lastUploadNoticeBucket=-1;
       await updateUploadNotification("Gen Video Live upload shuru","Video upload ho rahi hai: 0%");
       let cloudData=null;
+      let generatedPhotoMusicVideo=false;
       if(selectedVideo?.uri) {
       const formData=new FormData();
       let videoUploadUri=selectedVideo.uri;
@@ -3053,7 +3054,7 @@ function AppContent() {
       cloudData=await uploadToCloudinary(formData);
       cloudinaryUploaded=true;
       const uploadedDuration = Number(cloudData?.duration);
-      if(!Number.isFinite(uploadedDuration) || uploadedDuration < 10 || uploadedDuration > 30) {
+      if(!generatedPhotoMusicVideo && (!Number.isFinite(uploadedDuration) || uploadedDuration < 10 || uploadedDuration > 30)) {
         throw new Error(
           "Video duration 10 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
           (Number.isFinite(uploadedDuration) ? uploadedDuration.toFixed(2) + " seconds" : "verify nahi ho saki") +
@@ -3062,6 +3063,38 @@ function AppContent() {
       }
       }
 
+      } else if(!selectedVideo?.uri && createPhotos.length && selectedSound) {
+        if(!MediaEngine.isAvailable()) throw new Error("Photo music video banane ke liye media engine native APK mein available nahi hai.");
+        if(!selectedSoundAudioUrl) throw new Error("Selected song ka MP3 URL nahi mila. Audio Library se song dobara select karein.");
+        setUploadStage("Photo aur poora song mila kar video ban rahi hai...");
+        const audioExtension=/\\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
+        const audioPath=`${FileSystem.cacheDirectory}photo-music-${Date.now()}.${audioExtension}`;
+        const audioDownload=await FileSystem.downloadAsync(selectedSoundAudioUrl,audioPath);
+        if(!audioDownload?.uri) throw new Error("Selected song download nahi ho saka.");
+        const audioInfo=await Audio.Sound.createAsync({uri:audioDownload.uri},{shouldPlay:false});
+        const audioStatus=await audioInfo.sound.getStatusAsync();
+        const songDuration=Math.max(1,Math.ceil((audioStatus.durationMillis||0)/1000));
+        await audioInfo.sound.unloadAsync();
+        if(!songDuration||songDuration<1) throw new Error("Song ki duration read nahi ho saki.");
+        const photo=createPhotos[0];
+        const outputPath=`${FileSystem.cacheDirectory}gen-live-photo-song-${Date.now()}.mp4`;
+        const composed=await MediaEngine.composeCompositeVideo({
+          outputUri:outputPath,width:1080,height:1920,frameRate:30,quality:"high",enablePassthrough:false,
+          tracks:[
+            {type:"image",clips:[{uri:photo.uri,startTime:0,duration:songDuration,resizeMode:"cover"}]},
+            {type:"audio",clips:[{uri:audioDownload.uri,startTime:0,duration:songDuration,volume:Math.max(0,Math.min(100,selectedSoundVolume))/100}]}
+          ]
+        });
+        if(!composed) throw new Error("Photo aur song ki video export nahi ho saki.");
+        const photoVideoForm=new FormData();
+        photoVideoForm.append("file",{uri:composed,name:"gen-live-photo-song.mp4",type:"video/mp4"});
+        photoVideoForm.append("upload_preset",UPLOAD_PRESET);
+        setUploadStage("Photo music video Cloudinary par upload ho rahi hai...");
+        cloudData=await uploadToCloudinary(photoVideoForm);
+        cloudinaryUploaded=true;
+        if(!cloudData?.secure_url) throw new Error("Photo music video upload nahi hui.");
+        generatedPhotoMusicVideo=true;
+      }
       const photoUrls=[];
       for(let i=0;i<createPhotos.length;i++) {
         const photo=createPhotos[i];
