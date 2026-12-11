@@ -2578,12 +2578,11 @@ function AppContent() {
 
   async function startCameraSelectedSound() {
     if(!selectedSound) return;
-    if(!soundSourceVideoUrl) throw new Error("Selected sound ka audio source nahi mila. Sound dobara select karein.");
-    const sourceVideoPath=`${FileSystem.cacheDirectory}camera-sound-source-${Date.now()}.mp4`;
-    const audioPath=`${FileSystem.cacheDirectory}camera-selected-sound-${Date.now()}.m4a`;
-    const downloaded=await FileSystem.downloadAsync(soundSourceVideoUrl,sourceVideoPath);
-    if(!downloaded?.uri) throw new Error("Selected sound download nahi ho saka.");
-    await MediaEngine.extractAudio(downloaded.uri,audioPath);
+    if(!selectedSoundAudioUrl) throw new Error("Selected song ka MP3 URL nahi mila. Audio Library se song dobara select karein.");
+    const audioExtension=/\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
+    const audioPath=`${FileSystem.cacheDirectory}camera-selected-sound-${Date.now()}.${audioExtension}`;
+    const downloaded=await FileSystem.downloadAsync(selectedSoundAudioUrl,audioPath);
+    if(!downloaded?.uri) throw new Error("Selected song download nahi ho saka.");
     await Audio.setAudioModeAsync({
       allowsRecordingIOS:true,
       playsInSilentModeIOS:true,
@@ -2632,8 +2631,10 @@ function AppContent() {
     }
     if(!cameraRef.current) return Alert.alert("Camera","Camera abhi ready nahi hai. Ek second baad dobara try karein.");
     try {
-      // Record camera video independently; selected music is mixed into the video during post upload.
+      // Play the selected MP3 through the phone speaker while the camera records.
+      // The camera microphone captures both the live song playback and surrounding/original sound.
       await stopCameraSelectedSound();
+      if(selectedSound) await startCameraSelectedSound();
       setRecordingSeconds(0);
       setIsRecording(true);
       const recordingStartedAt=Date.now();
@@ -2645,7 +2646,7 @@ function AppContent() {
       setIsRecording(false);
       await stopCameraSelectedSound();
       if(result?.uri) {
-        const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4"};
+        const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4",audioRecordedWithCamera:!!selectedSound};
         setSelectedVideo(recorded);
         setSelectedCreateMedia(old=>[recorded,...old.filter(item=>item.uri!==recorded.uri)].slice(0,15));
         setCreateStep("selected");
@@ -2991,9 +2992,9 @@ function AppContent() {
       if(selectedVideo?.uri) {
       const formData=new FormData();
       let videoUploadUri=selectedVideo.uri;
-      if(selectedSound) {
+      if(selectedSound && !selectedVideo.audioRecordedWithCamera) {
         if(!MediaEngine.isAvailable()) throw new Error("Audio mixing module native APK mein available nahi hai. Naya Android build zaroori hai.");
-        setUploadStage("Selected sound add ho raha hai; original video audio band rahegi...");
+        setUploadStage("Gallery video ke saath selected sound add ho raha hai...");
         let selectedAudioUri="";
         if(selectedSoundAudioUrl) {
           const audioExtension=/\.(mp3|m4a|aac|wav|ogg)(?:[?#]|$)/i.exec(selectedSoundAudioUrl)?.[1]?.toLowerCase()||"mp3";
@@ -3069,7 +3070,7 @@ function AppContent() {
       }
       }
 
-      } else if(!selectedVideo?.uri && createPhotos.length && selectedSound) {
+      else if(!selectedVideo?.uri && createPhotos.length && selectedSound) {
         if(!MediaEngine.isAvailable()) throw new Error("Photo music video banane ke liye media engine native APK mein available nahi hai.");
         if(!selectedSoundAudioUrl) throw new Error("Selected song ka MP3 URL nahi mila. Audio Library se song dobara select karein.");
         setUploadStage("Photo aur poora song mila kar video ban rahi hai...");
