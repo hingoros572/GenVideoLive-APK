@@ -13,7 +13,7 @@ const SW=Dimensions.get("window").width;
 const SH=Dimensions.get("window").height;
 function Btn({label,onPress,secondary=false,disabled=false,style}){return <TouchableOpacity disabled={disabled} onPress={onPress} style={[s.btn,secondary&&s.secondary,disabled&&{opacity:.45},style]}><Text style={s.btnText}>{label}</Text></TouchableOpacity>}
 function Field({label,value,onChangeText,keyboardType="default"}){return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={String(value)} onChangeText={onChangeText} keyboardType={keyboardType} placeholderTextColor={C.gray} style={s.input}/></View>}
-export default function VideoEditorScreen({source,initialSoundName,initialFilter="none",initialBrightness=0,onCancel,onCoverSelected,onExport,onError,onUploadMagicMedia}){
+export default function VideoEditorScreen({source,initialSoundName,initialFilter="none",initialBrightness=0,onCancel,onCoverSelected,onExport,onError,onUploadMagicMedia,onSaveDraft}){
  const player=useRef(null),timelineRef=useRef(null);
  const [duration,setDuration]=useState(0),[position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[start,setStart]=useState("0"),[end,setEnd]=useState("");
  const [videoReady,setVideoReady]=useState(false),[videoError,setVideoError]=useState(""),[playbackEngine,setPlaybackEngine]=useState("ExoPlayer"),[engineRetried,setEngineRetried]=useState(false);
@@ -120,7 +120,12 @@ export default function VideoEditorScreen({source,initialSoundName,initialFilter
  const seekWhenTimelineStops=(event)=>{const x=event?.nativeEvent?.contentOffset?.x||0;const t=Math.max(0,Math.min(duration||timelineDuration,x/pxPerSecond));setPosition(t);player.current?.setPositionAsync?.(t*1000)?.catch?.(()=>{});};
  const makeTrimResponder=(segment,side)=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{setMainClipSelected(true);setSelectedSegmentId(segment.id);setSelectedTrack("Main Video");setActivePanel("Video Track");},onPanResponderMove:(_,gesture)=>{const delta=gesture.dx/pxPerSecond;setVideoSegments(current=>{const base=current.length?current:[{id:"main-0",clipStart:safeStart,clipEnd:safeEnd,timelineStart:0}];const changed=base.map(item=>{if(item.id!==segment.id)return item;return side==="start"?{...item,clipStart:Math.max(0,Math.min(segment.clipEnd-.2,segment.clipStart+delta))}:{...item,clipEnd:Math.max(segment.clipStart+.2,Math.min(duration||safeEnd,segment.clipEnd+delta))};});let cursor=0;return changed.map(item=>{const next={...item,timelineStart:cursor};cursor+=Math.max(.1,next.clipEnd-next.clipStart);return next;});});}});
  return <KeyboardAvoidingView style={s.root} behavior={Platform.OS==="ios"?"padding":undefined}>
-  <View style={s.header}><TouchableOpacity onPress={onCancel} style={s.headerCircle}><Text style={s.back}>‹</Text></TouchableOpacity><Text style={s.title}>VIDEO EDITOR</Text><TouchableOpacity onPress={exportVideo} disabled={exporting} style={s.nextCircle}><Text style={s.nextArrow}>➜</Text></TouchableOpacity></View>
+  <View style={s.header}><TouchableOpacity onPress={onCancel} style={s.headerCircle}><Text style={s.back}>‹</Text></TouchableOpacity><Text style={s.title}>VIDEO EDITOR</Text><View style={{width:42}}/></View>
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:10,paddingVertical:8,gap:6,alignItems:"center",backgroundColor:"#15121f"}}>
+   {editorCategories.filter(item=>["Edit","Audio","Text","Effects","Overlay","Caption"].includes(item.label)).map(item=><TouchableOpacity key={"top-"+item.label} onPress={()=>setActivePanel(item.label==="Overlay"?"Layers":item.label==="Caption"?"Captions":item.label)} style={{paddingHorizontal:12,paddingVertical:9,borderRadius:18,backgroundColor:activePanel===item.label||activePanel===(item.label==="Overlay"?"Layers":item.label==="Caption"?"Captions":"")?C.pink:"#29283b",borderWidth:1,borderColor:"#51415f"}}>
+    <Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{item.icon}  {item.label.toUpperCase()}</Text>
+   </TouchableOpacity>)}
+  </ScrollView>
   <View style={s.editorScroll}>
   <View style={s.fixedContent}>
    <View style={s.preview} onLayout={e=>setPreviewSize({width:e.nativeEvent.layout.width,height:e.nativeEvent.layout.height})}>
@@ -237,6 +242,14 @@ export default function VideoEditorScreen({source,initialSoundName,initialFilter
 
 
   </View>
+  </View>
+  <View style={{flexDirection:"row",gap:10,paddingHorizontal:12,paddingTop:8,paddingBottom:Platform.OS==="android"?12:8,backgroundColor:C.bg}}>
+   <TouchableOpacity onPress={exportVideo} disabled={exporting} style={{flex:1,height:50,borderRadius:25,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",opacity:exporting?.55:1}}>
+    <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>{exporting?"EXPORTING...":"NEXT  ›"}</Text>
+   </TouchableOpacity>
+   <TouchableOpacity onPress={onSaveDraft} disabled={exporting} style={{flex:1,height:50,borderRadius:25,backgroundColor:C.card2,borderWidth:1,borderColor:C.magenta,alignItems:"center",justifyContent:"center"}}>
+    <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>SAVE DRAFT</Text>
+   </TouchableOpacity>
   </View>
  </KeyboardAvoidingView>;
 
