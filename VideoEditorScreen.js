@@ -251,9 +251,9 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
    {activePanel==="Captions"&&<View style={[s.captionPanel,{height:238}]}>
     <Text style={s.captionHeading}>AI Captions & Subtitle Tools</Text>
     <View style={{flexDirection:"row",alignItems:"center",gap:6}}>
-     <TouchableOpacity disabled={captionBusy} onPress={generateAICaptions} style={{flex:1,backgroundColor:C.pink,borderRadius:8,padding:9,alignItems:"center",opacity:captionBusy?.5:1}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionBusy?"PROCESSING…":"✦ AI AUTO CAPTIONS"}</Text></TouchableOpacity>
+     <TouchableOpacity disabled={captionBusy} onPress={generateAICaptions} style={{flex:1,backgroundColor:C.pink,borderRadius:8,padding:9,alignItems:"center",opacity:captionBusy ? 0.5 : 1}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionBusy?"PROCESSING…":"✦ AI AUTO CAPTIONS"}</Text></TouchableOpacity>
      <TouchableOpacity disabled={captionBusy} onPress={()=>{const langs=["Urdu","English","Sindhi","Arabic","Punjabi","Pashto"];setCaptionLanguage(langs[(langs.indexOf(captionLanguage)+1)%langs.length]);}} style={{backgroundColor:C.card2,borderRadius:8,padding:9}}><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{captionLanguage} ▾</Text></TouchableOpacity>
-     <TouchableOpacity disabled={captionBusy||!texts.length} onPress={translateAICaptions} style={{backgroundColor:C.card2,borderRadius:8,padding:9,opacity:captionBusy||!texts.length?.5:1}}><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Translate</Text></TouchableOpacity>
+     <TouchableOpacity disabled={captionBusy||!texts.length} onPress={translateAICaptions} style={{backgroundColor:C.card2,borderRadius:8,padding:9,opacity:(captionBusy || !texts.length) ? 0.5 : 1}}><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Translate</Text></TouchableOpacity>
     </View>
     {!!captionStatus&&<Text style={s.captionHint}>{captionStatus}</Text>}
     <Text style={s.captionHeading}>Choose Your Caption Style</Text>
