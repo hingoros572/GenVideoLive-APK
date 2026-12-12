@@ -39,6 +39,7 @@ const MODERATION_WORKER_URL = "https://gen-video-live-moderation.sijawalk333.wor
 const HELP_CHAT_API_URL = "https://gen-video-live-moderation.sijawalk333.workers.dev";
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
+const AI_TRANSCRIBE_API_URL = "https://gen-live-background-api.vercel.app/api/transcribe";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
 
 // Cloudinary se uploaded video ka audio-only MP3 delivery URL banayein.
@@ -1069,6 +1070,8 @@ function AppContent() {
   const [allowComments,setAllowComments] = useState(true);
   const [allowReuse,setAllowReuse] = useState(true);
   const [videoLanguage,setVideoLanguage] = useState("English");
+  const [aiSubtitlesEnabled,setAiSubtitlesEnabled] = useState(false);
+  const [subtitleLanguage,setSubtitleLanguage] = useState("Original");
   const [aiGenerated,setAiGenerated] = useState(false);
   const [saveAsDraft,setSaveAsDraft] = useState(false);
 
@@ -3156,6 +3159,48 @@ function AppContent() {
         finalCoverUrl=await uploadImageToCloudinary(finalCoverUrl,"post-cover");
       }
 
+      let aiSubtitleSegments=[];
+      let aiSubtitleDetectedLanguage=null;
+      let aiSubtitleStatus="off";
+      if(aiSubtitlesEnabled && cloudData?.secure_url) {
+        try {
+          setUploadStage("AI video subtitles ban rahe hain...");
+          const transcriptResponse=await fetch(AI_TRANSCRIBE_API_URL,{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({url:cloudData.secure_url})
+          });
+          const transcriptData=await transcriptResponse.json().catch(()=>({}));
+          if(!transcriptResponse.ok || !Array.isArray(transcriptData.segments)) {
+            throw new Error(transcriptData?.error||"Video transcription nahi ho saki.");
+          }
+          aiSubtitleSegments=transcriptData.segments;
+          aiSubtitleDetectedLanguage=transcriptData.detectedLanguage||null;
+          if(subtitleLanguage!=="Original" && aiSubtitleSegments.length) {
+            const translatedSegments=[];
+            for(let i=0;i<aiSubtitleSegments.length;i+=150) {
+              const batch=aiSubtitleSegments.slice(i,i+150);
+              const translationResponse=await fetch(AI_TRANSCRIBE_API_URL,{
+                method:"POST",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({action:"translate",language:subtitleLanguage,segments:batch.map((item,index)=>({id:String(item.id??(i+index)),text:String(item.text||"")}))})
+              });
+              const translationData=await translationResponse.json().catch(()=>({}));
+              if(!translationResponse.ok || !Array.isArray(translationData.segments)) {
+                throw new Error(translationData?.error||"Subtitles translate nahi ho sake.");
+              }
+              translatedSegments.push(...translationData.segments.map((item,index)=>({...batch[index],text:item.text||batch[index]?.text||""})));
+            }
+            aiSubtitleSegments=translatedSegments;
+          }
+          aiSubtitleStatus="ready";
+        } catch(subtitleError) {
+          aiSubtitleStatus="failed";
+          console.log("AI SUBTITLES:",subtitleError?.message||subtitleError);
+          Alert.alert("AI Subtitles","Video publish ho jayegi, lekin AI subtitles tayyar nahi ho sake. Aap baad mein dobara try kar sakte hain.");
+        }
+      }
+
       const postData={
         ownerId:user.id,
         userId:user.id,
@@ -3191,6 +3236,11 @@ function AppContent() {
         allowReuse,
         videoLanguage,
         aiGenerated,
+        aiSubtitlesEnabled:!!aiSubtitlesEnabled,
+        subtitleLanguage:aiSubtitlesEnabled?subtitleLanguage:"",
+        aiSubtitleStatus,
+        aiSubtitleDetectedLanguage,
+        subtitles:aiSubtitleSegments,
         copyrightCheckEnabled:!!audioCopyrightCheckEnabled,
         videoQualityCheckEnabled:!!videoQualityCheckEnabled,
         videoQualityCheckResult:videoQualityCheckEnabled?{
@@ -5239,6 +5289,9 @@ function AppContent() {
           <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowReuse(v=>!v)}><Text style={styles.selectedTitle}>{allowReuse?"✓":"○"}  {allowReuse?"Reuse On":"Reuse Off"}</Text></TouchableOpacity>
           <Text style={styles.fieldLabel} translate>Video language</Text>
           <View style={styles.buttonRow}>{["English","Urdu","Other"].map(v=><Button key={v} title={v} secondary={videoLanguage!==v} onPress={()=>setVideoLanguage(v)} style={{flex:1}}/>)}</View>
+          <Text style={styles.fieldLabel}>AI Subtitles</Text>
+          <TouchableOpacity onPress={()=>setAiSubtitlesEnabled(v=>!v)} style={[styles.selectedBox,{borderColor:aiSubtitlesEnabled?C.magenta:C.card2,marginBottom:10}]}><Text style={styles.selectedTitle}>{aiSubtitlesEnabled?"✓  AI Subtitles ON":"○  AI Subtitles OFF"}</Text><Text style={styles.helpText}>Video ki awaaz se subtitles banayein.</Text></TouchableOpacity>
+          {aiSubtitlesEnabled&&<><Text style={styles.fieldLabel}>Subtitle translation</Text><View style={styles.buttonRow}>{["Original","Urdu","English"].map(v=><Button key={v} title={v} secondary={subtitleLanguage!==v} onPress={()=>setSubtitleLanguage(v)} style={{flex:1}}/>)}</View></>}
           <Text style={styles.fieldLabel} translate>Add link</Text>
           <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
           <Button title={uploading?"Uploading...":"🚀 Publish Video"} onPress={uploadVideoPost} disabled={uploading}/>
