@@ -1,0 +1,15 @@
+name = "gen-video-live-moderation"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+previews = {}
+
+[vars]
+FIREBASE_DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app"
+ZEGO_APP_ID = "1032432151"
+
+[secrets]
+required = ["FIREBASE_API_KEY", "FIREBASE_SERVICE_ACCOUNT_JSON", "ADMIN_UID", "SIGHTENGINE_API_USER", "SIGHTENGINE_API_SECRET", "ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET", "ZEGO_SERVER_SECRET"]
+
+[ai]
+binding = "AI"

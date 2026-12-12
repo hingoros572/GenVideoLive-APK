@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "1049566289749",
+    "firebase_url": "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "gen-video-live",
+    "storage_bucket": "gen-video-live.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1049566289749:android:db482bd3aad833e4d299dc",
+        "android_client_info": {
+          "package_name": "com.genvideolive.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1049566289749-bmo6akqqpno6ndds4jk1e34959c0t2h3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDTMHDBTFJEAkj2YBW28_Et6SnQzb3cH1s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1049566289749-bmo6akqqpno6ndds4jk1e34959c0t2h3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
