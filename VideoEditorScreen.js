@@ -29,6 +29,7 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
  const captionColors=[{name:"White",color:"#FFFFFF",backgroundColor:"transparent"},{name:"Pink",color:"#FF75D8",backgroundColor:"#66000000"},{name:"Yellow",color:"#FFF2A6",backgroundColor:"#66000000"},{name:"Cyan",color:"#8DEBFF",backgroundColor:"transparent"},{name:"Black",color:"#111111",backgroundColor:"#CCFFFFFF"},{name:"Lime",color:"#C8FF78",backgroundColor:"#66000000"}];
  const captionStyles=captionFontFamilies.flatMap((font,fi)=>captionWeights.flatMap((weight,wi)=>["normal","italic"].flatMap((fontStyle,si)=>captionColors.map((color,ci)=>({id:"caption-"+fi+"-"+wi+"-"+si+"-"+ci,name:font.name+" · "+weight.name+" · "+(fontStyle==="italic"?"Italic · ":"")+color.name,fontFamily:font.family,fontWeight:weight.weight,fontStyle,fontSize:font.family==="monospace"?34:42,color:color.color,backgroundColor:color.backgroundColor})))));
  const [captionStyle,setCaptionStyle]=useState({id:"classic",...{name:"Classic",fontFamily:"sans-serif",fontWeight:"700",fontStyle:"normal",fontSize:42,color:"#FFFFFF",backgroundColor:"#66000000"}});
+ const [captionBusy,setCaptionBusy]=useState(false),[captionStatus,setCaptionStatus]=useState(""),[captionLanguage,setCaptionLanguage]=useState("Urdu");
  const [musicUri,setMusicUri]=useState(""),[musicName,setMusicName]=useState(""),[musicVolume,setMusicVolume]=useState(.8),[musicStart,setMusicStart]=useState(0),[musicDuration,setMusicDuration]=useState(0),[originalVolume,setOriginalVolume]=useState(.8),[coverUri,setCoverUri]=useState(""),[exporting,setExporting]=useState(false),[activeTimelineTool,setActiveTimelineTool]=useState("Split");
  const [videoSegments,setVideoSegments]=useState([]),[selectedSegmentId,setSelectedSegmentId]=useState("main-0"),[previewUri,setPreviewUri]=useState(source);
  const [musicSegments,setMusicSegments]=useState([]),[selectedMusicSegmentId,setSelectedMusicSegmentId]=useState("music-0");
@@ -83,6 +84,64 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
   finally{setMagicProcessing(false);}
  }
  function addText(){if(!textValue.trim())return Alert.alert("Text required","Pehle caption text likhein.");setTexts(old=>[...old,{id:String(Date.now()),text:textValue.trim(),startTime:Math.max(0,Number(textStart)||0),duration:Math.max(.5,Number(textDuration)||5),x:.5,y:.18,color:captionStyle.color,fontSize:captionStyle.fontSize,fontWeight:captionStyle.fontWeight,fontFamily:captionStyle.fontFamily,fontStyle:captionStyle.fontStyle,backgroundColor:captionStyle.backgroundColor}]);setTextValue("");Alert.alert("Added to video","Aapka selected caption style video mein add ho gaya.");}
+
+ async function uploadVideoForCaptions(uri){
+  if(typeof uri!=="string"||!uri)throw new Error("Video file nahi mili.");
+  if(uri.startsWith("https://")&&uri.includes("res.cloudinary.com")&&uri.includes("/video/upload/"))return uri;
+  const form=new FormData();
+  form.append("file",{uri,type:"video/mp4",name:"gen-live-captions-"+Date.now()+".mp4"});
+  form.append("upload_preset","gen_video_live_upload");
+  const response=await fetch("https://api.cloudinary.com/v1_1/esfbp8hc/video/upload",{method:"POST",body:form});
+  const result=await response.json();
+  if(!response.ok||!result?.secure_url)throw new Error(result?.error?.message||"Video Cloudinary par upload nahi hui.");
+  return result.secure_url;
+ }
+
+ async function generateAICaptions(){
+  if(captionBusy)return;
+  if(!source)return Alert.alert("Video missing","Pehle video select karein.");
+  setCaptionBusy(true);setCaptionStatus("Video upload aur speech recognition ho rahi hai…");
+  try{
+   const clips=effectiveSegments.length?effectiveSegments:[{uri:source,timelineStart:0,clipStart:0,clipEnd:duration||clipDuration}];
+   const generated=[];
+   for(let i=0;i<clips.length;i++){
+    const clip=clips[i];
+    setCaptionStatus("AI captions "+(i+1)+"/"+clips.length+" video ke liye ban rahe hain…");
+    const videoUrl=await uploadVideoForCaptions(clip.uri||source);
+    const response=await fetch("https://gen-live-background-api.vercel.app/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"transcribe",url:videoUrl,startSeconds:clip.clipStart||0,endSeconds:clip.clipEnd||undefined})});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result?.error||"AI speech recognition fail ho gayi.");
+    const rows=Array.isArray(result?.segments)?result.segments:[];
+    const offset=(Number(clip.timelineStart)||0)-(Number(clip.clipStart)||0);
+    rows.forEach((row,index)=>{
+     const startTime=Math.max(0,(Number(row.start)||0)+offset);
+     const endTime=Math.max(startTime+.35,(Number(row.end)||((Number(row.start)||0)+2))+offset);
+     if(String(row.text||"").trim())generated.push({id:"ai-caption-"+Date.now()+"-"+i+"-"+index,text:String(row.text).trim(),startTime,duration:endTime-startTime,x:.5,y:.82,color:captionStyle.color,fontSize:captionStyle.fontSize,fontWeight:captionStyle.fontWeight,fontFamily:captionStyle.fontFamily,fontStyle:captionStyle.fontStyle,backgroundColor:captionStyle.backgroundColor});
+    });
+   }
+   if(!generated.length)throw new Error("Video mein samajh aane wali speech nahi mili.");
+   setTexts(old=>[...old,...generated]);
+   setCaptionStatus(generated.length+" AI subtitles timeline mein add ho gaye.");
+   Alert.alert("AI Captions Ready",generated.length+" subtitles video timeline mein add ho gaye. Aap unka style badal sakte hain.");
+  }catch(e){setCaptionStatus("AI captions nahi ban sake.");Alert.alert("AI Captions Error",e?.message||"Speech-to-text service se rabta nahi ho saka.");}
+  finally{setCaptionBusy(false);}
+ }
+
+ async function translateAICaptions(){
+  if(captionBusy)return;
+  if(!texts.length)return Alert.alert("Captions missing","Pehle AI captions banayein ya text subtitles add karein.");
+  setCaptionBusy(true);setCaptionStatus(captionLanguage+" mein translation ho rahi hai…");
+  try{
+   const response=await fetch("https://gen-live-background-api.vercel.app/api/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"translate",language:captionLanguage,segments:texts.map(x=>({id:x.id,text:x.text}))})});
+   const result=await response.json();
+   if(!response.ok)throw new Error(result?.error||"Subtitle translation fail ho gayi.");
+   const translated=new Map((result?.segments||[]).map(x=>[String(x.id),String(x.text||"")]));
+   setTexts(old=>old.map(x=>translated.has(String(x.id))?{...x,text:translated.get(String(x.id))}:x));
+   setCaptionStatus("Subtitles "+captionLanguage+" mein translate ho gaye.");
+   Alert.alert("Translation complete","Subtitles "+captionLanguage+" mein update ho gaye.");
+  }catch(e){setCaptionStatus("Translation nahi ho saki.");Alert.alert("Translation Error",e?.message||"Translation service se rabta nahi ho saka.");}
+  finally{setCaptionBusy(false);}
+ }
  function splitVideoAtPlayhead(){
   const t=Math.max(0,position);const seg=effectiveSegments.find(x=>t>x.timelineStart+.05&&t<x.timelineStart+(x.clipEnd-x.clipStart)-.05);
   if(!seg)return Alert.alert("Split point","Playhead ko video clip ke beech mein rakhein.");
@@ -189,7 +248,14 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
      </ScrollView>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bottomToolRow}>
       {(activePanel==="Sound"?["Audio Library","Choose file","Music volume","Original volume"]:activePanel==="Capture"?["Capture current frame","Set as cover"]:activePanel==="Text"?["Add text","Caption style"]:activePanel==="Effects"?["Brightness",...FILTERS]:activePanel==="Layers"?["Add overlay","Layer controls"]:activePanel==="Captions"?["Caption styles","Add subtitle"]:activePanel==="Video quality"?["HD","4K","UHD"]:["Select clip","Tools"]).map((tool,index)=><TouchableOpacity key={tool+"-"+index} onPress={()=>{if(tool==="Add overlay")pickPhoto();else if(tool==="Add audio"||tool==="Choose file")pickMusic();else if(tool==="Audio Library")onOpenMusicLibrary?.();else if(tool==="Capture current frame"||tool==="Set as cover")captureCurrentFrame();else if(activePanel==="Effects"&&tool==="Brightness")Alert.alert("Brightness","Camera se aayi brightness setting export mein apply ho rahi hai.");else if(activePanel==="Effects")setFilter(tool);else if(tool==="Add text"||tool==="Caption style"||tool==="Caption styles")setActivePanel("Captions");else Alert.alert(tool,"Selected clip tool "+tool+" abhi processing se connect nahi hai.");}} style={s.bottomToolItem}><Text style={s.bottomToolIcon}>✧</Text><Text style={s.bottomToolText}>{tool}</Text></TouchableOpacity>)}
      </ScrollView>}
-   {activePanel==="Captions"&&<View style={[s.captionPanel,{height:190}]}>
+   {activePanel==="Captions"&&<View style={[s.captionPanel,{height:238}]}>
+    <Text style={s.captionHeading}>AI Captions & Subtitle Tools</Text>
+    <View style={{flexDirection:"row",alignItems:"center",gap:6}}>
+     <TouchableOpacity disabled={captionBusy} onPress={generateAICaptions} style={{flex:1,backgroundColor:C.pink,borderRadius:8,padding:9,alignItems:"center",opacity:captionBusy?.5:1}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionBusy?"PROCESSING…":"✦ AI AUTO CAPTIONS"}</Text></TouchableOpacity>
+     <TouchableOpacity disabled={captionBusy} onPress={()=>{const langs=["Urdu","English","Sindhi","Arabic","Punjabi","Pashto"];setCaptionLanguage(langs[(langs.indexOf(captionLanguage)+1)%langs.length]);}} style={{backgroundColor:C.card2,borderRadius:8,padding:9}}><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{captionLanguage} ▾</Text></TouchableOpacity>
+     <TouchableOpacity disabled={captionBusy||!texts.length} onPress={translateAICaptions} style={{backgroundColor:C.card2,borderRadius:8,padding:9,opacity:captionBusy||!texts.length?.5:1}}><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Translate</Text></TouchableOpacity>
+    </View>
+    {!!captionStatus&&<Text style={s.captionHint}>{captionStatus}</Text>}
     <Text style={s.captionHeading}>Choose Your Caption Style</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.captionStyleRow}>
      {captionStyles.map(item=><TouchableOpacity key={item.id} onPress={()=>setCaptionStyle(item)} style={[s.captionStyleCard,captionStyle.id===item.id&&s.captionStyleSelected]}>
@@ -203,7 +269,7 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
      <TouchableOpacity onPress={()=>setTextStart(String(position.toFixed(1)))} style={s.captionTimeButton}><Text style={s.captionTimeText}>Start: {textStart}s · Use current time</Text></TouchableOpacity>
      <TouchableOpacity onPress={addText} style={s.captionAddButton}><Text style={s.captionAddText}>＋ Add to Video</Text></TouchableOpacity>
     </View>
-    <Text style={s.captionHint}>Font aap khud select karein. Har caption ko video mein add karne ka control aapke paas hai. Automatic speech-to-text captions service abhi connect nahi hai.</Text>
+    <Text style={s.captionHint}>AI captions video ki boli hui awaaz se bante hain. Style select karein, phir zaroorat par Urdu, English, Sindhi, Arabic, Punjabi ya Pashto mein translate karein.</Text>
    </View>}
    {activePanel==="Layers"&&<View style={[s.layersPanel,{maxHeight:190,overflow:"hidden"}]}>
     <Text style={s.magicHeading}>🧩 Video Layers</Text>
