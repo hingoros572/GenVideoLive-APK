@@ -4936,13 +4936,28 @@ function AppContent() {
     }
     if(createStep==="camera" && cameraRecordingComplete && selectedVideo?.uri) {
       return (
+        <View style={{flex:1,backgroundColor:"#10101a",padding:14,justifyContent:"center"}}>
+          <Text style={{color:"#fff",fontSize:18,fontWeight:"900",textAlign:"center",marginBottom:12}}>RECORDING COMPLETE</Text>
+          <Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:"68%",backgroundColor:"#000",borderRadius:14}} resizeMode={ResizeMode.CONTAIN} useNativeControls shouldPlay={false}/>
+          {!!selectedSound&&<Text numberOfLines={1} style={{color:C.magenta,fontWeight:"800",textAlign:"center",marginTop:10}}>♫ {selectedSound}</Text>}
+          <View style={{flexDirection:"row",gap:10,marginTop:16}}>
+            <TouchableOpacity onPress={()=>{setCameraRecordingComplete(false);setSelectedVideo(null);setRecordingSeconds(0);setCreateStep("camera");}} style={{flex:1,height:52,borderRadius:26,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>RETAKE</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>setCreateStep("editor")} style={{flex:1,height:52,borderRadius:26,backgroundColor:C.pink,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>NEXT · EDIT VIDEO ›</Text></TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+    if(createStep==="editor" && selectedVideo?.uri) {
+      return (
         <View style={{flex:1,backgroundColor:"#10101a"}}>
           <VideoEditorScreen
             source={selectedVideo.uri}
             initialSoundName={selectedSound}
+            initialMusic={selectedSoundAudioUrl?{id:selectedSoundTrackId||selectedSound,audioUrl:selectedSoundAudioUrl,title:selectedSound,artist:soundCreator}:null}
             initialFilter={cameraFilter}
             initialBrightness={cameraBrightness}
-            onCancel={()=>{setCameraRecordingComplete(false);setSelectedVideo(null);setRecordingSeconds(0);setCreateStep("camera");}}
+            onOpenMusicLibrary={()=>{setMusicLibraryReturnPage("Editor");setPage("MusicLibrary");}}
+            onCancel={()=>{setCreateStep("camera");setCameraRecordingComplete(true);}}
             onCoverSelected={cover=>setPostCoverImage(cover?.uri||null)}
             onExport={result=>{
               if(result?.uri){
@@ -4950,7 +4965,7 @@ function AppContent() {
                 setSelectedVideo(edited);
                 setSelectedCreateMedia(old=>[edited,...old.filter(item=>item.type!=="video"&&!item.mimeType?.startsWith("video/"))]);
                 setCameraRecordingComplete(false);
-                setCreateStep("selected");
+                setCreateStep("post");
               }
             }}
             onError={error=>console.log("VIDEO EDITOR:",error?.message||error)}
@@ -4972,7 +4987,7 @@ function AppContent() {
                   <TouchableOpacity onPress={()=>{if(isRecording)stopCameraRecording();setPage("Home");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:28}} translate>‹</Text></TouchableOpacity>
                   <Text style={{color:"#fff",fontSize:16,fontWeight:"900",letterSpacing:1}} translate>GEN-LIVE</Text>
                   <View style={{flexDirection:"row",alignItems:"center",gap:9}}>
-                    <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("Create");setPage("MusicLibrary");}} style={{height:40,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:"#fff",fontSize:17}}>♫</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>SONG</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>{setMusicLibraryReturnPage("Create");setPage("MusicLibrary");}} style={{height:40,maxWidth:148,paddingHorizontal:11,borderRadius:20,backgroundColor:"#0009",borderWidth:1,borderColor:selectedSound?C.magenta:"#ffffff66",alignItems:"center",justifyContent:"center",flexDirection:"row",gap:4}}><Text style={{color:C.magenta,fontSize:17}}>♫</Text><Text numberOfLines={1} style={{color:"#fff",fontSize:10,fontWeight:"900",maxWidth:108}}>{selectedSound||"ADD SOUND"}</Text></TouchableOpacity>
                     <TouchableOpacity onPress={()=>setCameraFacing(v=>{if(v==="back")setTorchEnabled(false);return v==="back"?"front":"back";})} style={{width:44,height:44,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}} translate>↻</Text></TouchableOpacity>
                   </View>
                 </View>
@@ -6754,7 +6769,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
-      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage||"Create")} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
