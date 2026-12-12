@@ -1200,26 +1200,31 @@ export default function App() {
     if(!segments.length) throw new Error("Video mein subtitles ke liye speech nahi mili.");
 
     if(subtitleLanguage==="Urdu") {
-      const translationResponse=await fetch(
-        `${BACKGROUND_API_URL}/api/transcribe`,
-        {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({
-            action:"translate",
-            language:"Urdu",
-            segments:segments.map((item,index)=>({id:String(index),text:item.text}))
-          })
-        }
-      );
-      const translation=await translationResponse.json();
-      if(!translationResponse.ok) throw new Error(translation?.error||"Urdu translation fail ho gayi.");
-      const translatedById={};
-      (translation.segments||[]).forEach(item=>{translatedById[String(item.id)]=item.text;});
-      segments=segments.map((item,index)=>({
-        ...item,
-        text:translatedById[String(index)]||item.text
-      }));
+      const translatedSegments=[];
+      for(let offset=0;offset<segments.length;offset+=150) {
+        const batch=segments.slice(offset,offset+150);
+        const translationResponse=await fetch(
+          `${BACKGROUND_API_URL}/api/transcribe`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              action:"translate",
+              language:"Urdu",
+              segments:batch.map((item,index)=>({id:String(offset+index),text:item.text}))
+            })
+          }
+        );
+        const translation=await translationResponse.json();
+        if(!translationResponse.ok) throw new Error(translation?.error||"Urdu translation fail ho gayi.");
+        const translatedById={};
+        (translation.segments||[]).forEach(item=>{translatedById[String(item.id)]=item.text;});
+        batch.forEach((item,index)=>translatedSegments.push({
+          ...item,
+          text:translatedById[String(offset+index)]||item.text
+        }));
+      }
+      segments=translatedSegments;
     }
 
     const exportResponse=await fetch(
