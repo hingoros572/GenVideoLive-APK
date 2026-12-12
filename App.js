@@ -2679,7 +2679,8 @@ function AppContent() {
         const recorded={uri:result.uri,type:"video",mimeType:"video/mp4",fileName:"gen-live-recording-"+Date.now()+".mp4",audioRecordedWithCamera:false};
         setSelectedVideo(recorded);
         setSelectedCreateMedia(old=>[recorded,...old.filter(item=>item.uri!==recorded.uri)].slice(0,15));
-        setCameraRecordingComplete(true);
+        setCameraRecordingComplete(false);
+        setCreateStep("editor");
       }
     } catch(error) {
       if(recordingTimerRef.current) clearInterval(recordingTimerRef.current);
@@ -4934,19 +4935,6 @@ function AppContent() {
         </View>
       );
     }
-    if(createStep==="camera" && cameraRecordingComplete && selectedVideo?.uri) {
-      return (
-        <View style={{flex:1,backgroundColor:"#10101a",padding:14,justifyContent:"center"}}>
-          <Text style={{color:"#fff",fontSize:18,fontWeight:"900",textAlign:"center",marginBottom:12}}>RECORDING COMPLETE</Text>
-          <Video source={{uri:selectedVideo.uri}} style={{width:"100%",height:"68%",backgroundColor:"#000",borderRadius:14}} resizeMode={ResizeMode.CONTAIN} useNativeControls shouldPlay={false}/>
-          {!!selectedSound&&<Text numberOfLines={1} style={{color:C.magenta,fontWeight:"800",textAlign:"center",marginTop:10}}>♫ {selectedSound}</Text>}
-          <View style={{flexDirection:"row",gap:10,marginTop:16}}>
-            <TouchableOpacity onPress={()=>{setCameraRecordingComplete(false);setSelectedVideo(null);setRecordingSeconds(0);setCreateStep("camera");}} style={{flex:1,height:52,borderRadius:26,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>RETAKE</Text></TouchableOpacity>
-            <TouchableOpacity onPress={()=>setCreateStep("editor")} style={{flex:1,height:52,borderRadius:26,backgroundColor:C.pink,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>NEXT · EDIT VIDEO ›</Text></TouchableOpacity>
-          </View>
-        </View>
-      );
-    }
     if(createStep==="editor" && selectedVideo?.uri) {
       return (
         <View style={{flex:1,backgroundColor:"#10101a"}}>
@@ -4957,7 +4945,7 @@ function AppContent() {
             initialFilter={cameraFilter}
             initialBrightness={cameraBrightness}
             onOpenMusicLibrary={()=>{setMusicLibraryReturnPage("Editor");setPage("MusicLibrary");}}
-            onCancel={()=>{setCreateStep("camera");setCameraRecordingComplete(true);}}
+            onCancel={()=>{setCameraRecordingComplete(false);setCreateStep("camera");}}
             onCoverSelected={cover=>setPostCoverImage(cover?.uri||null)}
             onExport={result=>{
               if(result?.uri){
