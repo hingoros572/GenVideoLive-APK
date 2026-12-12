@@ -128,7 +128,7 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
  async function captureCurrentFrame(){try{const frame=await VideoThumbnails.getThumbnailAsync(source,{time:Math.max(0,position*1000),quality:1});if(!frame?.uri)throw new Error("Frame capture nahi hua.");setCoverUri(frame.uri);onCoverSelected?.({uri:frame.uri});setImages(old=>[...old,{id:"capture-"+Date.now(),uri:frame.uri,name:"Captured frame",startTime:position,duration:Math.max(.5,clipDuration-position),x:.5,y:.5,scale:1,rotation:0,opacity:1}]);setActivePanel("Layers");Alert.alert("Frame captured","Current video frame cover aur overlay layer mein add ho gaya.");}catch(e){Alert.alert("Capture error",e?.message||"Frame capture nahi ho saka.");}}
 
  return <KeyboardAvoidingView style={s.root} behavior={Platform.OS==="ios"?"padding":undefined}>
-  <View style={s.header}><TouchableOpacity onPress={onCancel} style={s.headerCircle}><Text style={s.back}>‹</Text></TouchableOpacity><Text style={s.title}>VIDEO EDITOR</Text><View style={{width:42}}/></View>
+  <View style={s.header}><TouchableOpacity onPress={onCancel} style={s.headerCircle}><Text style={s.back}>‹</Text></TouchableOpacity><Text style={s.title}>GEN VIDEO LIVE</Text><View style={{width:42}}/></View>
   <View style={s.editorScroll}>
   <View style={s.fixedContent}>
    <View style={s.preview} onLayout={e=>setPreviewSize({width:e.nativeEvent.layout.width,height:e.nativeEvent.layout.height})}>
