@@ -14,6 +14,7 @@ const API_KEY = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
+const BACKGROUND_API_URL = "https://gen-live-background-api.vercel.app";
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
 
 const C = {
@@ -357,6 +358,8 @@ export default function App() {
   const [allowReuse,setAllowReuse] = useState(true);
   const [videoLanguage,setVideoLanguage] = useState("English");
   const [aiGenerated,setAiGenerated] = useState(false);
+  const [subtitlesEnabled,setSubtitlesEnabled] = useState(false);
+  const [subtitleLanguage,setSubtitleLanguage] = useState("Original");
   const [saveAsDraft,setSaveAsDraft] = useState(false);
 
   const [selectedSound,setSelectedSound] = useState("");
@@ -1180,6 +1183,65 @@ export default function App() {
     ]);
   }
 
+  // Optional AI subtitles: transcribe the uploaded Cloudinary video, translate if requested,
+  // then create a Cloudinary video URL with subtitles burned into the picture.
+  async function createSubtitledVideo(videoUrl) {
+    const transcribeResponse=await fetch(
+      `${BACKGROUND_API_URL}/api/transcribe`,
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({url:videoUrl})
+      }
+    );
+    const transcript=await transcribeResponse.json();
+    if(!transcribeResponse.ok) throw new Error(transcript?.error||"AI transcription fail ho gayi.");
+    let segments=Array.isArray(transcript.segments)?transcript.segments:[];
+    if(!segments.length) throw new Error("Video mein subtitles ke liye speech nahi mili.");
+
+    if(subtitleLanguage==="Urdu") {
+      const translatedSegments=[];
+      for(let offset=0;offset<segments.length;offset+=150) {
+        const batch=segments.slice(offset,offset+150);
+        const translationResponse=await fetch(
+          `${BACKGROUND_API_URL}/api/transcribe`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+              action:"translate",
+              language:"Urdu",
+              segments:batch.map((item,index)=>({id:String(offset+index),text:item.text}))
+            })
+          }
+        );
+        const translation=await translationResponse.json();
+        if(!translationResponse.ok) throw new Error(translation?.error||"Urdu translation fail ho gayi.");
+        const translatedById={};
+        (translation.segments||[]).forEach(item=>{translatedById[String(item.id)]=item.text;});
+        batch.forEach((item,index)=>translatedSegments.push({
+          ...item,
+          text:translatedById[String(offset+index)]||item.text
+        }));
+      }
+      segments=translatedSegments;
+    }
+
+    const exportResponse=await fetch(
+      `${BACKGROUND_API_URL}/api/subtitles`,
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({url:videoUrl,segments})
+      }
+    );
+    const exported=await exportResponse.json();
+    if(!exportResponse.ok||!exported?.videoWithSubtitlesUrl) {
+      throw new Error(exported?.error||"Subtitle video export nahi ho saka.");
+    }
+    return exported.videoWithSubtitlesUrl;
+  }
+
   async function uploadVideoPost() {
     if(!user?.token) return Alert.alert("Login required","Pehle login karein.");
     if(!selectedVideo?.uri) return Alert.alert("Video required","Pehle Gallery ya Camera se video select karein.");
@@ -1191,6 +1253,7 @@ export default function App() {
     setUploadStage("Video upload shuru ho rahi hai...");
 
     let cloudinaryUploaded=false;
+    let subtitleNotice="";
 
     try {
       const formData=new FormData();
@@ -1209,6 +1272,18 @@ export default function App() {
       cloudinaryUploaded=true;
 
       setUploadProgress(100);
+      let finalVideoUrl=cloudData.secure_url;
+      if(subtitlesEnabled) {
+        try {
+          setUploadStage("AI subtitles ban rahi hain...");
+          finalVideoUrl=await createSubtitledVideo(cloudData.secure_url);
+          subtitleNotice="AI subtitles video mein add ho gayi hain.";
+        } catch(subtitleError) {
+          console.log("AI SUBTITLE ERROR:",subtitleError);
+          subtitleNotice="Video publish ho gayi, lekin AI subtitles add nahi ho sakin: "+(subtitleError.message||"Unknown error");
+          finalVideoUrl=cloudData.secure_url;
+        }
+      }
       setUploadStage("Video upload ho gayi! Ab post save ho rahi hai...");
 
       let finalCoverUrl=postCoverImage||"";
@@ -1225,7 +1300,7 @@ export default function App() {
         location:location||"",
         caption:caption.trim(),
         privacy,
-        videoUrl:cloudData.secure_url,
+        videoUrl:finalVideoUrl,
         coverUrl:finalCoverUrl,
         cloudinaryPublicId:cloudData.public_id||"",
         resourceType:cloudData.resource_type||"video",
@@ -1269,6 +1344,8 @@ export default function App() {
       setCreatePhotos([]);
       setPostCoverImage(null); setPostHashtags(""); setPostMention(""); setPostLocation(""); setPostLink("");
       setSelectedSound("");
+      setSubtitlesEnabled(false);
+      setSubtitleLanguage("Original");
       setUploadProgress(100);
       setUploadStage("Upload complete!");
 
@@ -1276,7 +1353,9 @@ export default function App() {
 
       Alert.alert(
         "🎉 Upload Successful!",
-        "Mubarak ho! Aapki video upload aur publish ho gayi hai.",
+        subtitleNotice
+          ? "Mubarak ho! Aapki video publish ho gayi hai. "+subtitleNotice
+          : "Mubarak ho! Aapki video upload aur publish ho gayi hai.",
         [
           {
             text:"View My Video",
@@ -1870,6 +1949,11 @@ export default function App() {
             <View style={styles.buttonRow}><Button title="✂️ Trim" secondary onPress={()=>Alert.alert("Trim","Video trimming ke liye alag video-editing package setup karna hoga.")}/><Button title="✨ Filters" secondary onPress={()=>Alert.alert("Filters","Rendered filters ke liye video editor package setup karna hoga.")}/></View>
             <View style={styles.buttonRow}><Button title="📝 Text" secondary onPress={()=>Alert.alert("Text overlay","Video par text render karne ke liye video editor package setup karna hoga.")}/><Button title="🖼️ Add Photos" secondary onPress={choosePhotosForPost}/></View>
             <Button title="♫ Add Sound" secondary onPress={()=>{setSoundReturnPage("Create");setPage("Sound");}}/>
+            <View style={[styles.buttonRow,{marginTop:10}]}>
+              <Button title={subtitlesEnabled?"✓ AI Subtitles: ON":"AI Subtitles: OFF"} secondary onPress={()=>setSubtitlesEnabled(value=>!value)}/>
+              <Button title={subtitleLanguage==="Urdu"?"Language: Urdu":"Language: Original"} secondary disabled={!subtitlesEnabled} onPress={()=>setSubtitleLanguage(value=>value==="Urdu"?"Original":"Urdu")}/>
+            </View>
+            <Text style={styles.helpText}>AI subtitles video publish karte waqt generate hongi. Urdu select karne par subtitles Urdu mein translate hongi. Is feature ko OFF rakhne par normal upload hoga.</Text>
             <Button title="Your Story" secondary onPress={()=>Alert.alert("Your Story","Story publishing is not connected yet. Your selected video can still be published as a regular post.")}/>
             <Text style={styles.helpText}>Note: Is build mein video preview aur sound selection kaam karte hain. Trim, filters aur photo/text overlays abhi actual video file mein render nahi hote; unke liye extra editor package setup hoga.</Text>
             {action("Next: Post Settings",()=>setCreateStep("post"))}
