@@ -1,4 +1,4 @@
-name: Build Gen Video Live APK
+name: Build Gen Video Live APK and AAB
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: Build Standalone Android APK
+    name: Build Standalone Android APK and AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -32,18 +32,29 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
 
-      # IMPORTANT: assembleRelease bundles the JavaScript into the APK.
-      # assembleDebug is a development build and expects Metro to be running.
+      # Release builds bundle the JavaScript into the Android packages.
       - name: Build standalone Release APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
+      - name: Build Android App Bundle
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
           name: Gen-Video-Live-Standalone-APK
           path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Android App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gen-Video-Live-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
