@@ -262,7 +262,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.previewArea}>
         {previewClip?.uri ? (
           <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
-            onLoad={status => { const actualDuration = Number(status?.durationMillis || 0); if (actualDuration > 0 && actualDuration !== Number(previewClip.originalDurationMs || previewClip.durationMs || 0)) { dispatch({ type:"UPDATE_CLIP", id:previewClip.id, patch:{ originalDurationMs:actualDuration, durationMs:Math.min(actualDuration, Number(previewClip.durationMs || actualDuration)) } }); } }}
+            onLoad={status => { const actualDuration = Number(status?.durationMillis || 0); if (actualDuration > 0) { const supplied = Number(previewClip.durationMs || 0); const normalized = supplied > 0 && supplied < actualDuration / 100 ? supplied * 1000 : supplied; const correctedDuration = normalized > 0 ? Math.min(actualDuration, normalized) : actualDuration; if (Number(previewClip.originalDurationMs || 0) !== actualDuration || Number(previewClip.durationMs || 0) !== correctedDuration) dispatch({ type:"UPDATE_CLIP", id:previewClip.id, patch:{ originalDurationMs:actualDuration, durationMs:correctedDuration } }); } }}
             initialStatus={{ positionMillis:previewClip.sourceStartMs || 0 }}
             shouldPlay={playing} isLooping={false} useNativeControls={false}
             onPlaybackStatusUpdate={status => {
