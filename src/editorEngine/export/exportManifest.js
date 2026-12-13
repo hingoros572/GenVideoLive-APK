@@ -51,7 +51,7 @@ export function buildExportManifest(state, options = {}) {
       sourceStartMs: trimStartMs,
       sourceEndMs: trimEndMs,
       durationMs: trimEndMs - trimStartMs,
-      volume: Math.max(0, Math.min(1, Number(track.volume ?? 1))),
+      volume: Number.isFinite(Number(track.volume ?? 1)) ? Math.max(0, Math.min(1, Number(track.volume ?? 1))) : 1,
       muted: Boolean(track.muted),
       fadeInMs,
       fadeOutMs
