@@ -1,6 +1,6 @@
-import React, { useReducer, useState, useCallback, useEffect } from "react";
+import React, { useReducer, useState, useCallback, useEffect, useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal } from "react-native";
-import { Video, ResizeMode } from "expo-av";
+import { Video, Audio, ResizeMode } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { createInitialEditorState, editorReducer } from "../state/editorReducer";
 import { EDITOR_TOOLS } from "../config/toolRegistry";
@@ -9,7 +9,7 @@ import TimelineTrack from "../components/TimelineTrack";
 import { splitClip, trimClip, duplicateClip } from "../features/cut/cutEngine";
 import { pickAudioTracks } from "../features/audio/audioPicker";
 import { updateAudioTrack } from "../features/audio/audioEngine";
-import { trimAudioTrack, setAudioFade } from "../features/audio/audioTimeline";
+import { trimAudioTrack, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -28,6 +28,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [trimEnd, setTrimEnd] = useState(0);
   const [audioTrimStart, setAudioTrimStart] = useState(0);
   const [audioTrimEnd, setAudioTrimEnd] = useState(0);
+  const audioSounds = useRef(new Map());
+  const activeAudioIds = useRef(new Set());
 
   const addVideos = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -62,6 +64,66 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const previewClip = state.clips.find(clip => state.playheadMs >= clip.timelineStartMs && state.playheadMs < clip.timelineEndMs) || (state.playheadMs >= state.durationMs ? state.clips[state.clips.length - 1] : state.clips[0]) || null;
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
+  // Load one native audio player for each imported timeline track.
+  useEffect(() => {
+    let cancelled = false;
+    const created = [];
+    const loadTracks = async () => {
+      const entries = await Promise.all(state.audioTracks.map(async track => {
+        if (!track.uri) return null;
+        try {
+          const result = await Audio.Sound.createAsync({ uri: track.uri }, { shouldPlay: false, volume: 0, progressUpdateIntervalMillis: 100 });
+          created.push(result.sound);
+          return [track.id, result.sound];
+        } catch (error) {
+          console.warn("Audio track load failed:", track.name, error?.message);
+          return null;
+        }
+      }));
+      if (cancelled) {
+        await Promise.all(created.map(sound => sound.unloadAsync().catch(() => {})));
+        return;
+      }
+      const previous = Array.from(audioSounds.current.values());
+      audioSounds.current = new Map(entries.filter(Boolean));
+      activeAudioIds.current.clear();
+      await Promise.all(previous.map(sound => sound.unloadAsync().catch(() => {})));
+      syncAudioAt(playbackPosition, playing);
+    };
+    loadTracks();
+    return () => { cancelled = true; };
+  }, [state.audioTracks]);
+
+  const syncAudioAt = useCallback(async (timelineMs, shouldPlay) => {
+    for (const track of state.audioTracks) {
+      const sound = audioSounds.current.get(track.id);
+      if (!sound) continue;
+      const range = getAudioTimelineRange(track);
+      const inRange = timelineMs >= range.startMs && timelineMs < range.endMs;
+      const wasActive = activeAudioIds.current.has(track.id);
+      if (!shouldPlay || !inRange) {
+        if (wasActive) {
+          await sound.pauseAsync().catch(() => {});
+          activeAudioIds.current.delete(track.id);
+        }
+        if (!shouldPlay && inRange) {
+          const sourceMs = (track.trimStartMs || 0) + Math.max(0, timelineMs - range.startMs);
+          await sound.setPositionAsync(sourceMs).catch(() => {});
+        }
+        continue;
+      }
+      const sourceMs = (track.trimStartMs || 0) + Math.max(0, timelineMs - range.startMs);
+      await sound.setVolumeAsync(getAudioGainAt(track, sourceMs)).catch(() => {});
+      if (!wasActive) {
+        await sound.setPositionAsync(sourceMs).catch(() => {});
+        await sound.playAsync().catch(() => {});
+        activeAudioIds.current.add(track.id);
+      }
+    }
+  }, [state.audioTracks]);
+
+  useEffect(() => { syncAudioAt(playbackPosition, playing); }, [playing, playbackPosition, syncAudioAt]);
+
 
   const handleTool = tool => {
     dispatch({ type:"SET_TOOL", tool:tool.id, firstSubTool:tool.actions[0]?.id });
@@ -182,6 +244,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
                 const globalMs = Math.min(state.durationMs, (previewClip.timelineStartMs || 0) + localMs);
                 setPlaybackPosition(globalMs);
                 dispatch({ type:"SET_PLAYHEAD", timeMs:globalMs });
+                syncAudioAt(globalMs, playing);
                 const sourceEndMs = (previewClip.sourceStartMs || 0) + (previewClip.durationMs || 0);
                 if (status.didJustFinish || (sourceEndMs > 0 && status.positionMillis >= sourceEndMs)) {
                   const next = state.clips.find(clip => clip.timelineStartMs === previewClip.timelineEndMs);
@@ -191,6 +254,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
                     setPlaybackPosition(next.timelineStartMs);
                   } else {
                     setPlaying(false);
+                    syncAudioAt(state.durationMs, false);
                     dispatch({ type:"SET_PLAYHEAD", timeMs:state.durationMs });
                   }
                 }
@@ -212,7 +276,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.timeline}>
         <View style={styles.ruler}><Text style={styles.rulerText}>00:00</Text><Text style={styles.rulerText}>00:05</Text><Text style={styles.rulerText}>00:10</Text><Text style={styles.rulerText}>00:15</Text><Text style={styles.rulerText}>00:20</Text></View>
         <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id}
-          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); }} />
+          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); syncAudioAt(clip.timelineStartMs || 0, false); }} />
         {state.audioTracks.map((track,index) => <TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2 ? "#57406b" : "#245a50"}
           selectedId={activeAudio?.id} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
         {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} />}
