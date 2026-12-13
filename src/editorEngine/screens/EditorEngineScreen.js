@@ -14,7 +14,6 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const [playing, setPlaying] = useState(false);
   const [selectedAction, setSelectedAction] = useState(null);
-  const [videoRef, setVideoRef] = useState(null);
 
   const addVideos = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -89,7 +88,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
 
       <View style={styles.previewArea}>
         {activeClip?.uri ? (
-          <Video ref={ref => setVideoRef(ref)} source={{ uri:activeClip.uri }} style={styles.preview}
+          <Video source={{ uri:activeClip.uri }} style={styles.preview}
             resizeMode={ResizeMode.CONTAIN} shouldPlay={playing} isLooping={false} useNativeControls={false} />
         ) : (
           <TouchableOpacity style={styles.emptyPreview} onPress={addVideos}>
