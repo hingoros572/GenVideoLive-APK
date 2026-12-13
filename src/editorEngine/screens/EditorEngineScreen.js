@@ -217,7 +217,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>Math.min(activeClip.durationMs,v+500))}><Text style={styles.settingText}>End +</Text></TouchableOpacity>
               <TouchableOpacity style={styles.applyButton} onPress={applyTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
             </View>
-          ) : (["volume","fade","sync","audioTrim"].includes(state.selectedSubTool) && activeAudio) ? (
+          ) : (["volume","sync"].includes(state.selectedSubTool) && activeAudio) ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
