@@ -12,6 +12,7 @@ import androidx.media3.transformer.Transformer
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import java.io.File
 
 @UnstableApi
@@ -99,13 +100,13 @@ class VideoRendererModule : Module() {
         if (outputFile.exists()) outputFile.delete()
         promise.reject("E_MEDIA3_START", error.message ?: "Native export start nahi ho saka.", error)
       }
-    }
+    }.runOnQueue(Queues.MAIN)
 
-    Function("cancelExport") {
+    AsyncFunction("cancelExport") {
       val transformer = activeTransformer ?: return@Function false
       transformer.cancel()
       activeTransformer = null
       true
-    }
+    }.runOnQueue(Queues.MAIN)
   }
 }
