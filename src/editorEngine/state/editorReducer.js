@@ -30,6 +30,16 @@ export function editorReducer(state, action) {
     case "SET_PLAYHEAD": return { ...state, playheadMs: Math.max(0, Math.min(Number(action.timeMs) || 0, state.durationMs || Number(action.timeMs) || 0)) };
     case "SELECT_CLIP": return { ...state, selectedClipId: action.id };
     case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id };
+    case "REORDER_CLIP": {
+      const from = state.clips.findIndex(c => c.id === action.id);
+      const to = Math.max(0, Math.min(state.clips.length - 1, from + action.direction));
+      if (from < 0 || to === from) return state;
+      const clips = state.clips.slice();
+      const [moved] = clips.splice(from, 1);
+      clips.splice(to, 0, moved);
+      const laidOut = layoutClips(clips);
+      return withUndo(state, { clips: laidOut, durationMs: recalcDuration(laidOut) });
+    }
     case "ADD_CLIPS": {
       const clips = layoutClips([...state.clips, ...action.clips]);
       return withUndo(state, { clips, selectedClipId: action.clips[0]?.id || state.selectedClipId, durationMs: recalcDuration(clips) });
