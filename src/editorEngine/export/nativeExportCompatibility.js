@@ -1,0 +1,71 @@
+// Preflight gate for the future Android Media3 renderer.
+// This reports native work that must be implemented before a job can be exported.
+export function inspectNativeExportCompatibility(manifest) {
+  const requirements = [];
+  const audioTracks = Array.isArray(manifest?.audioTracks) ? manifest.audioTracks : [];
+  const clips = Array.isArray(manifest?.clips) ? manifest.clips : [];
+
+  if (audioTracks.length > 1) {
+    requirements.push({
+      code: "AUDIO_PREMIX_REQUIRED",
+      message: "Multiple audio tracks ko MP4 export se pehle aik mixed PCM/AAC stream mein combine karna hoga.",
+      trackIds: audioTracks.map((track) => track.id)
+    });
+  }
+
+  audioTracks.forEach((track) => {
+    if (Number(track.timelineStartMs) > 0) {
+      requirements.push({
+        code: "AUDIO_TIMELINE_OFFSET_REQUIRED",
+        message: "Audio track " + track.id + " ke start offset ko render timeline mein apply karna hoga.",
+        trackId: track.id
+      });
+    }
+    if (Number(track.fadeInMs) > 0 || Number(track.fadeOutMs) > 0) {
+      requirements.push({
+        code: "AUDIO_FADE_PROCESSING_REQUIRED",
+        message: "Audio track " + track.id + " ke fade in/out ko native audio processing mein apply karna hoga.",
+        trackId: track.id
+      });
+    }
+    if (track.muted || Number(track.volume) !== 1) {
+      requirements.push({
+        code: "AUDIO_GAIN_PROCESSING_REQUIRED",
+        message: "Audio track " + track.id + " ka mute/volume native render mein apply karna hoga.",
+        trackId: track.id
+      });
+    }
+  });
+
+  clips.forEach((clip) => {
+    if (Number(clip.speed) !== 1) {
+      requirements.push({
+        code: "VIDEO_SPEED_PROCESSING_REQUIRED",
+        message: "Video clip " + clip.id + " ki speed native render mein apply karni hogi.",
+        clipId: clip.id
+      });
+    }
+  });
+
+  return {
+    renderer: "androidx-media3-transformer",
+    ready: requirements.length === 0,
+    requirements,
+    notes: [
+      "Media3 Composition output mein aik video track aur aik audio track hota hai.",
+      "Media3 Composition mein audio/video crossfade abhi supported nahi.",
+      "4K export device encoder support aur available memory par depend karega."
+    ]
+  };
+}
+
+export function assertNativeExportCompatible(manifest) {
+  const report = inspectNativeExportCompatibility(manifest);
+  if (!report.ready) {
+    const error = new Error("Native export ke liye kuch processing abhi implement karni baqi hai.");
+    error.code = "NATIVE_EXPORT_REQUIREMENTS_PENDING";
+    error.report = report;
+    throw error;
+  }
+  return report;
+}
