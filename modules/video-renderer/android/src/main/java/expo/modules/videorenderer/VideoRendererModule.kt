@@ -63,7 +63,7 @@ class VideoRendererModule : Module() {
       val videoSequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedVideos)
       val composition = if (!backgroundAudioUri.isNullOrBlank()) {
         val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(backgroundAudioUri)).build()
-        val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem))
+        val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(audioItem)).build()
         Composition.Builder(videoSequence, audioSequence).build()
       } else {
         Composition.Builder(videoSequence).build()
