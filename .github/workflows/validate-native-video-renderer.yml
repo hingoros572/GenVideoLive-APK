@@ -1,0 +1,37 @@
+name: Validate Native Video Renderer
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'modules/video-renderer/**'
+      - 'src/editorEngine/export/**'
+      - 'package.json'
+      - 'app.json'
+      - '.github/workflows/validate-native-video-renderer.yml'
+  workflow_dispatch:
+
+jobs:
+  android-release-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install JavaScript dependencies
+        run: npm install
+      - name: Generate Android project with Expo Prebuild
+        run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Compile Android release
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
