@@ -960,7 +960,8 @@ function AppContent() {
   const [commentSending,setCommentSending] = useState(false);
   const commentInputRef = useRef(null);
 
-  const [selectedVideo,setSelectedVideo] = useState(null);\n  const [selectedLibrarySong,setSelectedLibrarySong] = useState(null);
+  const [selectedVideo,setSelectedVideo] = useState(null);
+  const [selectedLibrarySong,setSelectedLibrarySong] = useState(null);
   const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
   const [postTitle,setPostTitle] = useState("");
