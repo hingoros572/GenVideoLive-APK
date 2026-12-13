@@ -103,7 +103,7 @@ class VideoRendererModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("cancelExport") {
-      val transformer = activeTransformer ?: return@Function false
+      val transformer = activeTransformer ?: return@AsyncFunction false
       transformer.cancel()
       activeTransformer = null
       true
