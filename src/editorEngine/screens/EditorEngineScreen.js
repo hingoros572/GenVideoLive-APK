@@ -30,6 +30,12 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [audioTrimEnd, setAudioTrimEnd] = useState(0);
   const audioSounds = useRef(new Map());
   const activeAudioIds = useRef(new Set());
+  useEffect(() => () => {
+    const sounds = Array.from(audioSounds.current.values());
+    audioSounds.current.clear();
+    activeAudioIds.current.clear();
+    sounds.forEach(sound => sound.unloadAsync().catch(() => {}));
+  }, []);
 
   const addVideos = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
