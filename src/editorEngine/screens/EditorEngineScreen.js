@@ -59,6 +59,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   }, [initialVideo, state.clips.length]);
 
   const activeClip = state.clips.find(clip => clip.id === state.selectedClipId) || state.clips[0] || null;
+  const previewClip = state.clips.find(clip => state.playheadMs >= clip.timelineStartMs && state.playheadMs < clip.timelineEndMs) || (state.playheadMs >= state.durationMs ? state.clips[state.clips.length - 1] : state.clips[0]) || null;
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
 
@@ -171,13 +172,26 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.previewArea}>
-        {activeClip?.uri ? (
-          <Video source={{ uri:activeClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
+        {previewClip?.uri ? (
+          <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
             shouldPlay={playing} isLooping={false} useNativeControls={false}
             onPlaybackStatusUpdate={status => {
               if (status.isLoaded && typeof status.positionMillis === "number") {
-                setPlaybackPosition(status.positionMillis);
-                dispatch({ type:"SET_PLAYHEAD", timeMs:status.positionMillis });
+                const localMs = Math.max(0, status.positionMillis - (previewClip.sourceStartMs || 0));
+                const globalMs = Math.min(state.durationMs, (previewClip.timelineStartMs || 0) + localMs);
+                setPlaybackPosition(globalMs);
+                dispatch({ type:"SET_PLAYHEAD", timeMs:globalMs });
+                if (status.didJustFinish) {
+                  const next = state.clips.find(clip => clip.timelineStartMs === previewClip.timelineEndMs);
+                  if (next) {
+                    dispatch({ type:"SELECT_CLIP", id:next.id });
+                    dispatch({ type:"SET_PLAYHEAD", timeMs:next.timelineStartMs });
+                    setPlaybackPosition(next.timelineStartMs);
+                  } else {
+                    setPlaying(false);
+                    dispatch({ type:"SET_PLAYHEAD", timeMs:state.durationMs });
+                  }
+                }
               }
             }} />
         ) : (
@@ -196,7 +210,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.timeline}>
         <View style={styles.ruler}><Text style={styles.rulerText}>00:00</Text><Text style={styles.rulerText}>00:05</Text><Text style={styles.rulerText}>00:10</Text><Text style={styles.rulerText}>00:15</Text><Text style={styles.rulerText}>00:20</Text></View>
         <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id}
-          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); setPlaybackPosition(clip.sourceStartMs || 0); }} />
+          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); }} />
         {state.audioTracks.map((track,index) => <TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2 ? "#57406b" : "#245a50"}
           selectedId={activeAudio?.id} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
         {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} />}
