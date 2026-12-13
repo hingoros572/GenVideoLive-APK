@@ -174,6 +174,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.previewArea}>
         {previewClip?.uri ? (
           <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
+            initialStatus={{ positionMillis:previewClip.sourceStartMs || 0 }}
             shouldPlay={playing} isLooping={false} useNativeControls={false}
             onPlaybackStatusUpdate={status => {
               if (status.isLoaded && typeof status.positionMillis === "number") {
@@ -181,7 +182,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
                 const globalMs = Math.min(state.durationMs, (previewClip.timelineStartMs || 0) + localMs);
                 setPlaybackPosition(globalMs);
                 dispatch({ type:"SET_PLAYHEAD", timeMs:globalMs });
-                if (status.didJustFinish) {
+                const sourceEndMs = (previewClip.sourceStartMs || 0) + (previewClip.durationMs || 0);
+                if (status.didJustFinish || (sourceEndMs > 0 && status.positionMillis >= sourceEndMs)) {
                   const next = state.clips.find(clip => clip.timelineStartMs === previewClip.timelineEndMs);
                   if (next) {
                     dispatch({ type:"SELECT_CLIP", id:next.id });
