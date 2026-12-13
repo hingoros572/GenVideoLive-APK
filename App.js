@@ -22,7 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
-import VideoEditorScreen from "./VideoEditorScreen";
+import EditorEngineScreen from "./src/editorEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -4988,26 +4988,19 @@ function AppContent() {
     if(createStep==="editor" && selectedVideo?.uri) {
       return (
         <View style={{flex:1,backgroundColor:"#10101a"}}>
-          <VideoEditorScreen
-            source={selectedVideo.uri}
-            initialSoundName={selectedSound}
-            initialMusic={selectedSoundAudioUrl?{id:selectedSoundTrackId||selectedSound,audioUrl:selectedSoundAudioUrl,title:selectedSound,artist:soundCreator}:null}
-            initialFilter={cameraFilter}
-            initialBrightness={cameraBrightness}
-            onOpenMusicLibrary={()=>{setMusicLibraryReturnPage("Editor");setPage("MusicLibrary");}}
-            onCancel={()=>{setCameraRecordingComplete(false);setCreateStep("camera");}}
-            onCoverSelected={cover=>setPostCoverImage(cover?.uri||null)}
-            onExport={result=>{
-              if(result?.uri){
-                const edited={...selectedVideo,uri:result.uri,fileName:"gen-live-edited-"+Date.now()+".mp4",mimeType:"video/mp4",type:"video",durationMs:result.durationMs||selectedVideo.durationMs};
+          <EditorEngineScreen
+            initialVideo={{uri:selectedVideo.uri,name:selectedVideo.fileName||"Video",duration:selectedVideo.durationMs||selectedVideo.duration||0}}
+            onClose={()=>{setCameraRecordingComplete(false);setCreateStep("camera");}}
+            onComplete={result=>{
+              const outputUri=typeof result==="string"?result:result?.uri;
+              if(outputUri){
+                const edited={...selectedVideo,uri:outputUri,fileName:"gen-live-edited-"+Date.now()+".mp4",mimeType:"video/mp4",type:"video",durationMs:selectedVideo.durationMs};
                 setSelectedVideo(edited);
                 setSelectedCreateMedia(old=>[edited,...old.filter(item=>item.type!=="video"&&!item.mimeType?.startsWith("video/"))]);
                 setCameraRecordingComplete(false);
                 setCreateStep("post");
               }
             }}
-            onError={error=>console.log("VIDEO EDITOR:",error?.message||error)}
-            onSaveDraft={async()=>{await saveCurrentDraft();setCameraRecordingComplete(false);setCreateStep("camera");}}
           />
         </View>
       );
