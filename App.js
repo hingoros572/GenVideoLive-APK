@@ -960,7 +960,7 @@ function AppContent() {
   const [commentSending,setCommentSending] = useState(false);
   const commentInputRef = useRef(null);
 
-  const [selectedVideo,setSelectedVideo] = useState(null);
+  const [selectedVideo,setSelectedVideo] = useState(null);\n  const [selectedLibrarySong,setSelectedLibrarySong] = useState(null);
   const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
   const [postTitle,setPostTitle] = useState("");
@@ -6803,7 +6803,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
-      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setSelectedLibrarySong({id:song.id||song.audioUrl,title:song.title,audioUrl:song.audioUrl,duration:song.duration||song.durationMs||0});setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
