@@ -48,7 +48,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     if (result.canceled || !result.assets?.length) return;
     const clips = result.assets.map((asset,index) => ({
       id:uid("clip"), uri:asset.uri, name:asset.fileName || "Video "+(index+1),
-      durationMs:asset.duration || 0, sourceStartMs:0, speed:1, width:asset.width, height:asset.height
+      durationMs:asset.duration || 0, originalDurationMs:asset.duration || 0, sourceStartMs:0, speed:1, width:asset.width, height:asset.height
     }));
     dispatch({ type:"ADD_CLIPS", clips });
   }, []);
@@ -64,7 +64,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
 
   useEffect(() => {
     if (initialVideo?.uri && state.clips.length === 0) {
-      dispatch({ type:"ADD_CLIPS", clips:[{ id:uid("initial"), uri:initialVideo.uri, name:initialVideo.name || "Video", durationMs:initialVideo.duration || 0, sourceStartMs:0, speed:1 }] });
+      dispatch({ type:"ADD_CLIPS", clips:[{ id:uid("initial"), uri:initialVideo.uri, name:initialVideo.name || "Video", durationMs:initialVideo.duration || 0, originalDurationMs:initialVideo.duration || 0, sourceStartMs:0, speed:1 }] });
     }
   }, [initialVideo, state.clips.length]);
 
@@ -301,10 +301,10 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.timeline}>
         <View style={styles.ruler}><Text style={styles.rulerText}>00:00</Text><Text style={styles.rulerText}>00:05</Text><Text style={styles.rulerText}>00:10</Text><Text style={styles.rulerText}>00:15</Text><Text style={styles.rulerText}>00:20</Text></View>
         <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond}
-          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); syncAudioAt(clip.timelineStartMs || 0, false); }} />
+          onResize={(clip,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((clip.originalDurationMs||clip.durationMs)-500,(clip.sourceStartMs||0)+delta));const used=start-(clip.sourceStartMs||0);dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{sourceStartMs:start,durationMs:Math.max(500,clip.durationMs-used)}});}else{dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-(clip.sourceStartMs||0),clip.durationMs+delta))}});}}}\n          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); syncAudioAt(clip.timelineStartMs || 0, false); }} />
         {state.audioTracks.map((track,index) => <TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2 ? "#57406b" : "#245a50"}
-          selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
-        {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} />}
+          selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min(audio.trimEndMs-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max(audio.trimStartMs+250,Math.min(audio.durationMs,audio.trimEndMs+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
+        {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}} />}
       </View>
 
       {settingsVisible && (
