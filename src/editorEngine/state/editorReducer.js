@@ -9,8 +9,16 @@ function snapshot(state) {
   const { undoStack, redoStack, ...rest } = state;
   return rest;
 }
+function layoutClips(clips) {
+  let cursor = 0;
+  return clips.map(clip => {
+    const next = { ...clip, timelineStartMs: cursor, timelineEndMs: cursor + Math.max(0, Number(clip.durationMs) || 0) };
+    cursor = next.timelineEndMs;
+    return next;
+  });
+}
 function recalcDuration(clips) {
-  return clips.reduce((sum, clip) => sum + Math.max(0, clip.durationMs || 0), 0);
+  return clips.reduce((sum, clip) => sum + Math.max(0, Number(clip.durationMs) || 0), 0);
 }
 function withUndo(state, patch) {
   return { ...state, ...patch, undoStack: [...state.undoStack, snapshot(state)], redoStack: [] };
@@ -23,25 +31,25 @@ export function editorReducer(state, action) {
     case "SELECT_CLIP": return { ...state, selectedClipId: action.id };
     case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id };
     case "ADD_CLIPS": {
-      const clips = [...state.clips, ...action.clips];
+      const clips = layoutClips([...state.clips, ...action.clips]);
       return withUndo(state, { clips, selectedClipId: action.clips[0]?.id || state.selectedClipId, durationMs: recalcDuration(clips) });
     }
     case "REPLACE_CLIP_WITH_SPLIT": {
       const index = state.clips.findIndex(c => c.id === action.id);
       if (index < 0) return state;
-      const clips = [...state.clips.slice(0,index), ...action.clips, ...state.clips.slice(index+1)];
+      const clips = layoutClips([...state.clips.slice(0,index), ...action.clips, ...state.clips.slice(index+1)]);
       return withUndo(state, { clips, selectedClipId: action.clips[0]?.id || null, durationMs: recalcDuration(clips) });
     }
     case "ADD_AUDIO_TRACKS":
       return withUndo(state, { audioTracks: [...state.audioTracks, ...action.tracks], selectedAudioId: action.tracks[0]?.id || state.selectedAudioId });
     case "UPDATE_CLIP": {
-      const clips = state.clips.map(c => c.id === action.id ? { ...c, ...action.patch } : c);
+      const clips = layoutClips(state.clips.map(c => c.id === action.id ? { ...c, ...action.patch } : c));
       return withUndo(state, { clips, durationMs: recalcDuration(clips) });
     }
     case "UPDATE_AUDIO": return withUndo(state, { audioTracks: state.audioTracks.map(a => a.id === action.id ? { ...a, ...action.patch } : a) });
     case "REMOVE_AUDIO": return withUndo(state, { audioTracks: state.audioTracks.filter(a => a.id !== action.id), selectedAudioId: null });
     case "REMOVE_CLIP": {
-      const clips = state.clips.filter(c => c.id !== action.id);
+      const clips = layoutClips(state.clips.filter(c => c.id !== action.id));
       return withUndo(state, { clips, selectedClipId: clips[0]?.id || null, durationMs: recalcDuration(clips) });
     }
     case "UNDO": {
