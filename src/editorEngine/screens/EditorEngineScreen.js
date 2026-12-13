@@ -9,6 +9,7 @@ import TimelineTrack from "../components/TimelineTrack";
 import { splitClip, trimClip, duplicateClip } from "../features/cut/cutEngine";
 import { pickAudioTracks } from "../features/audio/audioPicker";
 import { updateAudioTrack } from "../features/audio/audioEngine";
+import { trimAudioTrack, setAudioFade } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -25,6 +26,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [playbackPosition, setPlaybackPosition] = useState(0);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
+  const [audioTrimStart, setAudioTrimStart] = useState(0);
+  const [audioTrimEnd, setAudioTrimEnd] = useState(0);
 
   const addVideos = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -96,6 +99,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       }
       if (action.id === "volume" || action.id === "fade" || action.id === "sync" || action.id === "audioTrim") {
         if (!audio) return Alert.alert("Audio", "Pehle audio track add karein.");
+        setAudioTrimStart(audio.trimStartMs || 0);
+        setAudioTrimEnd(audio.trimEndMs || audio.durationMs || 0);
         setSettingsVisible(true); return;
       }
       if (action.id === "removeAudio") {
@@ -127,6 +132,25 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     if (!activeAudio) return;
     const next = updateAudioTrack(activeAudio, { startAtMs:Math.max(0,(activeAudio.startAtMs || 0)+amount) });
     dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch:next });
+  };
+
+  const applyAudioTrim = () => {
+    if (!activeAudio) return;
+    try {
+      const patch = trimAudioTrack(activeAudio, audioTrimStart, audioTrimEnd);
+      dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch });
+      setSettingsVisible(false);
+    } catch (error) { Alert.alert("Audio Trim", error.message); }
+  };
+
+  const applyAudioFade = (key, delta) => {
+    if (!activeAudio) return;
+    try {
+      const fadeIn = Math.max(0, (activeAudio.fadeInMs || 0) + (key === "in" ? delta : 0));
+      const fadeOut = Math.max(0, (activeAudio.fadeOutMs || 0) + (key === "out" ? delta : 0));
+      const patch = setAudioFade(activeAudio, fadeIn, fadeOut);
+      dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch });
+    } catch (error) { Alert.alert("Audio Fade", error.message); }
   };
 
   const handleExport = async () => {
@@ -201,6 +225,25 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               <Text style={styles.settingText}>Start {formatTime(activeAudio.startAtMs || 0)}</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(-500)}><Text style={styles.settingText}>◀</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(500)}><Text style={styles.settingText}>▶</Text></TouchableOpacity>
+            </View>
+          ) : state.selectedSubTool === "audioTrim" && activeAudio ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Start {formatTime(audioTrimStart)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.min(audioTrimEnd-100,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <Text style={styles.settingText}>End {formatTime(audioTrimEnd)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.max(audioTrimStart+100,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.min(activeAudio.durationMs,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.applyButton} onPress={applyAudioTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
+            </View>
+          ) : state.selectedSubTool === "fade" && activeAudio ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Fade In {formatTime(activeAudio.fadeInMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Fade Out {formatTime(activeAudio.fadeOutMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
             </View>
           ) : (
             <Text style={styles.pendingText}>Is tool ke detailed controls aglay implementation step mein connect honge.</Text>
