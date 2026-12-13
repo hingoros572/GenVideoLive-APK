@@ -3006,18 +3006,8 @@ function AppContent() {
     if(!caption.trim()) return Alert.alert("Caption required","Apni post ka caption likhein.");
     if(uploading) return;
 
-    // Gallery assets report duration in seconds; tolerate millisecond-based pickers too.
-    const selectedDurationRaw = Number(selectedVideo?.duration || 0);
-    const selectedDurationSeconds = selectedDurationRaw > 1000
-      ? selectedDurationRaw / 1000
-      : selectedDurationRaw;
-    if(selectedVideo?.uri && selectedDurationSeconds > 0 &&
-      (selectedDurationSeconds < 10 || selectedDurationSeconds > 30)) {
-      return Alert.alert(
-        "Video duration not allowed",
-        "Gen Video Live par sirf 10 se 30 seconds tak ki video upload ho sakti hai."
-      );
-    }
+    // Video posting par duration ki 10–30 second ki pabandi nahi hai.
+    // Camera recording ke upar dikhne wale 10/15/20/25/30 second presets alag hain aur unchanged rahenge.
 
     setUploading(true);
     setUploadProgress(0);
@@ -3101,14 +3091,7 @@ function AppContent() {
 
       cloudData=await uploadToCloudinary(formData);
       cloudinaryUploaded=true;
-      const uploadedDuration = Number(cloudData?.duration);
-      if(!generatedPhotoMusicVideo && (!Number.isFinite(uploadedDuration) || uploadedDuration < 10 || uploadedDuration > 30)) {
-        throw new Error(
-          "Video duration 10 se 30 seconds ke darmiyan honi chahiye. Is video ki duration " +
-          (Number.isFinite(uploadedDuration) ? uploadedDuration.toFixed(2) + " seconds" : "verify nahi ho saki") +
-          " hai. Video publish nahi hui."
-        );
-      }
+      // Cloudinary duration ko record karein, lekin post ko duration ki wajah se reject na karein.
       }
 
       else if(!selectedVideo?.uri && createPhotos.length && selectedSound) {
