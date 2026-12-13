@@ -1,5 +1,5 @@
 import React, { useReducer, useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal, ScrollView } from "react-native";
 import { Video, Audio, ResizeMode } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { createInitialEditorState, editorReducer } from "../state/editorReducer";
@@ -262,6 +262,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.previewArea}>
         {previewClip?.uri ? (
           <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
+            onLoad={status => { const actualDuration = Number(status?.durationMillis || 0); if (actualDuration > 0 && actualDuration !== Number(previewClip.originalDurationMs || previewClip.durationMs || 0)) { dispatch({ type:"UPDATE_CLIP", id:previewClip.id, patch:{ originalDurationMs:actualDuration, durationMs:Math.min(actualDuration, Number(previewClip.durationMs || actualDuration)) } }); } }}
             initialStatus={{ positionMillis:previewClip.sourceStartMs || 0 }}
             shouldPlay={playing} isLooping={false} useNativeControls={false}
             onPlaybackStatusUpdate={status => {
@@ -300,15 +301,23 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.timeline}>
-        <View style={styles.ruler}><Text style={styles.rulerText}>00:00</Text><Text style={styles.rulerText}>00:05</Text><Text style={styles.rulerText}>00:10</Text><Text style={styles.rulerText}>00:15</Text><Text style={styles.rulerText}>00:20</Text></View>
-        <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond}
-          onResize={(clip,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((clip.originalDurationMs||clip.durationMs)-500,(clip.sourceStartMs||0)+delta));const used=start-(clip.sourceStartMs||0);dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{sourceStartMs:start,durationMs:Math.max(500,clip.durationMs-used)}});}else{dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-(clip.sourceStartMs||0),clip.durationMs+delta))}});}}}
-          onMove={(clip,dx)=>{const next=(videoMoveAccum.current[clip.id]||0)+dx; if(Math.abs(next)>=pixelsPerSecond*0.8){dispatch({type:"REORDER_CLIP",id:clip.id,direction:next>0?1:-1});videoMoveAccum.current[clip.id]=0;}else videoMoveAccum.current[clip.id]=next;}} onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); syncAudioAt(clip.timelineStartMs || 0, false); }} />
-        {state.audioTracks.map((track,index) => <TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2 ? "#57406b" : "#245a50"}
-          selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min(audio.trimEndMs-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max(audio.trimStartMs+250,Math.min(audio.durationMs,audio.trimEndMs+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}} onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
-        {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} onZoomChange={setPixelsPerSecond} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}} />}
+        <ScrollView horizontal showsHorizontalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24)}}>
+          <View>
+            <View style={[styles.ruler,{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24)}]}>
+              {Array.from({length:Math.max(5,Math.ceil(state.durationMs/5000)+1)},(_,i)=>(
+                <Text key={i} style={[styles.rulerText,{position:"absolute",left:76+i*5*pixelsPerSecond}]}>{formatTime(i*5000)}</Text>
+              ))}
+            </View>
+            <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100, state.durationMs/1000*pixelsPerSecond)}
+              onResize={(clip,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const maxStart=Math.max(0,(clip.originalDurationMs||clip.durationMs)-500);const oldStart=clip.sourceStartMs||0;const start=Math.max(0,Math.min(maxStart,oldStart+delta));const used=start-oldStart;dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{sourceStartMs:start,durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-start,clip.durationMs-used))}});}else{dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-(clip.sourceStartMs||0),clip.durationMs+delta))}});}}}
+              onMove={(clip,dx)=>{const next=(videoMoveAccum.current[clip.id]||0)+dx;if(Math.abs(next)>=pixelsPerSecond*0.8){dispatch({type:"REORDER_CLIP",id:clip.id,direction:next>0?1:-1});videoMoveAccum.current[clip.id]=0;}else videoMoveAccum.current[clip.id]=next;}} onSelect={clip=>{dispatch({type:"SELECT_CLIP",id:clip.id});dispatch({type:"SET_PLAYHEAD",timeMs:clip.timelineStartMs||0});setPlaybackPosition(clip.timelineStartMs||0);setPlaying(false);syncAudioAt(clip.timelineStartMs||0,false);}} />
+            {state.audioTracks.map((track,index)=><TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2?"#57406b":"#245a50"} selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,state.durationMs/1000*pixelsPerSecond)}
+              onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((audio.trimEndMs||audio.durationMs)-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max((audio.trimStartMs||0)+250,Math.min(audio.durationMs,(audio.trimEndMs||audio.durationMs)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}}
+              onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item=>dispatch({type:"SELECT_AUDIO",id:item.id})}/>)}
+            {!state.audioTracks.length&&<TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,state.durationMs/1000*pixelsPerSecond)} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}}/>}
+          </View>
+        </ScrollView>
       </View>
-
       {settingsVisible && (
         <View style={styles.settings}>
           <View style={styles.settingsHeader}>
@@ -379,7 +388,7 @@ const styles = StyleSheet.create({
   transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
   addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
   timeline:{height:156,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
-  ruler:{height:25,flexDirection:"row",justifyContent:"space-around",alignItems:"center"},
+  ruler:{height:25,position:"relative",alignItems:"center"},
   rulerText:{color:"#77778e",fontSize:8},
   settings:{backgroundColor:"#1b1b2b",paddingHorizontal:9,paddingVertical:7,borderTopWidth:1,borderTopColor:"#39364c"},
   settingsHeader:{height:24,flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
