@@ -9,16 +9,16 @@ const distance = touches => {
 };
 
 function TimelineClip({ item, index, tint, selected, width, duration, onSelect, onResize }) {
-  const startX = useRef(0);
+  const lastDx = useRef(0);
   const makeHandle = side => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: evt => { startX.current = evt.nativeEvent.pageX; },
+    onPanResponderGrant: () => { lastDx.current = 0; },
     onPanResponderMove: (evt, gesture) => {
       const dx = gesture.dx;
       if (Math.abs(dx) >= 2) onResize?.(item, side, dx);
     },
-    onPanResponderRelease: () => { startX.current = 0; }
+    onPanResponderRelease: () => { lastDx.current = 0; }
   });
   const left = useMemo(() => makeHandle("left"), [item.id, width]);
   const right = useMemo(() => makeHandle("right"), [item.id, width]);
