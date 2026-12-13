@@ -3006,6 +3006,11 @@ function AppContent() {
     if(!caption.trim()) return Alert.alert("Caption required","Apni post ka caption likhein.");
     if(uploading) return;
 
+    // Gallery assets report duration in seconds; tolerate millisecond-based pickers too.
+    const selectedDurationRaw = Number(selectedVideo?.duration || 0);
+    const selectedDurationSeconds = selectedDurationRaw > 1000
+      ? selectedDurationRaw / 1000
+      : selectedDurationRaw;
     // Video posting par duration ki 10–30 second ki pabandi nahi hai.
     // Camera recording ke upar dikhne wale 10/15/20/25/30 second presets alag hain aur unchanged rahenge.
 
