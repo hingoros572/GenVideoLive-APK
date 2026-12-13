@@ -2602,7 +2602,10 @@ function AppContent() {
         setAddingToTimeline(false);
         setCreateStep("selected");
       } else {
-        setSelectedCreateMedia(picked); setCreatePhotos(photos); setSelectedVideo(videos[0]||null); setSelectedTimelineIndex(0); setAddingToTimeline(false); setCreateStep("selected");
+        setSelectedCreateMedia(picked); setCreatePhotos(photos); setSelectedVideo(videos[0]||null); setSelectedTimelineIndex(0); setAddingToTimeline(false);
+        // A single selected video opens straight into the editor; photo-only selections
+        // stay on the existing photo/post flow until still-image timeline editing is supported.
+        setCreateStep(videos.length===1 && photos.length===0 ? "editor" : "selected");
       }
     } catch(error) {
       Alert.alert("Media preview",error?.message||"Selected media open nahi ho saka.");
