@@ -301,8 +301,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.timeline}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24)}}>
-          <View>
+        <ScrollView horizontal scrollEnabled directionalLockEnabled nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24),flexGrow:0}}>
+          <View style={{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24),flexGrow:0}}>
             <View style={[styles.ruler,{width:Math.max(Dimensions.get("window").width-14, state.durationMs/1000*pixelsPerSecond+24)}]}>
               {Array.from({length:Math.max(5,Math.ceil(state.durationMs/5000)+1)},(_,i)=>(
                 <Text key={i} style={[styles.rulerText,{position:"absolute",left:76+i*5*pixelsPerSecond}]}>{formatTime(i*5000)}</Text>
