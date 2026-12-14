@@ -2778,6 +2778,7 @@ function AppContent() {
 
       if(!result.canceled&&result.assets?.length) {
         setEditCoverImage(result.assets[0].uri);
+        setEditCoverVideoUrl("");
       }
     } catch(error) {
       Alert.alert("Image Picker Error",error.message||"Cover image select nahi hui.");
@@ -3534,6 +3535,16 @@ function AppContent() {
         finalCoverImage=await uploadImageToCloudinary(editCoverImage,"cover");
       }
 
+      if(editCoverVideoUrl && !editCoverVideoUrl.startsWith("http")) {
+        const coverForm=new FormData();
+        coverForm.append("file",{uri:editCoverVideoUrl,name:"profile-cover-"+Date.now()+".mp4",type:"video/mp4"});
+        coverForm.append("upload_preset",UPLOAD_PRESET);
+        const coverResponse=await fetch("https://api.cloudinary.com/v1_1/"+CLOUD_NAME+"/video/upload",{method:"POST",body:coverForm});
+        const coverData=await coverResponse.json();
+        if(!coverResponse.ok||!coverData.secure_url) throw new Error(coverData?.error?.message||"Cover video upload nahi hui.");
+        finalCoverVideoUrl=coverData.secure_url;
+      }
+
       const response=await fetch(
         `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,
         {
@@ -3557,6 +3568,7 @@ function AppContent() {
         location:editLocation.trim(),
         profileImage:finalProfileImage||"",
         coverImage:finalCoverImage||"",
+        coverVideoUrl:finalCoverVideoUrl||"",
         youtubeLink:editYoutubeLink.trim(),
         updatedAt:Date.now()
       };
@@ -3581,9 +3593,11 @@ function AppContent() {
       setLocation(profileData.location);
       setProfileImage(profileData.profileImage);
       setCoverImage(profileData.coverImage);
+      setCoverVideoUrl(profileData.coverVideoUrl||"");
       setYoutubeLink(profileData.youtubeLink);
       setEditProfileImage(profileData.profileImage);
       setEditCoverImage(profileData.coverImage);
+      setEditCoverVideoUrl(profileData.coverVideoUrl||"");
       setEditYoutubeLink(profileData.youtubeLink);
       setUser(old=>({...old,token:data.idToken||old.token}));
       setUserProfiles(old=>({...old,[user.id]:profileData}));
@@ -5944,7 +5958,7 @@ function AppContent() {
             <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
             <TouchableOpacity onPress={()=>Share.share({message:`Check out @${shownUsername} on Gen Video Live!`})}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
           </View>
-          {shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
+          {shownProfile.coverVideoUrl?<Video source={{uri:shownProfile.coverVideoUrl}} style={{width:"100%",height:118}} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>:shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
           <View style={{paddingHorizontal:18,paddingTop:18}}>
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
               <View style={{flex:1,paddingRight:12}}>
@@ -5998,7 +6012,9 @@ function AppContent() {
         </View>
 
         <View style={styles.profileCoverWrap}>
-          {shownProfile.coverImage ? (
+          {shownProfile.coverVideoUrl ? (
+            <Video source={{uri:shownProfile.coverVideoUrl}} style={styles.profileCoverImage} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>
+          ) : shownProfile.coverImage ? (
             <Image source={{uri:shownProfile.coverImage}} style={styles.profileCoverImage}/>
           ) : (
             <View style={styles.profileCoverPlaceholder}/>
@@ -6166,7 +6182,9 @@ function AppContent() {
 
           <Text style={styles.fieldLabel} translate>Cover Image</Text>
           <TouchableOpacity style={styles.editCoverPreview} onPress={chooseCoverImage}>
-            {editCoverImage ? (
+            {editCoverVideoUrl ? (
+              <Video source={{uri:editCoverVideoUrl}} style={styles.editCoverImage} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>
+            ) : editCoverImage ? (
               <Image source={{uri:editCoverImage}} style={styles.editCoverImage}/>
             ) : (
               <Text style={styles.imagePickerText} translate>＋ Choose Cover Image</Text>
