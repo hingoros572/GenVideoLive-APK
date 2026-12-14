@@ -57,6 +57,12 @@ export function editorReducer(state, action) {
       return withUndo(state, { clips, durationMs: recalcDuration(clips) });
     }
     case "UPDATE_AUDIO": return withUndo(state, { audioTracks: state.audioTracks.map(a => a.id === action.id ? { ...a, ...action.patch } : a) });
+    case "REPLACE_AUDIO_WITH_SPLIT": {
+      const index = state.audioTracks.findIndex(a => a.id === action.id);
+      if (index < 0 || !Array.isArray(action.tracks) || action.tracks.length !== 2) return state;
+      const audioTracks = [...state.audioTracks.slice(0,index), ...action.tracks, ...state.audioTracks.slice(index+1)];
+      return withUndo(state, { audioTracks, selectedAudioId: action.tracks[0]?.id || null, selectedClipId: null });
+    }
     case "REMOVE_AUDIO": return withUndo(state, { audioTracks: state.audioTracks.filter(a => a.id !== action.id), selectedAudioId: null });
     case "REMOVE_CLIP": {
       const clips = layoutClips(state.clips.filter(c => c.id !== action.id));
