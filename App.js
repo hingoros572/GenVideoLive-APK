@@ -42,6 +42,35 @@ const UPLOAD_PRESET = "gen_video_live_upload";
 const AI_TRANSCRIBE_API_URL = "https://gen-live-background-api.vercel.app/api/transcribe";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
 
+// Viewer-language subtitle cache: same transcript is translated once per viewer language.
+const VIDEO_SUBTITLE_TRANSLATION_CACHE = new Map();
+const VIDEO_SUBTITLE_TRANSLATION_PENDING = new Map();
+async function getViewerSubtitleSegments(postKey, sourceSegments, targetLanguage) {
+  const segments=Array.isArray(sourceSegments)?sourceSegments:[];
+  if(!segments.length || !targetLanguage) return segments;
+  const key=String(postKey||"video")+"::"+targetLanguage;
+  if(VIDEO_SUBTITLE_TRANSLATION_CACHE.has(key)) return VIDEO_SUBTITLE_TRANSLATION_CACHE.get(key);
+  if(VIDEO_SUBTITLE_TRANSLATION_PENDING.has(key)) return VIDEO_SUBTITLE_TRANSLATION_PENDING.get(key);
+  const task=(async()=>{
+    const translated=[];
+    for(let i=0;i<segments.length;i+=150) {
+      const batch=segments.slice(i,i+150);
+      const response=await fetch(AI_TRANSCRIBE_API_URL,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"translate",language:targetLanguage,segments:batch.map((item,index)=>({id:String(item.id??(i+index)),text:String(item.text||"")}))})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok || !Array.isArray(data.segments)) throw new Error(data?.error||"Captions translate nahi ho sake.");
+      const byId=new Map(data.segments.map(item=>[String(item.id),item.text]));
+      batch.forEach((item,index)=>translated.push({...item,text:String(byId.get(String(item.id??(i+index)))||data.segments[index]?.text||item.text||"")}));
+    }
+    VIDEO_SUBTITLE_TRANSLATION_CACHE.set(key,translated);
+    return translated;
+  })();
+  VIDEO_SUBTITLE_TRANSLATION_PENDING.set(key,task);
+  try{return await task;}finally{VIDEO_SUBTITLE_TRANSLATION_PENDING.delete(key);}
+}
+
 // Cloudinary se uploaded video ka audio-only MP3 delivery URL banayein.
 function getVideoAudioMp3Url(videoUrl) {
   if(!videoUrl || typeof videoUrl!=="string" || !videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) return "";
@@ -482,7 +511,27 @@ function ReelCard({
   const [showReactionPicker,setShowReactionPicker] = useState(false);
   const [captionTime,setCaptionTime] = useState(0);
   const [captionsVisible,setCaptionsVisible] = useState(true);
-  const subtitleSegments = Array.isArray(reel.subtitles) ? reel.subtitles : [];
+  const [viewerSubtitleSegments,setViewerSubtitleSegments] = useState([]);
+  const [subtitleTranslationLanguage,setSubtitleTranslationLanguage] = useState("");
+  const [subtitleTranslationError,setSubtitleTranslationError] = useState(false);
+  const viewerLanguage=ACTIVE_APP_LANGUAGE||"English";
+  const originalSubtitleSegments=Array.isArray(reel.originalSubtitles)?reel.originalSubtitles:(Array.isArray(reel.subtitles)?reel.subtitles:[]);
+  useEffect(()=>{
+    let cancelled=false;
+    if(!isActive || !reel.aiSubtitlesEnabled || reel.aiSubtitleStatus!=="ready" || !originalSubtitleSegments.length) return ()=>{cancelled=true;};
+    setSubtitleTranslationError(false);
+    if(reel.aiSubtitleDetectedLanguage && String(reel.aiSubtitleDetectedLanguage).toLowerCase()===viewerLanguage.toLowerCase()) {
+      setViewerSubtitleSegments(originalSubtitleSegments);
+      setSubtitleTranslationLanguage(viewerLanguage);
+      return ()=>{cancelled=true;};
+    }
+    if(subtitleTranslationLanguage===viewerLanguage && viewerSubtitleSegments.length) return ()=>{cancelled=true;};
+    getViewerSubtitleSegments(reel.id||reel.videoUrl,originalSubtitleSegments,viewerLanguage)
+      .then(result=>{if(!cancelled){setViewerSubtitleSegments(result);setSubtitleTranslationLanguage(viewerLanguage);}})
+      .catch(error=>{console.log("VIEWER SUBTITLE TRANSLATION:",error?.message||error);if(!cancelled){setViewerSubtitleSegments(originalSubtitleSegments);setSubtitleTranslationLanguage(viewerLanguage);setSubtitleTranslationError(true);}});
+    return ()=>{cancelled=true;};
+  },[isActive,reel.id,reel.videoUrl,reel.aiSubtitlesEnabled,reel.aiSubtitleStatus,reel.aiSubtitleDetectedLanguage,viewerLanguage,originalSubtitleSegments.length]);
+  const subtitleSegments=subtitleTranslationLanguage===viewerLanguage&&viewerSubtitleSegments.length?viewerSubtitleSegments:originalSubtitleSegments;
   const activeSubtitle = captionsVisible && reel.aiSubtitlesEnabled && reel.aiSubtitleStatus === "ready"
     ? subtitleSegments.find(segment => captionTime >= Number(segment.start || 0) && captionTime < Number(segment.end || 0))
     : null;
@@ -3224,25 +3273,9 @@ function AppContent() {
           if(!transcriptResponse.ok || !Array.isArray(transcriptData.segments)) {
             throw new Error(transcriptData?.error||"Video transcription nahi ho saki.");
           }
+          // Original transcript and exact timing are saved unchanged. Each viewer gets a separate translation.
           aiSubtitleSegments=transcriptData.segments;
           aiSubtitleDetectedLanguage=transcriptData.detectedLanguage||null;
-          if(subtitleLanguage!=="Original" && aiSubtitleSegments.length) {
-            const translatedSegments=[];
-            for(let i=0;i<aiSubtitleSegments.length;i+=150) {
-              const batch=aiSubtitleSegments.slice(i,i+150);
-              const translationResponse=await fetch(AI_TRANSCRIBE_API_URL,{
-                method:"POST",
-                headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({action:"translate",language:subtitleLanguage,segments:batch.map((item,index)=>({id:String(item.id??(i+index)),text:String(item.text||"")}))})
-              });
-              const translationData=await translationResponse.json().catch(()=>({}));
-              if(!translationResponse.ok || !Array.isArray(translationData.segments)) {
-                throw new Error(translationData?.error||"Subtitles translate nahi ho sake.");
-              }
-              translatedSegments.push(...translationData.segments.map((item,index)=>({...batch[index],text:item.text||batch[index]?.text||""})));
-            }
-            aiSubtitleSegments=translatedSegments;
-          }
           aiSubtitleStatus="ready";
         } catch(subtitleError) {
           aiSubtitleStatus="failed";
@@ -3287,9 +3320,10 @@ function AppContent() {
         videoLanguage,
         aiGenerated,
         aiSubtitlesEnabled:!!aiSubtitlesEnabled,
-        subtitleLanguage:aiSubtitlesEnabled?subtitleLanguage:"",
+        subtitleLanguage:aiSubtitlesEnabled?"viewer":"",
         aiSubtitleStatus,
         aiSubtitleDetectedLanguage,
+        originalSubtitles:aiSubtitleSegments,
         subtitles:aiSubtitleSegments,
         copyrightCheckEnabled:!!audioCopyrightCheckEnabled,
         videoQualityCheckEnabled:!!videoQualityCheckEnabled,
@@ -5365,7 +5399,7 @@ function AppContent() {
           <View style={styles.buttonRow}>{["English","Urdu","Other"].map(v=><Button key={v} title={v} secondary={videoLanguage!==v} onPress={()=>setVideoLanguage(v)} style={{flex:1}}/>)}</View>
           <Text style={styles.fieldLabel}>AI Subtitles</Text>
           <TouchableOpacity onPress={()=>setAiSubtitlesEnabled(v=>!v)} style={[styles.selectedBox,{borderColor:aiSubtitlesEnabled?C.magenta:C.card2,marginBottom:10}]}><Text style={styles.selectedTitle}>{aiSubtitlesEnabled?"✓  AI Subtitles ON":"○  AI Subtitles OFF"}</Text><Text style={styles.helpText}>Video ki awaaz se subtitles banayein.</Text></TouchableOpacity>
-          {aiSubtitlesEnabled&&<><Text style={styles.fieldLabel}>Subtitle translation</Text><View style={styles.buttonRow}>{["Original","Urdu","English"].map(v=><Button key={v} title={v} secondary={subtitleLanguage!==v} onPress={()=>setSubtitleLanguage(v)} style={{flex:1}}/>)}</View></>}
+          {aiSubtitlesEnabled&&<Text style={styles.helpText}>Captions har viewer ko uski Settings mein select ki hui app language mein nazar aayenge. Original audio transcript aur timing محفوظ rahegi.</Text>}
           <Text style={styles.fieldLabel} translate>Add link</Text>
           <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
           <Button title={uploading?"Uploading...":"🚀 Publish Video"} onPress={uploadVideoPost} disabled={uploading}/>
