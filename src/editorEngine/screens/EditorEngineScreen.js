@@ -384,8 +384,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
           </View>
         </View>
       </Modal>
-      <InlineToolRail activeTool={state.activeTool} selectedSubTool={state.selectedSubTool} onToolPress={handleTool} onSubToolPress={handleSubTool} />
       <View style={styles.systemHint}><Text style={styles.systemHintText}>Editor controls screen par hain — exported video ka hissa nahi.</Text></View>
+      <InlineToolRail activeTool={state.activeTool} selectedSubTool={state.selectedSubTool} onToolPress={handleTool} onSubToolPress={handleSubTool} />
     </View>
   );
 }
