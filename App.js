@@ -2564,7 +2564,7 @@ function AppContent() {
       setSelectedVideo(videos[0]||null);
       setSelectedTimelineIndex(0);
       setGallerySelectedIds([]);
-      setCreateStep("selected");
+      setCreateStep(videos.length===1 && photos.length===0 ? "editor" : "selected");
     } catch(error) {
       Alert.alert("File Manager",error.message||"Android File Manager open nahi ho saka.");
     }
