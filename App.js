@@ -2536,7 +2536,7 @@ function AppContent() {
 
   async function openSystemFileManager() {
     try {
-      // Open Android's full document browser so Downloads and other folders are available.
+      // Open Android's full document browser; a single video is routed through the editor before posting.
       const result=await DocumentPicker.getDocumentAsync({
         type:"*/*", multiple:true, copyToCacheDirectory:true
       });
