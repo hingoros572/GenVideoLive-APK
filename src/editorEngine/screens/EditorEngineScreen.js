@@ -22,7 +22,8 @@ const formatTime = ms => {
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const [playing, setPlaying] = useState(false);
-  const [settingsVisible, setSettingsVisible] = useState(false);\n  const [deviceAudioVisible, setDeviceAudioVisible] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [deviceAudioVisible, setDeviceAudioVisible] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState(0);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
