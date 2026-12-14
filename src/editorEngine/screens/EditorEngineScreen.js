@@ -31,6 +31,10 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [audioTrimStart, setAudioTrimStart] = useState(0);
   const [audioTrimEnd, setAudioTrimEnd] = useState(0);
   const [pixelsPerSecond, setPixelsPerSecond] = useState(48);
+  const timelineScrollRef = useRef(null);
+  const timelineViewportWidth = Math.max(1, Dimensions.get("window").width - 14);
+  const timelineCenterPadding = Math.max(0, timelineViewportWidth / 2 - 76);
+  const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + timelineViewportWidth / 2;
   const lastLibrarySongId = useRef(null);
   const videoMoveAccum = useRef({});
   const audioSounds = useRef(new Map());
@@ -92,6 +96,18 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
   const timelineDurationMs = Math.max(state.durationMs, ...state.audioTracks.map(track => (Number(track.startAtMs) || 0) + Math.max(0, Number(track.trimEndMs ?? track.durationMs ?? 0) - Number(track.trimStartMs || 0))));
+  const updatePlayheadFromScroll = event => {
+    const offset = Math.max(0, Number(event?.nativeEvent?.contentOffset?.x) || 0);
+    const timeMs = Math.min(timelineDurationMs, Math.round(offset / Math.max(1, pixelsPerSecond) * 1000));
+    setPlaybackPosition(timeMs);
+    dispatch({ type:"SET_PLAYHEAD", timeMs });
+  };
+  useEffect(() => {
+    if (playing) {
+      const x = Math.max(0, Math.min(timelineDurationMs / 1000 * pixelsPerSecond, playbackPosition / 1000 * pixelsPerSecond));
+      timelineScrollRef.current?.scrollTo({ x, y:0, animated:false });
+    }
+  }, [playing, playbackPosition, pixelsPerSecond, timelineDurationMs]);
   // Load one native audio player for each imported timeline track.
   useEffect(() => {
     let cancelled = false;
@@ -340,24 +356,48 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.timeline}>
-        <ScrollView horizontal scrollEnabled directionalLockEnabled nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={{width:Math.max(Dimensions.get("window").width-14, 76+timelineDurationMs/1000*pixelsPerSecond+24),flexGrow:0}}>
-          <View style={{width:Math.max(Dimensions.get("window").width-14, timelineDurationMs/1000*pixelsPerSecond+24),flexGrow:0}}>
-            <View style={[styles.ruler,{width:Math.max(Dimensions.get("window").width-14, timelineDurationMs/1000*pixelsPerSecond+24)}]}>
+        <ScrollView
+          ref={timelineScrollRef}
+          horizontal
+          scrollEnabled
+          directionalLockEnabled
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator
+          onScroll={updatePlayheadFromScroll}
+          scrollEventThrottle={16}
+          onMomentumScrollEnd={async event => {
+            updatePlayheadFromScroll(event);
+            const timeMs = Math.min(timelineDurationMs, Math.max(0, Math.round((Number(event?.nativeEvent?.contentOffset?.x)||0) / Math.max(1,pixelsPerSecond) * 1000)));
+            setPlaying(false);
+            const target = state.clips.find(item => timeMs >= (item.timelineStartMs||0) && timeMs < (item.timelineEndMs||0));
+            if (target) {
+              dispatch({type:"SELECT_CLIP",id:target.id});
+              await videoPlayer.current?.setPositionAsync(Math.max(0,(target.sourceStartMs||0)+(timeMs-(target.timelineStartMs||0)))).catch(()=>{});
+            }
+            await syncAudioAt(timeMs,false);
+          }}
+          contentContainerStyle={{width:76+timelineTrackWidth,flexGrow:0}}
+        >
+          <View style={{width:76+timelineTrackWidth,flexGrow:0}}>
+            <View style={[styles.ruler,{width:76+timelineTrackWidth}]}>
               {Array.from({length:Math.max(5,Math.ceil(timelineDurationMs/5000)+1)},(_,i)=>(
-                <Text key={i} style={[styles.rulerText,{position:"absolute",left:76+i*5*pixelsPerSecond}]}>{formatTime(i*5000)}</Text>
+                <Text key={i} style={[styles.rulerText,{position:"absolute",left:76+timelineCenterPadding+i*5*pixelsPerSecond}]}>{formatTime(i*5000)}</Text>
               ))}
             </View>
-            <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100, timelineDurationMs/1000*pixelsPerSecond)}
+            <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={timelineTrackWidth}
               onResize={(clip,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const maxStart=Math.max(0,(clip.originalDurationMs||clip.durationMs)-500);const oldStart=clip.sourceStartMs||0;const start=Math.max(0,Math.min(maxStart,oldStart+delta));const used=start-oldStart;dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{sourceStartMs:start,durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-start,clip.durationMs-used)),isTrimmed:true}});}else{dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{durationMs:Math.max(500,Math.min((clip.originalDurationMs||clip.durationMs)-(clip.sourceStartMs||0),clip.durationMs+delta)),isTrimmed:true}});}}}
               onMove={(clip,dx)=>{const next=(videoMoveAccum.current[clip.id]||0)+dx;if(Math.abs(next)>=pixelsPerSecond*0.8){dispatch({type:"REORDER_CLIP",id:clip.id,direction:next>0?1:-1});videoMoveAccum.current[clip.id]=0;}else videoMoveAccum.current[clip.id]=next;}} onSelect={clip=>{dispatch({type:"SELECT_CLIP",id:clip.id});dispatch({type:"SET_TOOL",tool:"cut",firstSubTool:"volume"});dispatch({type:"SET_PLAYHEAD",timeMs:clip.timelineStartMs||0});setPlaybackPosition(clip.timelineStartMs||0);setPlaying(false);syncAudioAt(clip.timelineStartMs||0,false);setSettingsVisible(true);}} />
-            {state.audioTracks.map((track,index)=><TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2?"#57406b":"#245a50"} selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,timelineDurationMs/1000*pixelsPerSecond)}
+            {state.audioTracks.map((track,index)=><TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2?"#57406b":"#245a50"} selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={timelineTrackWidth}
               onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((audio.trimEndMs||audio.durationMs)-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max((audio.trimStartMs||0)+250,Math.min(audio.durationMs,(audio.trimEndMs||audio.durationMs)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}}
               onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item=>{dispatch({type:"SELECT_AUDIO",id:item.id});dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"volume"});setAudioTrimStart(item.trimStartMs||0);setAudioTrimEnd(item.trimEndMs||item.durationMs||0);setSettingsVisible(true);}}/>)}
-            {!state.audioTracks.length&&<TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,timelineDurationMs/1000*pixelsPerSecond)} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}}/>}
+            {!state.audioTracks.length&&<TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} contentWidth={timelineTrackWidth} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}}/>}
           </View>
         </ScrollView>
+        <View pointerEvents="none" style={styles.playheadOverlay}>
+          <View style={styles.playheadLine}/>
+        </View>
       </View>
-      {settingsVisible && (
+            {settingsVisible && (
         <View style={styles.settings}>
           <View style={styles.settingsHeader}>
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
@@ -482,6 +522,8 @@ const styles = StyleSheet.create({
   transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
   addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
   timeline:{height:226,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
+  playheadOverlay:{position:"absolute",left:"50%",top:0,bottom:0,width:2,marginLeft:-1,alignItems:"center",zIndex:20},
+  playheadLine:{width:2,flex:1,backgroundColor:"#fff",opacity:0.95},
   ruler:{height:34,position:"relative",alignItems:"center",justifyContent:"center",borderBottomWidth:1,borderBottomColor:"#242333"},
   rulerText:{color:"#77778e",fontSize:8},
   settings:{backgroundColor:"#1b1b2b",paddingHorizontal:9,paddingVertical:7,borderTopWidth:1,borderTopColor:"#39364c"},
