@@ -5036,6 +5036,8 @@ function AppContent() {
         <View style={{flex:1,backgroundColor:"#10101a"}}>
           <EditorEngineScreen
             initialVideo={{uri:selectedVideo.uri,name:selectedVideo.fileName||"Video",duration:selectedVideo.durationMs||selectedVideo.duration||0}}
+            selectedLibrarySong={selectedLibrarySong}
+            onPickAudio={()=>{setMusicLibraryReturnPage("Editor");setPage("MusicLibrary");}}
             onClose={()=>{setCameraRecordingComplete(false);setCreateStep("camera");}}
             onComplete={result=>{
               const outputUri=typeof result==="string"?result:result?.uri;
@@ -6860,7 +6862,7 @@ function AppContent() {
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
-      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setSelectedLibrarySong({id:song.id||song.audioUrl,title:song.title,audioUrl:song.audioUrl,duration:song.duration||song.durationMs||0});setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setSelectedLibrarySong({id:(song.id||song.audioUrl)+"_"+Date.now(),title:song.title,audioUrl:song.audioUrl,duration:song.duration||song.durationMs||0});setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
