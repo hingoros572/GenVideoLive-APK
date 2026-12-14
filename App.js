@@ -842,12 +842,14 @@ function AppContent() {
   const [location,setLocation] = useState("");
   const [profileImage,setProfileImage] = useState("");
   const [coverImage,setCoverImage] = useState("");
+  const [coverVideoUrl,setCoverVideoUrl] = useState("");
   const [editUsername,setEditUsername] = useState("");
   const [usernameLastChangedAt,setUsernameLastChangedAt] = useState(0);
   const [editBio,setEditBio] = useState("");
   const [editLocation,setEditLocation] = useState("");
   const [editProfileImage,setEditProfileImage] = useState("");
   const [editCoverImage,setEditCoverImage] = useState("");
+  const [editCoverVideoUrl,setEditCoverVideoUrl] = useState("");
   const [youtubeLink,setYoutubeLink] = useState("");
   const [editYoutubeLink,setEditYoutubeLink] = useState("");
   const [userProfiles,setUserProfiles] = useState({});
@@ -1018,6 +1020,7 @@ function AppContent() {
   const [recordingDurationLimit,setRecordingDurationLimit] = useState(10);
   const [recordingSeconds,setRecordingSeconds] = useState(0);
   const [cameraTimerDelay,setCameraTimerDelay] = useState(3);
+  const [cameraTimerEnabled,setCameraTimerEnabled] = useState(false);
   const [cameraCountdown,setCameraCountdown] = useState(null);
   const [showCameraTimerMenu,setShowCameraTimerMenu] = useState(false);
   const [cameraRecordingComplete,setCameraRecordingComplete] = useState(false);
@@ -1642,11 +1645,13 @@ function AppContent() {
         setLocation(data.location||"");
         setProfileImage(data.profileImage||"");
         setCoverImage(data.coverImage||"");
+        setCoverVideoUrl(data.coverVideoUrl||"");
         setEditUsername(data.username||username);
         setEditBio(data.bio||"Welcome to my Gen Video Live profile! 👑");
         setEditLocation(data.location||"");
         setEditProfileImage(data.profileImage||"");
         setEditCoverImage(data.coverImage||"");
+        setEditCoverVideoUrl(data.coverVideoUrl||"");
         setYoutubeLink(data.youtubeLink||"");
         setEditYoutubeLink(data.youtubeLink||"");
         setUserProfiles(old=>({...old,[user.id]:data}));
@@ -2670,7 +2675,7 @@ function AppContent() {
     if(recordingLockRef.current || isRecording) return;
     recordingLockRef.current=true;
     try {
-      if(cameraTimerDelay>0) {
+      if(cameraTimerEnabled && cameraTimerDelay>0) {
         for(let remaining=cameraTimerDelay;remaining>0;remaining--) {
           setCameraCountdown(remaining);
           await new Promise(resolve=>setTimeout(resolve,1000));
@@ -2777,6 +2782,27 @@ function AppContent() {
     } catch(error) {
       Alert.alert("Image Picker Error",error.message||"Cover image select nahi hui.");
     }
+  }
+
+  async function chooseCoverVideo() {
+    try {
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted) return Alert.alert("Permission","Gallery permission allow karein.");
+      const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["videos"],allowsEditing:false,quality:1,videoMaxDuration:600});
+      if(!result.canceled&&result.assets?.length) {
+        setEditCoverVideoUrl(result.assets[0].uri);
+        setEditCoverImage("");
+      }
+    } catch(error) { Alert.alert("Cover Video Error",error.message||"Cover video select nahi hui."); }
+  }
+
+  function chooseCoverFromMyVideos() {
+    const ownVideos=(myPosts||[]).filter(post=>post.ownerId===user?.id&&post.videoUrl);
+    if(!ownVideos.length) return Alert.alert("My Videos","Aapki profile par abhi koi uploaded video nahi hai. Gallery se video select kar sakte hain.");
+    Alert.alert("Choose profile video","Apni uploaded video ko profile cover banayein.",[
+      ...ownVideos.slice(0,6).map(post=>({text:(post.caption||post.title||"My video").slice(0,38),onPress:()=>{setEditCoverVideoUrl(post.videoUrl);setEditCoverImage("");}})),
+      {text:"Cancel",style:"cancel"}
+    ]);
   }
 
   async function choosePostCoverImage() {
@@ -3497,6 +3523,7 @@ function AppContent() {
     try {
       let finalProfileImage=editProfileImage;
       let finalCoverImage=editCoverImage;
+      let finalCoverVideoUrl=editCoverVideoUrl;
 
       // Upload only newly selected local images.
       if(editProfileImage&& !editProfileImage.startsWith("http")) {
@@ -3594,8 +3621,10 @@ function AppContent() {
           setLocation("");
           setProfileImage("");
           setCoverImage("");
+          setCoverVideoUrl("");
           setEditProfileImage("");
           setEditCoverImage("");
+          setEditCoverVideoUrl("");
           setYoutubeLink("");
           setEditYoutubeLink("");
           setUserProfiles({});
@@ -5029,13 +5058,13 @@ function AppContent() {
                   <View style={{position:"absolute",right:0,top:"10%",alignItems:"center",gap:13,backgroundColor:"#080710B8",paddingVertical:12,paddingHorizontal:9,borderRadius:24}}>
                     {showCameraTools&&<TouchableOpacity onPress={()=>{if(cameraFacing!=="back")return Alert.alert("Flash unavailable","Flash sirf back camera par available hai.");setTorchEnabled(v=>!v);}} style={{alignItems:"center",width:38}}><Text style={{fontSize:25,color:torchEnabled?"#ffd76a":"#fff"}} translate>ϟ</Text><Text style={{fontSize:9,color:"#fff"}}>{torchEnabled?"ON":"FLASH"}</Text></TouchableOpacity>}
                     <TouchableOpacity onPress={()=>setShowCameraFilters(v=>!v)} style={{alignItems:"center",width:42}}><Text style={{fontSize:23,color:showCameraFilters?"#d94cff":"#fff"}}>✦</Text><Text style={{fontSize:9,color:"#fff"}}>FILTER</Text></TouchableOpacity>
-                    <TouchableOpacity onPress={()=>setShowCameraTimerMenu(v=>!v)} style={{alignItems:"center",width:42}}><Text style={{fontSize:23,color:showCameraTimerMenu?C.pink:"#fff"}}>◷</Text><Text style={{fontSize:9,color:"#fff"}}>TIMER</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>{if(cameraTimerEnabled){setCameraTimerEnabled(false);setShowCameraTimerMenu(false);}else{setShowCameraTimerMenu(v=>!v);}}} style={{alignItems:"center",width:42}}><Text style={{fontSize:23,color:cameraTimerEnabled||showCameraTimerMenu?C.pink:"#fff"}}>◷</Text><Text style={{fontSize:9,color:"#fff"}}>TIMER {cameraTimerEnabled?"ON":"OFF"}</Text></TouchableOpacity>
                     <TouchableOpacity onPress={()=>setShowBrightnessControl(v=>!v)} style={{alignItems:"center",width:42,paddingVertical:3}}>
                       <Text style={{fontSize:25,color:showBrightnessControl?"#ffd76a":"#fff"}} translate>☀</Text><Text style={{fontSize:9,color:"#fff"}}>LIGHT</Text>
                     </TouchableOpacity>
                     {showCameraTimerMenu&&<View style={{position:"absolute",right:54,top:92,width:142,backgroundColor:"#10101af2",borderRadius:16,borderWidth:1,borderColor:C.pink,padding:10,zIndex:30}}>
                       <Text style={{color:"#fff",fontWeight:"900",fontSize:12,marginBottom:8}}>RECORD TIMER</Text>
-                      {[3,5,10].map(seconds=><TouchableOpacity key={seconds} onPress={()=>{setCameraTimerDelay(seconds);setShowCameraTimerMenu(false);}} style={{paddingVertical:8,paddingHorizontal:9,borderRadius:10,backgroundColor:cameraTimerDelay===seconds?"#ff315f":"#29283d",marginBottom:5}}><Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{seconds} seconds {cameraTimerDelay===seconds?"✓":""}</Text></TouchableOpacity>)}
+                      {[3,5,10].map(seconds=><TouchableOpacity key={seconds} onPress={()=>{setCameraTimerDelay(seconds);setCameraTimerEnabled(true);setShowCameraTimerMenu(false);}} style={{paddingVertical:8,paddingHorizontal:9,borderRadius:10,backgroundColor:cameraTimerDelay===seconds?"#ff315f":"#29283d",marginBottom:5}}><Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{seconds} seconds {cameraTimerDelay===seconds?"✓":""}</Text></TouchableOpacity>)}
                     </View>}
                     {showBrightnessControl&&<View onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} onResponderMove={e=>setCameraBrightness(Math.max(-0.45,Math.min(0.45,0.45-e.nativeEvent.locationY/130*0.9)))} style={{height:126,width:27,borderRadius:15,backgroundColor:"#ffffff66",alignItems:"center",justifyContent:"center"}}>
                       <View style={{width:24,height:8,borderRadius:5,backgroundColor:"#fff",borderWidth:1,borderColor:"#333",transform:[{translateY:-cameraBrightness/0.9*63}]}}/>
@@ -5893,7 +5922,7 @@ function AppContent() {
 
   function renderProfile() {
     const viewingOther=!!selectedProfileId&&selectedProfileId!==user?.id;
-    const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{username,bio,location,profileImage,coverImage};
+    const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{username,bio,location,profileImage,coverImage,coverVideoUrl};
     const shownUsername=shownProfile.username||"User";
     const profileIsBlocked=viewingOther&&(blockedUsers.some(item=>item.id===selectedProfileId)||!!blockedByUsers[selectedProfileId]);
     const shownPosts=viewingOther?(profileIsBlocked?[]:posts.filter(post=>post.ownerId===selectedProfileId&&post.privacy!=="Private"&&isRealVideoPost(post))):myPosts;
@@ -6143,7 +6172,9 @@ function AppContent() {
               <Text style={styles.imagePickerText} translate>＋ Choose Cover Image</Text>
             )}
           </TouchableOpacity>
-          <Button title="Change Cover Image" secondary onPress={chooseCoverImage}/>
+          <Button title="Choose Cover Image (Gallery)" secondary onPress={chooseCoverImage}/>
+          <Button title="Choose Cover Video (Gallery)" secondary onPress={chooseCoverVideo}/>
+          <Button title="Use My Profile Video" secondary onPress={chooseCoverFromMyVideos}/>
 
           <Text style={styles.fieldLabel} translate>Profile Image</Text>
           <TouchableOpacity style={styles.editAvatarPreview} onPress={chooseProfileImage}>
