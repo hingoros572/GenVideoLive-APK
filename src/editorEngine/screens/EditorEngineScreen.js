@@ -34,7 +34,6 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const timelineScrollRef = useRef(null);
   const timelineViewportWidth = Math.max(1, Dimensions.get("window").width - 14);
   const timelineCenterPadding = Math.max(0, timelineViewportWidth / 2 - 76);
-  const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + timelineViewportWidth / 2;
   const lastLibrarySongId = useRef(null);
   const videoMoveAccum = useRef({});
   const audioSounds = useRef(new Map());
@@ -96,6 +95,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
   const timelineDurationMs = Math.max(state.durationMs, ...state.audioTracks.map(track => (Number(track.startAtMs) || 0) + Math.max(0, Number(track.trimEndMs ?? track.durationMs ?? 0) - Number(track.trimStartMs || 0))));
+  const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + timelineViewportWidth / 2;
   const updatePlayheadFromScroll = event => {
     const offset = Math.max(0, Number(event?.nativeEvent?.contentOffset?.x) || 0);
     const timeMs = Math.min(timelineDurationMs, Math.round(offset / Math.max(1, pixelsPerSecond) * 1000));
