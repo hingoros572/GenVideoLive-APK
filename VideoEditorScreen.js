@@ -142,6 +142,14 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
   }catch(e){setCaptionStatus("Translation nahi ho saki.");Alert.alert("Translation Error",e?.message||"Translation service se rabta nahi ho saka.");}
   finally{setCaptionBusy(false);}
  }
+ const autoCaptionSourceRef=useRef("");
+ useEffect(()=>{
+  if(!source||!(duration>0)||texts.length||captionBusy||autoCaptionSourceRef.current===source)return;
+  autoCaptionSourceRef.current=source;
+  // Automatically create synchronized AI captions once for each newly opened video.
+  generateAICaptions();
+ },[source,duration]);
+ 
  function splitVideoAtPlayhead(){
   const t=Math.max(0,position);const seg=effectiveSegments.find(x=>t>x.timelineStart+.05&&t<x.timelineStart+(x.clipEnd-x.clipStart)-.05);
   if(!seg)return Alert.alert("Split point","Playhead ko video clip ke beech mein rakhein.");
@@ -173,9 +181,10 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
  }
 
  const pxPerSecond=64;
- const timelineDuration=Math.max(10,duration||Number(end)||10);
- const timelineWidth=Math.max(SW-24,timelineDuration*pxPerSecond+24);
- const timelineTicks=Array.from({length:Math.ceil(timelineDuration)+1},(_,i)=>i);
+ // Timeline starts at zero and its final point is the real video duration (not an artificial 10-second minimum).
+ const timelineDuration=Math.max(.1,Number(duration)||Number(end)||.1);
+ const timelineWidth=Math.max(SW-24,timelineDuration*pxPerSecond);
+ const timelineTicks=[...Array.from({length:Math.floor(timelineDuration)+1},(_,i)=>i),...(timelineDuration-Math.floor(timelineDuration)>.05?[timelineDuration]:[])];
  const editorCategories=[{label:"Edit",icon:"✂"},{label:"Sound",icon:"♫"},{label:"Audio Library",icon:"♫"},{label:"Audio Layer",icon:"▤"},{label:"Text",icon:"Aa"},{label:"Effects",icon:"✦"},{label:"Magic",icon:"✧"},{label:"Captions",icon:"▤"},{label:"Overlay",icon:"▧"},{label:"Stickers",icon:"▣"},{label:"Filters",icon:"◉"},{label:"Adjust",icon:"☷"},{label:"Sound sync",icon:"♫"},{label:"Capture",icon:"◎"},{label:"Video quality",icon:"HD"},{label:"Remove BG",icon:"◉"},{label:"AI remove",icon:"✧"},{label:"AI expand",icon:"⛶"},{label:"AI remix",icon:"✦"}];
  const selectedImage=images.find(x=>x.id===selectedId)||null;
  const playheadOffset=0;
