@@ -480,6 +480,12 @@ function ReelCard({
   const heartScale = useRef(new Animated.Value(0.35)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const [showReactionPicker,setShowReactionPicker] = useState(false);
+  const [captionTime,setCaptionTime] = useState(0);
+  const [captionsVisible,setCaptionsVisible] = useState(true);
+  const subtitleSegments = Array.isArray(reel.subtitles) ? reel.subtitles : [];
+  const activeSubtitle = captionsVisible && reel.aiSubtitlesEnabled && reel.aiSubtitleStatus === "ready"
+    ? subtitleSegments.find(segment => captionTime >= Number(segment.start || 0) && captionTime < Number(segment.end || 0))
+    : null;
 
   function handleVideoTouchStart(event) {
     const {pageX,pageY} = event.nativeEvent;
@@ -523,6 +529,7 @@ function ReelCard({
           volume={isActive&&autoplayEnabled?1:0}
           isLooping
           useNativeControls={false}
+          onPlaybackStatusUpdate={status=>{if(status?.isLoaded&&Number.isFinite(status.positionMillis))setCaptionTime(status.positionMillis/1000);}}
         />
       ) : reel.photoUrls?.length ? (
         <Image source={{uri:reel.photoUrls[0]}} style={styles.reelVideo} resizeMode="contain"/>
@@ -551,6 +558,19 @@ function ReelCard({
       {showViews&&(
         <View style={styles.reelViewBadge}>
           <Text style={styles.reelViewText}>◉ {Object.keys(reel.viewsByUser||{}).length}</Text>
+        </View>
+      )}
+
+      {reel.videoUrl && reel.aiSubtitlesEnabled && reel.aiSubtitleStatus === "ready" && (
+        <View style={{position:"absolute",left:16,right:88,bottom:146,zIndex:8,alignItems:"center"}} pointerEvents="box-none">
+          <TouchableOpacity onPress={()=>setCaptionsVisible(value=>!value)} style={{alignSelf:"flex-end",backgroundColor:"rgba(0,0,0,0.58)",paddingHorizontal:10,paddingVertical:5,borderRadius:14,marginBottom:6}}>
+            <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionsVisible?"CC ON":"CC OFF"}</Text>
+          </TouchableOpacity>
+          {!!activeSubtitle?.text && captionsVisible && (
+            <View style={{maxWidth:"100%",backgroundColor:"rgba(0,0,0,0.78)",paddingHorizontal:13,paddingVertical:8,borderRadius:9,borderWidth:1,borderColor:"rgba(255,255,255,0.2)"}}>
+              <Text style={{color:"#fff",fontSize:18,fontWeight:"900",textAlign:/[\u0600-\u06FF]/.test(activeSubtitle.text)?"right":"center",writingDirection:/[\u0600-\u06FF]/.test(activeSubtitle.text)?"rtl":"ltr",lineHeight:27}}>{activeSubtitle.text}</Text>
+            </View>
+          )}
         </View>
       )}
 
@@ -1077,8 +1097,8 @@ function AppContent() {
   const [allowComments,setAllowComments] = useState(true);
   const [allowReuse,setAllowReuse] = useState(true);
   const [videoLanguage,setVideoLanguage] = useState("English");
-  const [aiSubtitlesEnabled,setAiSubtitlesEnabled] = useState(false);
-  const [subtitleLanguage,setSubtitleLanguage] = useState("Original");
+  const [aiSubtitlesEnabled,setAiSubtitlesEnabled] = useState(true);
+  const [subtitleLanguage,setSubtitleLanguage] = useState("Urdu");
   const [aiGenerated,setAiGenerated] = useState(false);
   const [saveAsDraft,setSaveAsDraft] = useState(false);
 
