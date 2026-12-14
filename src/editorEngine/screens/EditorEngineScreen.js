@@ -22,6 +22,7 @@ const formatTime = ms => {
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const [playing, setPlaying] = useState(false);
+  const videoPlayer = useRef(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [deviceAudioVisible, setDeviceAudioVisible] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState(0);
@@ -183,6 +184,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
         if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
         setTrimStart(0); setTrimEnd(clip.durationMs); setSettingsVisible(true); return;
       }
+      if (action.id === "volume" && !state.selectedAudioId && clip) { setSettingsVisible(true); return; }
       if (action.id === "volume" || action.id === "fade" || action.id === "sync" || action.id === "audioTrim") {
         if (!audio) return Alert.alert("Audio", "Pehle audio track add karein.");
         setAudioTrimStart(audio.trimStartMs || 0);
@@ -206,6 +208,25 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       dispatch({ type:"UPDATE_CLIP", id:activeClip.id, patch:trimmed });
       setSettingsVisible(false);
     } catch (error) { Alert.alert("Trim", error.message); }
+  };
+
+  const changeVideoVolume = amount => {
+    if (!activeClip) return;
+    dispatch({ type:"UPDATE_CLIP", id:activeClip.id, patch:{ volume:Math.max(0,Math.min(1,Number(activeClip.volume ?? 1)+amount)) } });
+  };
+
+  const togglePlayback = async () => {
+    if (playing) { setPlaying(false); return; }
+    if (state.durationMs > 0 && playbackPosition >= state.durationMs - 80) {
+      const first = state.clips[0];
+      const startAt = first?.timelineStartMs || 0;
+      setPlaybackPosition(startAt);
+      dispatch({ type:"SET_PLAYHEAD", timeMs:startAt });
+      if (first?.id) dispatch({ type:"SELECT_CLIP", id:first.id });
+      await videoPlayer.current?.setPositionAsync(first?.sourceStartMs || 0).catch(() => {});
+      await syncAudioAt(startAt, true);
+    }
+    setPlaying(true);
   };
 
   const changeAudioVolume = amount => {
@@ -258,7 +279,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
 
       <View style={styles.previewArea}>
         {previewClip?.uri ? (
-          <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
+          <Video ref={videoPlayer} key={previewClip.id} source={{ uri:previewClip.uri }} volume={Math.max(0,Math.min(1,Number(previewClip.volume ?? 1)))} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
             onLoad={status => { const actualDuration = Number(status?.durationMillis || 0); if (actualDuration > 0) { const supplied = Number(previewClip.durationMs || 0); const normalized = supplied > 0 && supplied < actualDuration / 100 ? supplied * 1000 : supplied; const correctedDuration = normalized > 0 ? Math.min(actualDuration, normalized) : actualDuration; const shouldAdoptActualDuration = !previewClip.isTrimmed && Number(previewClip.sourceStartMs || 0) === 0; const finalDuration = shouldAdoptActualDuration ? actualDuration : correctedDuration; if (Number(previewClip.originalDurationMs || 0) !== actualDuration || Number(previewClip.durationMs || 0) !== finalDuration) dispatch({ type:"UPDATE_CLIP", id:previewClip.id, patch:{ originalDurationMs:actualDuration, durationMs:finalDuration } }); } }}
             initialStatus={{ positionMillis:previewClip.sourceStartMs || 0 }}
             shouldPlay={playing} isLooping={false} useNativeControls={false}
@@ -292,7 +313,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.transport}>
-        <TouchableOpacity onPress={() => setPlaying(!playing)}><Text style={styles.transportText}>{playing ? "Ⅱ" : "▶"}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={togglePlayback}><Text style={styles.transportText}>{playing ? "Ⅱ" : "▶"}</Text></TouchableOpacity>
         <Text style={styles.time}>{formatTime(playbackPosition)} / {formatTime(state.durationMs)}</Text>
         <TouchableOpacity onPress={addVideos}><Text style={styles.addVideo}>＋ Video</Text></TouchableOpacity>
       </View>
@@ -321,7 +342,15 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
             <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
           </View>
-          {state.selectedSubTool === "trim" && activeClip ? (
+          {state.selectedSubTool === "volume" && !state.selectedAudioId && activeClip ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Video Volume {Math.round((activeClip.volume ?? 1)*100)}%</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:0}})}><Text style={styles.settingText}>Mute</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:1}})}><Text style={styles.settingText}>100%</Text></TouchableOpacity>
+            </View>
+          ) : state.selectedSubTool === "trim" && activeClip ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Start {formatTime(trimStart)}</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
