@@ -7,7 +7,7 @@ import { EDITOR_TOOLS } from "../config/toolRegistry";
 import InlineToolRail from "../components/InlineToolRail";
 import TimelineTrack from "../components/TimelineTrack";
 import { splitClip, trimClip, duplicateClip } from "../features/cut/cutEngine";
-import { pickAudioTracks } from "../features/audio/audioPicker";
+import { pickAudioGalleryTracks } from "../features/audio/audioPicker";
 import { createAudioTrack, updateAudioTrack } from "../features/audio/audioEngine";
 import { trimAudioTrack, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
@@ -22,7 +22,7 @@ const formatTime = ms => {
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const [playing, setPlaying] = useState(false);
-  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);\n  const [deviceAudioVisible, setDeviceAudioVisible] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState(0);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
@@ -54,12 +54,12 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     dispatch({ type:"ADD_CLIPS", clips });
   }, []);
 
-  const addAudio = useCallback(async () => {
+  const addAudioFromGallery = useCallback(async () => {
     try {
-      const tracks = await pickAudioTracks();
+      const tracks = await pickAudioGalleryTracks();
       if (tracks.length) dispatch({ type:"ADD_AUDIO_TRACKS", tracks });
     } catch (error) {
-      Alert.alert("Audio import", error.message || "Audio files select nahi ho sakin.");
+      Alert.alert("Audio Gallery", error.message || "Audio ya video file import nahi ho saki.");
     }
   }, []);
 
@@ -160,12 +160,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     const clip = state.clips.find(c => c.id === state.selectedClipId) || state.clips[0];
     const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
     try {
-      if (action.id === "library") { onPickAudio?.(); return; }
-      if (action.id === "addAudio" || action.id === "multiAudio") {
-        if (onPickAudio) onPickAudio({ multiple:true, action:action.id });
-        else await addAudio();
-        return;
-      }
+      if (action.id === "addAudio") { setDeviceAudioVisible(true); return; }
       if (action.id === "split") {
         if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
         const localPosition = playbackPosition - (clip.timelineStartMs || 0);
@@ -367,6 +362,27 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
         </View>
       )}
 
+
+      <Modal visible={deviceAudioVisible} transparent animationType="slide" onRequestClose={() => setDeviceAudioVisible(false)}>
+        <View style={styles.audioModalBackdrop}>
+          <View style={styles.audioModal}>
+            <View style={styles.audioModalHeader}>
+              <Text style={styles.audioModalTitle}>DEVICE AUDIO</Text>
+              <TouchableOpacity onPress={() => setDeviceAudioVisible(false)}><Text style={styles.audioModalClose}>✕</Text></TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.audioChoice} onPress={() => { setDeviceAudioVisible(false); onPickAudio?.(); }}>
+              <Text style={styles.audioChoiceIcon}>♫</Text>
+              <View style={styles.audioChoiceCopy}><Text style={styles.audioChoiceTitle}>Audio Library</Text><Text style={styles.audioChoiceHint}>App ke songs sun kar select karein</Text></View>
+              <Text style={styles.audioChoiceArrow}>›</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.audioChoice} onPress={() => { setDeviceAudioVisible(false); addAudioFromGallery(); }}>
+              <Text style={styles.audioChoiceIcon}>▣</Text>
+              <View style={styles.audioChoiceCopy}><Text style={styles.audioChoiceTitle}>Audio Gallery</Text><Text style={styles.audioChoiceHint}>Mobile se audio ya video file select karein</Text></View>
+              <Text style={styles.audioChoiceArrow}>›</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <InlineToolRail activeTool={state.activeTool} selectedSubTool={state.selectedSubTool} onToolPress={handleTool} onSubToolPress={handleSubTool} />
       <View style={styles.systemHint}><Text style={styles.systemHintText}>Editor controls screen par hain — exported video ka hissa nahi.</Text></View>
     </View>
@@ -398,6 +414,17 @@ const styles = StyleSheet.create({
   adjustButton:{backgroundColor:"#34344b",paddingHorizontal:8,paddingVertical:7,borderRadius:6},
   applyButton:{backgroundColor:"#b72b85",paddingHorizontal:12,paddingVertical:7,borderRadius:6},
   pendingText:{color:"#aaaabd",fontSize:10,paddingVertical:7},
+  audioModalBackdrop:{flex:1,backgroundColor:"#000000aa",justifyContent:"flex-end"},
+  audioModal:{backgroundColor:"#1c1c2b",borderTopLeftRadius:20,borderTopRightRadius:20,padding:16,paddingBottom:28,borderTopWidth:1,borderColor:"#ff4fc8"},
+  audioModalHeader:{height:42,flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8},
+  audioModalTitle:{color:"#fff",fontSize:13,fontWeight:"900",letterSpacing:1},
+  audioModalClose:{color:"#ff70d4",fontSize:20,padding:6},
+  audioChoice:{minHeight:72,backgroundColor:"#25253a",borderRadius:12,borderWidth:1,borderColor:"#39364c",marginTop:9,paddingHorizontal:13,flexDirection:"row",alignItems:"center"},
+  audioChoiceIcon:{width:42,color:"#ff70d4",fontSize:25,fontWeight:"900"},
+  audioChoiceCopy:{flex:1},
+  audioChoiceTitle:{color:"#fff",fontSize:13,fontWeight:"800"},
+  audioChoiceHint:{color:"#aaaabd",fontSize:10,marginTop:4},
+  audioChoiceArrow:{color:"#ff70d4",fontSize:25,paddingHorizontal:5},
   systemHint:{height:19,alignItems:"center",justifyContent:"center",backgroundColor:"#10101a"},
   systemHintText:{color:"#77778e",fontSize:8}
 });
