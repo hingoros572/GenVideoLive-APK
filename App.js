@@ -4746,37 +4746,45 @@ function AppContent() {
             }}
             scrollEventThrottle={16}
           >
-            {visibleReels.map((reel,index)=>(
-              <ReelCard
-                key={reel.id}
-                reel={reel}
-                height={reelHeight}
-                showViews={false}
-                isActive={page==="Home"&&index===activeReelIndex}
-                autoplayEnabled={!dataSaver&&autoPlayVideos}
-                liked={!!liked[reel.id]}
-                saved={!!saved[reel.id]}
-                likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
-                commentCount={commentCounts[reel.id]||0}
-                saveCount={saveCounts[reel.id]||0}
-                following={!!(reel.ownerId&&following[reel.ownerId])}
-                onLike={()=>toggleLike(reel.id)}
-                onDoubleLike={()=>{if(!liked[reel.id]) toggleLike(reel.id);}}
-                onSave={()=>toggleSave(reel.id)}
-                onFollow={()=>toggleFollow(reel)}
-                onComment={()=>openComments(reel)}
-                onQuickReaction={(emoji)=>postQuickReaction(reel,emoji)}
-                shareCount={shareCounts[reel.id]||0}
-                repostCount={repostCounts[reel.id]||0}
-                reposted={!!myReposts[reel.id]}
-                onShare={()=>shareReel(reel)}
-                onRepost={()=>toggleRepost(reel)}
-                onSound={()=>openSound(reel)}
-                onOpenProfile={openUserProfile}
-                isOwner={reel.ownerId===user?.id}
-                onDelete={()=>openVideoDetails(reel)}
-              />
-            ))}
+            {visibleReels.map((reel,index)=>{
+              // Keep only the current reel and its immediate neighbours mounted.
+              // The next reel is prepared in advance; distant videos do not all
+              // create native players or compete for network/RAM resources.
+              const shouldMountPlayer=Math.abs(index-activeReelIndex)<=1;
+              return shouldMountPlayer?(
+                <ReelCard
+                  key={reel.id}
+                  reel={reel}
+                  height={reelHeight}
+                  showViews={false}
+                  isActive={page==="Home"&&index===activeReelIndex}
+                  autoplayEnabled={!dataSaver&&autoPlayVideos}
+                  liked={!!liked[reel.id]}
+                  saved={!!saved[reel.id]}
+                  likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
+                  commentCount={commentCounts[reel.id]||0}
+                  saveCount={saveCounts[reel.id]||0}
+                  following={!!(reel.ownerId&&following[reel.ownerId])}
+                  onLike={()=>toggleLike(reel.id)}
+                  onDoubleLike={()=>{if(!liked[reel.id]) toggleLike(reel.id);}}
+                  onSave={()=>toggleSave(reel.id)}
+                  onFollow={()=>toggleFollow(reel)}
+                  onComment={()=>openComments(reel)}
+                  onQuickReaction={(emoji)=>postQuickReaction(reel,emoji)}
+                  shareCount={shareCounts[reel.id]||0}
+                  repostCount={repostCounts[reel.id]||0}
+                  reposted={!!myReposts[reel.id]}
+                  onShare={()=>shareReel(reel)}
+                  onRepost={()=>toggleRepost(reel)}
+                  onSound={()=>openSound(reel)}
+                  onOpenProfile={openUserProfile}
+                  isOwner={reel.ownerId===user?.id}
+                  onDelete={()=>openVideoDetails(reel)}
+                />
+              ):(
+                <View key={reel.id} style={{height:reelHeight,backgroundColor:"#000"}}/>
+              );
+            })}}
 
             {visibleReels.length===0&&(
               <View style={[styles.emptyFeed,{height:reelHeight}]}>
