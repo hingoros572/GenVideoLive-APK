@@ -9,7 +9,7 @@ import TimelineTrack from "../components/TimelineTrack";
 import { splitClip, trimClip, duplicateClip } from "../features/cut/cutEngine";
 import { pickAudioGalleryTracks } from "../features/audio/audioPicker";
 import { createAudioTrack, updateAudioTrack } from "../features/audio/audioEngine";
-import { trimAudioTrack, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
+import { trimAudioTrack, splitAudioTrackAt, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -164,11 +164,25 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
     try {
       if (action.id === "addAudio") { setDeviceAudioVisible(true); return; }
+      if (action.id === "split" && state.activeTool === "audio") {
+        if (!audio) return Alert.alert("Audio Split", "Pehle audio track select karein.");
+        const range = getAudioTimelineRange(audio);
+        if (playbackPosition <= range.startMs || playbackPosition >= range.endMs) return Alert.alert("Audio Split", "Playhead ko selected audio track ke andar rakhein, phir Split dabayein.");
+        const sourceSplitMs = (audio.trimStartMs || 0) + (playbackPosition - range.startMs);
+        const pieces = splitAudioTrackAt(audio, sourceSplitMs, uid("audio"));
+        dispatch({ type:"REPLACE_AUDIO_WITH_SPLIT", id:audio.id, tracks:pieces });
+        dispatch({ type:"SELECT_AUDIO", id:pieces[1].id });
+        dispatch({ type:"SET_SUB_TOOL", subTool:"audioTrim" });
+        setAudioTrimStart(pieces[1].trimStartMs);
+        setAudioTrimEnd(pieces[1].trimEndMs);
+        setSettingsVisible(true);
+        return;
+      }
       if (action.id === "split") {
         if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
         const localPosition = playbackPosition - (clip.timelineStartMs || 0);
-        const splitAt = localPosition > 0 && localPosition < clip.durationMs ? localPosition : Math.floor(clip.durationMs/2);
-        const pieces = splitClip(clip, splitAt);
+        if (localPosition <= 0 || localPosition >= clip.durationMs) return Alert.alert("Cut", "Playhead ko selected video ke andar rakhein.");
+        const pieces = splitClip(clip, localPosition);
         dispatch({ type:"REPLACE_CLIP_WITH_SPLIT", id:clip.id, clips:pieces });
         return;
       }
