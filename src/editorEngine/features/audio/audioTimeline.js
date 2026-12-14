@@ -44,3 +44,28 @@ export function getAudioGainAt(track, sourceTimeMs) {
   const fadeOutGain = fadeOut ? Math.min(1, (end - time) / fadeOut) : 1;
   return volume * Math.max(0, Math.min(fadeInGain, fadeOutGain));
 }
+
+export function splitAudioTrackAt(track, sourceSplitMs, newId) {
+  const start = Math.max(0, Number(track.trimStartMs) || 0);
+  const end = Math.max(start, Number(track.trimEndMs ?? track.durationMs) || 0);
+  const split = Number(sourceSplitMs);
+  if (!Number.isFinite(split) || split <= start || split >= end) {
+    throw new Error("Audio split point selected audio ke darmiyan hona chahiye.");
+  }
+  const timelineStart = Math.max(0, Number(track.startAtMs) || 0);
+  const left = {
+    ...track,
+    id: String(track.id) + "_a_" + Math.round(split),
+    trimStartMs: start,
+    trimEndMs: split
+  };
+  const right = {
+    ...track,
+    id: newId,
+    name: (track.name || "Audio") + " (2)",
+    startAtMs: timelineStart + (split - start),
+    trimStartMs: split,
+    trimEndMs: end
+  };
+  return [left, right];
+}
