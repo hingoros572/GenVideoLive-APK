@@ -238,12 +238,11 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     }
   };
 
-  const applyTrim = () => {
+  const updateVideoTrim = (nextStart, nextEnd) => {
     if (!activeClip) return;
     try {
-      const trimmed = trimClip(activeClip, trimStart, trimEnd);
+      const trimmed = trimClip(activeClip, nextStart, nextEnd);
       dispatch({ type:"UPDATE_CLIP", id:activeClip.id, patch:trimmed });
-      setSettingsVisible(false);
     } catch (error) { Alert.alert("Trim", error.message); }
   };
 
@@ -278,12 +277,11 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch:next });
   };
 
-  const applyAudioTrim = () => {
+  const updateAudioTrim = (nextStart, nextEnd) => {
     if (!activeAudio) return;
     try {
-      const patch = trimAudioTrack(activeAudio, audioTrimStart, audioTrimEnd);
+      const patch = trimAudioTrack(activeAudio, nextStart, nextEnd);
       dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch });
-      setSettingsVisible(false);
     } catch (error) { Alert.alert("Audio Trim", error.message); }
   };
 
@@ -440,11 +438,10 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
           ) : state.selectedSubTool === "trim" && activeClip ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Start {formatTime(trimStart)}</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>Math.min(trimEnd-500,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>Math.min(activeClip.durationMs,v-500))}><Text style={styles.settingText}>End −</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>Math.min(activeClip.durationMs,v+500))}><Text style={styles.settingText}>End +</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.applyButton} onPress={applyTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>{const n=Math.max(0,Math.min(trimEnd-500,v-500));updateVideoTrim(n,trimEnd);return n;})}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>{const n=Math.min(trimEnd-500,v+500);updateVideoTrim(n,trimEnd);return n;})}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>{const n=Math.max(trimStart+500,v-500);updateVideoTrim(trimStart,n);return n;})}><Text style={styles.settingText}>End −</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>{const n=Math.min(activeClip.durationMs,v+500);updateVideoTrim(trimStart,n);return n;})}><Text style={styles.settingText}>End +</Text></TouchableOpacity>
             </View>
           ) : (["volume","sync"].includes(state.selectedSubTool) && activeAudio) ? (
             <View style={styles.settingRow}>
@@ -457,13 +454,12 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             </View>
           ) : state.selectedSubTool === "audioTrim" && activeAudio ? (
             <View style={styles.settingRow}>
-              <Text style={styles.settingText}>Start {formatTime(audioTrimStart)}</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.min(audioTrimEnd-100,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
-              <Text style={styles.settingText}>End {formatTime(audioTrimEnd)}</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.max(audioTrimStart+100,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.min(activeAudio.durationMs,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.applyButton} onPress={applyAudioTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Start {formatTime(activeAudio.trimStartMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>{const n=Math.max(0,(activeAudio.trimStartMs||0)-500);updateAudioTrim(n,activeAudio.trimEndMs??activeAudio.durationMs);setAudioTrimStart(n);}}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>{const n=Math.min((activeAudio.trimEndMs??activeAudio.durationMs)-100,(activeAudio.trimStartMs||0)+500);updateAudioTrim(n,activeAudio.trimEndMs??activeAudio.durationMs);setAudioTrimStart(n);}}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <Text style={styles.settingText}>End {formatTime(activeAudio.trimEndMs??activeAudio.durationMs)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>{const n=Math.max((activeAudio.trimStartMs||0)+100,(activeAudio.trimEndMs??activeAudio.durationMs)-500);updateAudioTrim(activeAudio.trimStartMs||0,n);setAudioTrimEnd(n);}}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>{const n=Math.min(activeAudio.durationMs,(activeAudio.trimEndMs??activeAudio.durationMs)+500);updateAudioTrim(activeAudio.trimStartMs||0,n);setAudioTrimEnd(n);}}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
             </View>
           ) : state.selectedSubTool === "fade" && activeAudio ? (
             <View style={styles.settingRow}>
@@ -532,7 +528,7 @@ const styles = StyleSheet.create({
   settingRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:4},
   settingText:{color:"#fff",fontSize:9,fontWeight:"700"},
   adjustButton:{backgroundColor:"#34344b",paddingHorizontal:8,paddingVertical:7,borderRadius:6},
-  applyButton:{backgroundColor:"#b72b85",paddingHorizontal:12,paddingVertical:7,borderRadius:6},
+
   pendingText:{color:"#aaaabd",fontSize:10,paddingVertical:7},
   audioModalBackdrop:{flex:1,backgroundColor:"#000000aa",justifyContent:"flex-end"},
   audioModal:{backgroundColor:"#1c1c2b",borderTopLeftRadius:20,borderTopRightRadius:20,padding:16,paddingBottom:28,borderTopWidth:1,borderColor:"#ff4fc8"},
