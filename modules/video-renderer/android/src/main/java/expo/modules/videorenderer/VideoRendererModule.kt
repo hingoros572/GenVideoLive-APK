@@ -1,6 +1,9 @@
 package expo.modules.videorenderer
 
 import android.net.Uri
+import android.media.MediaExtractor
+import android.media.MediaMuxer
+import java.nio.ByteBuffer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
@@ -102,6 +105,64 @@ class VideoRendererModule : Module() {
         promise.reject("E_MEDIA3_START", error.message ?: "Native export start nahi ho saka.", error)
       }
     }.runOnQueue(Queues.MAIN)
+
+
+    AsyncFunction("extractAudioFromVideo") {
+      sourceUri: String,
+      outputName: String,
+      promise: Promise ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("Android application context available nahi hai.")
+      val extractor = MediaExtractor()
+      var muxer: MediaMuxer? = null
+      var outputFile: File? = null
+      try {
+        extractor.setDataSource(context, Uri.parse(sourceUri), null)
+        var audioTrackIndex = -1
+        for (index in 0 until extractor.trackCount) {
+          val format = extractor.getTrackFormat(index)
+          val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+          if (mime.startsWith("audio/")) {
+            audioTrackIndex = index
+            break
+          }
+        }
+        if (audioTrackIndex < 0) throw IllegalArgumentException("Is video mein audio track nahi mili.")
+        val safeName = outputName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "extracted_audio" }
+        outputFile = File(context.cacheDir, "$safeName-${System.currentTimeMillis()}.m4a")
+        muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        extractor.selectTrack(audioTrackIndex)
+        val outputTrack = muxer.addTrack(extractor.getTrackFormat(audioTrackIndex))
+        muxer.start()
+        val maxInputSize = try {
+          extractor.getTrackFormat(audioTrackIndex).getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(256 * 1024)
+        } catch (_: Exception) { 1024 * 1024 }
+        val buffer = ByteBuffer.allocate(maxInputSize)
+        val info = android.media.MediaCodec.BufferInfo()
+        while (true) {
+          buffer.clear()
+          val sampleSize = extractor.readSampleData(buffer, 0)
+          if (sampleSize < 0) break
+          info.offset = 0
+          info.size = sampleSize
+          info.presentationTimeUs = extractor.sampleTime
+          info.flags = extractor.sampleFlags
+          muxer.writeSampleData(outputTrack, buffer, info)
+          if (!extractor.advance()) break
+        }
+        muxer.stop()
+        muxer.release()
+        muxer = null
+        extractor.release()
+        promise.resolve(Uri.fromFile(outputFile).toString())
+      } catch (error: Exception) {
+        try { muxer?.stop() } catch (_: Exception) {}
+        try { muxer?.release() } catch (_: Exception) {}
+        try { extractor.release() } catch (_: Exception) {}
+        outputFile?.let { if (it.exists()) it.delete() }
+        promise.reject("E_AUDIO_EXTRACT", error.message ?: "Video se audio extract nahi ho saki.", error)
+      }
+    }.runOnQueue(Queues.DEFAULT)
 
     AsyncFunction("cancelExport") {
       val transformer = activeTransformer ?: return@AsyncFunction false
