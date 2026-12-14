@@ -24,11 +24,11 @@ export default function InlineToolRail({ activeTool, selectedSubTool, onToolPres
   );
 }
 const styles = StyleSheet.create({
-  wrap:{height:64,backgroundColor:"#171725",borderTopWidth:1,borderTopColor:"#302d43",justifyContent:"center"},
+  wrap:{height:82,backgroundColor:"#08080d",borderTopWidth:1,borderTopColor:"#302d43",justifyContent:"center",paddingBottom:4},
   row:{alignItems:"center",paddingHorizontal:7},
-  item:{height:52,minWidth:53,paddingHorizontal:7,alignItems:"center",justifyContent:"center",borderRadius:9,marginHorizontal:2},
+  item:{height:64,minWidth:57,paddingHorizontal:7,alignItems:"center",justifyContent:"center",borderRadius:9,marginHorizontal:2},
   active:{backgroundColor:"#45223f",borderWidth:1,borderColor:"#ff4fc8"},
-  icon:{fontSize:19,color:"#ffffff",fontWeight:"700"},
+  icon:{fontSize:22,color:"#ffffff",fontWeight:"700"},
   label:{fontSize:9,color:"#aaaabd",marginTop:2,fontWeight:"700"},
   activeText:{color:"#ff70d4"},
   subItem:{height:38,paddingHorizontal:11,justifyContent:"center",borderRadius:18,backgroundColor:"#25253a",marginHorizontal:3,borderWidth:1,borderColor:"#39364c"},
