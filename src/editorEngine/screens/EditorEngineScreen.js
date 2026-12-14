@@ -349,7 +349,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
             <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
           </View>
-          {state.selectedAudioId && activeAudio ? (
+          {state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
