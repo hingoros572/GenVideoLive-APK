@@ -44,10 +44,10 @@ export async function pickAudioGalleryTracks() {
     const mime = String(asset.mimeType || "");
     let uri = asset.uri;
     let name = asset.name || "Audio " + (index + 1);
-    if (mime.startsWith("video/") || /\\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(name)) {
-      uri = await extractAudioFromVideo(uri, name.replace(/\\.[^.]+$/, "") || "gallery_video_audio");
-      name = name.replace(/\\.[^.]+$/, "") + " · Extracted Audio";
-    } else if (!mime.startsWith("audio/") && !/\\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(name)) {
+    if (mime.startsWith("video/") || /\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(name)) {
+      uri = await extractAudioFromVideo(uri, name.replace(/\.[^.]+$/, "") || "gallery_video_audio");
+      name = name.replace(/\.[^.]+$/, "") + " · Extracted Audio";
+    } else if (!mime.startsWith("audio/") && !/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(name)) {
       throw new Error("Sirf audio ya video file select karein.");
     }
     const durationMs = await readAudioDuration(uri);
