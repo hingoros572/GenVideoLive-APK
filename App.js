@@ -6069,12 +6069,6 @@ function AppContent() {
 
     return (
       <ScrollView style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
-        <View style={styles.profileTopBar}>
-          <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
-          <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
-          {!viewingOther&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:27,color:C.white}} translate>☰</Text></TouchableOpacity>}
-        </View>
-
         <View style={styles.profileCoverWrap}>
           {shownProfile.coverVideoUrl ? (
             <Video source={{uri:shownProfile.coverVideoUrl}} style={styles.profileCoverImage} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>
@@ -6083,6 +6077,12 @@ function AppContent() {
           ) : (
             <View style={styles.profileCoverPlaceholder}/>
           )}
+          <View style={styles.profileCoverShade}/>
+        </View>
+        <View style={styles.profileTopBar}>
+          <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
+          <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
+          {!viewingOther&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Settings" style={styles.gearButton} onPress={()=>setPage("Settings")}><Text style={{fontSize:25,color:C.white}} translate>☰</Text></TouchableOpacity>}
         </View>
 
         <View style={styles.profileMain}>
@@ -7255,45 +7255,46 @@ const createStyles=()=>StyleSheet.create({
   progressFill:{height:9,backgroundColor:C.magenta,borderRadius:10},
   uploadHint:{color:C.gray,fontSize:11,textAlign:"center",marginTop:8},
   profilePageContent:{paddingBottom:22},
-  profileTopBar:{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:15},
-  profileTopIcon:{color:C.white,fontSize:30,width:35},
-  profileTopUsername:{color:C.white,fontWeight:"900",fontSize:17},
-  gearButton:{width:48,height:48,borderRadius:24,backgroundColor:C.card2,alignItems:"center",justifyContent:"center"},
-  profileCoverWrap:{height:155,width:"100%",backgroundColor:C.card2,overflow:"hidden"},
+  profileTopBar:{height:54,position:"absolute",top:0,left:0,right:0,zIndex:8,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:15,backgroundColor:"rgba(10,8,20,0.16)"},
+  profileTopIcon:{color:C.white,fontSize:32,width:38,textShadowColor:"#000",textShadowRadius:5},
+  profileTopUsername:{color:C.white,fontWeight:"900",fontSize:16,textShadowColor:"#000",textShadowRadius:5},
+  gearButton:{width:42,height:42,borderRadius:21,backgroundColor:"rgba(16,16,26,0.68)",borderWidth:1,borderColor:C.magenta,alignItems:"center",justifyContent:"center"},
+  profileCoverWrap:{height:205,width:"100%",backgroundColor:C.card2,overflow:"hidden"},
   profileCoverImage:{width:"100%",height:"100%",resizeMode:"cover"},
-  profileCoverPlaceholder:{flex:1,backgroundColor:"#25253a"},
-  profileMain:{alignItems:"center",paddingHorizontal:15,paddingTop:8},
-  profileAvatarBig:{width:104,height:104,borderRadius:52,backgroundColor:C.card2,borderWidth:2,borderColor:C.magenta,alignItems:"center",justifyContent:"center",overflow:"hidden",marginTop:-48},
+  profileCoverPlaceholder:{flex:1,backgroundColor:C.card2},
+  profileCoverShade:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(10,8,20,0.12)"},
+  profileMain:{alignItems:"flex-start",paddingHorizontal:18,paddingTop:10,position:"relative"},
+  profileAvatarBig:{position:"absolute",right:20,top:-62,width:104,height:104,borderRadius:52,backgroundColor:C.card2,borderWidth:3,borderColor:C.magenta,alignItems:"center",justifyContent:"center",overflow:"hidden",marginTop:0},
   profileAvatarImage:{width:"100%",height:"100%",resizeMode:"cover"},
-  profileName:{color:C.white,fontSize:20,fontWeight:"900",marginTop:10},
+  profileName:{color:C.white,fontSize:21,fontWeight:"900",marginTop:4,maxWidth:"65%"},
   profileEmail:{color:"#77778e",fontSize:11,marginTop:5},
   profileLocation:{color:C.gray,fontSize:12,marginTop:7},
-  profileBio:{color:C.gray,textAlign:"center",marginTop:8,lineHeight:19,paddingHorizontal:15},
-  statsRow:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",width:"100%",backgroundColor:C.card,borderRadius:15,paddingVertical:15,marginTop:18},
+  profileBio:{color:C.white,textAlign:"left",marginTop:9,lineHeight:20,paddingRight:8},
+  statsRow:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",width:"100%",backgroundColor:C.card,borderRadius:15,paddingVertical:14,marginTop:16,borderWidth:1,borderColor:C.magenta+"55"},
   stat:{alignItems:"center",flex:1},
   statNumber:{color:C.white,fontSize:18,fontWeight:"900"},
   statLabel:{color:C.gray,fontSize:10,marginTop:4},
   statDivider:{height:27,width:1,backgroundColor:"#39364c"},
-  profileButtons:{flexDirection:"row",width:"100%",gap:6,marginTop:14},
-  profileActionButton:{flex:1,backgroundColor:C.card2,borderRadius:8,paddingVertical:8,alignItems:"center",justifyContent:"center"},
-  profileActionButtonRed:{backgroundColor:"#d92f4b"},
-  profileActionText:{color:C.white,fontSize:10,fontWeight:"800"},
-  profileTabBar:{flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#302d43",marginTop:20},
+  profileButtons:{flexDirection:"row",width:"100%",gap:7,marginTop:14},
+  profileActionButton:{flex:1,backgroundColor:C.card2,borderRadius:12,paddingVertical:11,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:C.magenta},
+  profileActionButtonRed:{backgroundColor:C.magenta,borderColor:C.pink},
+  profileActionText:{color:C.white,fontSize:11,fontWeight:"900"},
+  profileTabBar:{flexDirection:"row",borderBottomWidth:1,borderBottomColor:C.magenta,marginTop:20,backgroundColor:C.card},
   profileTab:{flex:1,alignItems:"center",paddingVertical:12},
   profileTabText:{color:C.gray,fontSize:12,fontWeight:"700"},
   profileTabActive:{color:C.white},
-  profileTabUnderline:{position:"absolute",bottom:0,height:3,width:"55%",backgroundColor:C.pink,borderRadius:3},
+  profileTabUnderline:{position:"absolute",bottom:0,height:3,width:"55%",backgroundColor:C.magenta,borderRadius:3},
   videoGrid:{flexDirection:"row",flexWrap:"wrap"},
-  videoGridItem:{width:"33.333%",height:155,padding:1},
-  videoGridPlaceholder:{flex:1,backgroundColor:"#171725",alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  videoGridItem:{width:"33.333%",height:190,padding:1},
+  videoGridPlaceholder:{flex:1,backgroundColor:C.card2,alignItems:"center",justifyContent:"center",overflow:"hidden"},
   videoGridThumbnail:{...StyleSheet.absoluteFillObject,width:"100%",height:"100%",resizeMode:"cover"},
   videoGridNoThumbnail:{...StyleSheet.absoluteFillObject,backgroundColor:"#25253a"},
-  videoGridOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(0,0,0,0.28)",alignItems:"center",justifyContent:"center",padding:5},
+  videoGridOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(0,0,0,0.04)",alignItems:"center",justifyContent:"center",padding:5},
   videoGridPlay:{color:C.white,fontSize:27,textShadowColor:"#000",textShadowRadius:5},
   videoGridCaption:{color:C.white,fontSize:9,textAlign:"center",marginTop:5},
   videoGridViews:{color:C.magenta,fontSize:9,marginTop:4},
   videoGridViewBadge:{position:"absolute",left:6,bottom:6,backgroundColor:"rgba(0,0,0,0.48)",paddingHorizontal:5,paddingVertical:3,borderRadius:8},
-  videoGridViewText:{color:C.white,fontSize:9,fontWeight:"800"},
+  videoGridViewText:{color:C.white,fontSize:10,fontWeight:"900"},
   emptyProfileVideos:{alignItems:"center",justifyContent:"center",padding:35,minHeight:220},
   emptyProfileTitle:{color:C.white,fontSize:17,fontWeight:"900",marginTop:12,marginBottom:5},
   backText:{color:C.magenta,fontSize:18,fontWeight:"800",marginBottom:15},
