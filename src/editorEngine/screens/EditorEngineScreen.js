@@ -404,8 +404,8 @@ const styles = StyleSheet.create({
   transport:{height:38,backgroundColor:"#11111b",flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14},
   transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
   addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
-  timeline:{height:156,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
-  ruler:{height:25,position:"relative",alignItems:"center"},
+  timeline:{height:226,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
+  ruler:{height:34,position:"relative",alignItems:"center",justifyContent:"center",borderBottomWidth:1,borderBottomColor:"#242333"},
   rulerText:{color:"#77778e",fontSize:8},
   settings:{backgroundColor:"#1b1b2b",paddingHorizontal:9,paddingVertical:7,borderTopWidth:1,borderTopColor:"#39364c"},
   settingsHeader:{height:24,flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
@@ -426,6 +426,6 @@ const styles = StyleSheet.create({
   audioChoiceTitle:{color:"#fff",fontSize:13,fontWeight:"800"},
   audioChoiceHint:{color:"#aaaabd",fontSize:10,marginTop:4},
   audioChoiceArrow:{color:"#ff70d4",fontSize:25,paddingHorizontal:5},
-  systemHint:{height:19,alignItems:"center",justifyContent:"center",backgroundColor:"#10101a"},
-  systemHintText:{color:"#77778e",fontSize:8}
+  systemHint:{height:12,alignItems:"center",justifyContent:"center",backgroundColor:"#08080d"},
+  systemHintText:{color:"#77778e",fontSize:7}
 });
