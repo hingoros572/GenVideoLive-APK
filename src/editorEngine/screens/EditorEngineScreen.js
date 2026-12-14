@@ -184,7 +184,14 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
         if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
         setTrimStart(0); setTrimEnd(clip.durationMs); setSettingsVisible(true); return;
       }
-      if (action.id === "volume" && !state.selectedAudioId && clip) { setSettingsVisible(true); return; }
+      if (state.activeTool === "audio" && ["volume","fade","sync","audioTrim"].includes(action.id)) {
+        if (!audio) return Alert.alert("Audio", "Pehle audio track add karein.");
+        dispatch({ type:"SELECT_AUDIO", id:audio.id });
+        setAudioTrimStart(audio.trimStartMs || 0);
+        setAudioTrimEnd(audio.trimEndMs || audio.durationMs || 0);
+        setSettingsVisible(true); return;
+      }
+      if (action.id === "volume" && clip) { setSettingsVisible(true); return; }
       if (action.id === "volume" || action.id === "fade" || action.id === "sync" || action.id === "audioTrim") {
         if (!audio) return Alert.alert("Audio", "Pehle audio track add karein.");
         setAudioTrimStart(audio.trimStartMs || 0);
@@ -331,7 +338,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               onMove={(clip,dx)=>{const next=(videoMoveAccum.current[clip.id]||0)+dx;if(Math.abs(next)>=pixelsPerSecond*0.8){dispatch({type:"REORDER_CLIP",id:clip.id,direction:next>0?1:-1});videoMoveAccum.current[clip.id]=0;}else videoMoveAccum.current[clip.id]=next;}} onSelect={clip=>{dispatch({type:"SELECT_CLIP",id:clip.id});dispatch({type:"SET_TOOL",tool:"cut",firstSubTool:"volume"});dispatch({type:"SET_PLAYHEAD",timeMs:clip.timelineStartMs||0});setPlaybackPosition(clip.timelineStartMs||0);setPlaying(false);syncAudioAt(clip.timelineStartMs||0,false);setSettingsVisible(true);}} />
             {state.audioTracks.map((track,index)=><TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2?"#57406b":"#245a50"} selectedId={activeAudio?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,timelineDurationMs/1000*pixelsPerSecond)}
               onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((audio.trimEndMs||audio.durationMs)-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max((audio.trimStartMs||0)+250,Math.min(audio.durationMs,(audio.trimEndMs||audio.durationMs)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}}
-              onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item=>dispatch({type:"SELECT_AUDIO",id:item.id})}/>)}
+              onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item=>{dispatch({type:"SELECT_AUDIO",id:item.id});dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"volume"});setAudioTrimStart(item.trimStartMs||0);setAudioTrimEnd(item.trimEndMs||item.durationMs||0);setSettingsVisible(true);}}/>)}
             {!state.audioTracks.length&&<TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} contentWidth={Math.max(Dimensions.get("window").width-100,timelineDurationMs/1000*pixelsPerSecond)} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}}/>}
           </View>
         </ScrollView>
@@ -342,7 +349,22 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
             <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
           </View>
-          {!state.selectedAudioId && state.selectedClipId && activeClip ? (
+          {state.selectedAudioId && activeAudio ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:0})})}><Text style={styles.settingText}>Mute</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:1})})}><Text style={styles.settingText}>100%</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Fade In {formatTime(activeAudio.fadeInMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Fade Out {formatTime(activeAudio.fadeOutMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>{Alert.alert("Delete audio track","Is audio track ko delete karein?",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{dispatch({type:"REMOVE_AUDIO",id:activeAudio.id});setSettingsVisible(false);}}]);}}><Text style={styles.settingText}>Delete Audio</Text></TouchableOpacity>
+            </View>
+          ) : !state.selectedAudioId && state.selectedClipId && activeClip && state.selectedSubTool === "volume" ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Video Volume {Math.round((activeClip.volume ?? 1)*100)}%</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
