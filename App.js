@@ -517,7 +517,7 @@ function ReelCard({
         <Video
           source={{uri:reel.videoUrl}}
           style={styles.reelVideo}
-          resizeMode={ResizeMode.COVER}
+          resizeMode={ResizeMode.CONTAIN}
           shouldPlay={!!isActive&&autoplayEnabled}
           isMuted={!isActive||!autoplayEnabled}
           volume={isActive&&autoplayEnabled?1:0}
