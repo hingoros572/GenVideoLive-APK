@@ -83,20 +83,20 @@ export default function TimelineTrack({ title, items = [], tint = "#454565", onS
   );
 }
 const styles=StyleSheet.create({
- track:{height:62,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:"#29283a",paddingHorizontal:7},
+ track:{height:54,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:"#29283a",paddingHorizontal:7},
  title:{width:76,color:"#aaaabd",fontSize:10,fontWeight:"800"},
- timelineArea:{height:58,position:"relative",justifyContent:"center"},
- clip:{height:48,borderRadius:7,flexDirection:"row",alignItems:"center",overflow:"hidden",borderWidth:2,borderColor:"transparent",backgroundColor:"#28243a"},
+ timelineArea:{height:50,position:"relative",justifyContent:"center"},
+ clip:{height:40,borderRadius:7,flexDirection:"row",alignItems:"center",overflow:"hidden",borderWidth:2,borderColor:"transparent",backgroundColor:"#28243a"},
  selected:{borderColor:"#ff4fc8"},
- filmstrip:{height:44,flexDirection:"row",overflow:"hidden"},
- filmstripPlaceholder:{height:44,backgroundColor:"#4a3b60"},
- audioFill:{height:44,backgroundColor:"#245a50"},
+ filmstrip:{height:36,flexDirection:"row",overflow:"hidden"},
+ filmstripPlaceholder:{height:36,backgroundColor:"#4a3b60"},
+ audioFill:{height:36,backgroundColor:"#245a50"},
  bodyHit:{position:"absolute",left:9,right:9,top:0,bottom:0,justifyContent:"center"},
  clipText:{color:"#fff",fontSize:9,fontWeight:"800"},
  durationPill:{alignSelf:"flex-start",backgroundColor:"#10101acc",paddingHorizontal:3,borderRadius:3,position:"absolute",bottom:1,left:1},
  duration:{color:"#fff",fontSize:8,fontWeight:"700"},
  trimHandle:{position:"absolute",left:0,top:0,bottom:0,width:9,backgroundColor:"#ff4fc8",alignItems:"center",justifyContent:"center",zIndex:2},
  rightHandle:{left:undefined,right:0},
- handleLine:{width:2,height:22,borderRadius:2,backgroundColor:"#fff"},
+ handleLine:{width:2,height:18,borderRadius:2,backgroundColor:"#fff"},
  empty:{color:"#77778e",fontSize:11,paddingHorizontal:8}
 });
