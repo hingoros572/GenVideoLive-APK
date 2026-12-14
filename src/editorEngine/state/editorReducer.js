@@ -28,8 +28,8 @@ export function editorReducer(state, action) {
     case "SET_TOOL": return { ...state, activeTool: action.tool, selectedSubTool: action.firstSubTool || null };
     case "SET_SUB_TOOL": return { ...state, selectedSubTool: action.subTool };
     case "SET_PLAYHEAD": return { ...state, playheadMs: Math.max(0, Math.min(Number(action.timeMs) || 0, state.durationMs || Number(action.timeMs) || 0)) };
-    case "SELECT_CLIP": return { ...state, selectedClipId: action.id };
-    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id };
+    case "SELECT_CLIP": return { ...state, selectedClipId: action.id, selectedAudioId: null };
+    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id, selectedClipId: null };
     case "REORDER_CLIP": {
       const from = state.clips.findIndex(c => c.id === action.id);
       const to = Math.max(0, Math.min(state.clips.length - 1, from + action.direction));
