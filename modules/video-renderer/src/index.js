@@ -37,3 +37,9 @@ export function cancelNativeVideoExport() {
   const native = requireNativeModule("VideoRenderer");
   return native.cancelExport();
 }
+
+export async function extractAudioFromVideo(uri, name = "gallery_audio") {
+  if (!uri) throw new Error("Video URI missing hai.");
+  const native = requireNativeModule("VideoRenderer");
+  return native.extractAudioFromVideo(uri, name);
+}
