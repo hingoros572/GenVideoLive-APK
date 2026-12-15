@@ -14,15 +14,17 @@ function RoomContent({role,displayName,onEnd,onLeave}) {
   const room=useRoomContext();
   const [micOn,setMicOn]=useState(role==="host");
   const [cameraOn,setCameraOn]=useState(role==="host");
+  const [frontFacing,setFrontFacing]=useState(true);
   const [busy,setBusy]=useState(false);
-  const video=tracks.find(x=>isTrackReference(x)&&x.participant?.identity?.startsWith("host-"))||tracks.find(isTrackReference);
+  const video=tracks.find(x=>isTrackReference(x)&&(role==="host"?x.participant?.isLocal:!x.participant?.isLocal))||tracks.find(isTrackReference);
   const count=1+(room?.remoteParticipants?.size||0);
   useEffect(()=>{try{AudioSession.startAudioSession();}catch(_){}return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
   const mic=async()=>{if(role!=="host"||busy)return;setBusy(true);try{await room.localParticipant.setMicrophoneEnabled(!micOn);setMicOn(!micOn);}catch(e){Alert.alert("Microphone",e.message||"Mic change nahi hua.");}finally{setBusy(false);}};
   const cam=async()=>{if(role!=="host"||busy)return;setBusy(true);try{await room.localParticipant.setCameraEnabled(!cameraOn);setCameraOn(!cameraOn);}catch(e){Alert.alert("Camera",e.message||"Camera change nahi hua.");}finally{setBusy(false);}};
+  const flipCamera=async()=>{if(role!=="host"||busy||!cameraOn)return;setBusy(true);const nextFront=!frontFacing;try{const publication=room.localParticipant.getTrackPublication(Track.Source.Camera);const track=publication?.videoTrack||publication?.track;if(!track?.restartTrack)throw new Error("Camera switch abhi available nahi hai.");await track.restartTrack({facingMode:nextFront?"user":"environment"});setFrontFacing(nextFront);}catch(e){Alert.alert("Camera switch",e?.message||"Front/Back camera switch nahi hua.");}finally{setBusy(false);}};
   return <View style={{flex:1,backgroundColor:"#000"}}>
     <View style={{padding:14,backgroundColor:BG,flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#fff",fontWeight:"900"}}>{role==="host"?"🔴 LIVE BROADCAST":"🔴 WATCHING LIVE"}</Text><Text style={{color:GOLD,fontWeight:"900"}}>👁 {count}</Text></View>
-    <View style={{flex:1,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{video?<VideoTrack trackRef={video} style={{width:"100%",height:"100%"}}/>:<View style={{alignItems:"center",gap:10}}><ActivityIndicator color={PINK}/><Text style={{color:"#fff"}}>Live video connect ho rahi hai...</Text></View>}</View>
+    <View style={{flex:1,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{video?<VideoTrack trackRef={video} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={role==="host"&&frontFacing}/>:<View style={{alignItems:"center",gap:10}}><ActivityIndicator color={PINK}/><Text style={{color:"#fff"}}>{role==="host"?"Camera preview load ho raha hai...":"Live video connect ho rahi hai..."}</Text></View>}{role==="host"&&<TouchableOpacity onPress={flipCamera} disabled={busy||!cameraOn} style={{position:"absolute",top:16,right:16,backgroundColor:"#171725dd",borderWidth:1,borderColor:GOLD,borderRadius:22,paddingHorizontal:15,paddingVertical:11,opacity:busy||!cameraOn?0.55:1}}><Text style={{color:"#fff",fontWeight:"900"}}>↻ {frontFacing?"BACK CAMERA":"FRONT CAMERA"}</Text></TouchableOpacity>}</View>
     <View style={{padding:14,backgroundColor:BG,gap:12}}><Text style={{color:"#fff",fontWeight:"800"}}>{displayName||"Gen Video Live"}</Text>
     {role==="host"?<View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title={micOn?"MIC ON":"MIC OFF"} color="#39394d" onPress={mic} disabled={busy}/></View><View style={{flex:1}}><Btn title={cameraOn?"CAMERA ON":"CAMERA OFF"} color="#39394d" onPress={cam} disabled={busy}/></View><View style={{flex:1}}><Btn title="END LIVE" color="#b91c3c" onPress={onEnd}/></View></View>:<Btn title="LEAVE LIVE" color="#44445a" onPress={onLeave}/>}</View>
   </View>;
