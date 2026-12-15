@@ -6108,11 +6108,7 @@ function AppContent() {
             <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
 
-          {!viewingOther&&<TouchableOpacity onPress={()=>setPage("Wallet")} activeOpacity={0.85} style={{marginHorizontal:18,marginTop:2,marginBottom:15,backgroundColor:C.card,borderRadius:15,borderWidth:1,borderColor:"#49334d",paddingHorizontal:15,paddingVertical:14,flexDirection:"row",alignItems:"center",gap:12}}>
-            <View style={{width:42,height:42,borderRadius:13,backgroundColor:"#e7b94b20",alignItems:"center",justifyContent:"center"}}><Ionicons name="wallet-outline" size={22} color={C.gold}/></View>
-            <View style={{flex:1}}><Text style={{color:C.white,fontSize:14,fontWeight:"900"}}>My Wallet</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>Coins, creator earnings & withdrawals</Text></View>
-            <Ionicons name="chevron-forward" size={19} color={C.gray}/>
-          </TouchableOpacity>}
+
 
           <View style={styles.profileButtons}>
             {viewingOther ? (
@@ -6738,7 +6734,7 @@ function AppContent() {
         </View>
 
         {[
-          ["🔔","Notifications"],
+          ["💰","My Wallet"],
           ["🔐","Privacy & Security"],
           ["🚫","Blocked Users"],
           ["🌙","Appearance / Dark Mode"],
@@ -6748,7 +6744,7 @@ function AppContent() {
           ["❓","Help & Support"],
           ...(String(user?.id||"")==="GZ4WxlpK8cdlKKOFAHZ1pbMi9Wn1"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="My Wallet"?setPage("Wallet"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -6927,7 +6923,7 @@ function AppContent() {
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
       {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} allowStart={liveReturnPage==="Create"} onBack={()=>setPage(liveReturnPage||"Home")}/>}
-      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Profile")}/>}
+      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Settings")}/}
       {page==="Profile"&&renderProfile()}
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
