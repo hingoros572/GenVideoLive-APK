@@ -6923,7 +6923,7 @@ function AppContent() {
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
       {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} allowStart={liveReturnPage==="Create"} onBack={()=>setPage(liveReturnPage||"Home")}/>}
-      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Settings")}/}
+      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Settings")}/>}
       {page==="Profile"&&renderProfile()}
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
