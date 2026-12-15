@@ -32,6 +32,6 @@ export const COIN_ECONOMY = Object.freeze({
 });
 
 export const getCoinPackageSplit = (priceUsd) => ({
-  platformUsd: Math.round((priceUsd * COIN_ECONOMY.platformSharePercent) * 100) / 10000,
-  creatorUsd: Math.round((priceUsd * COIN_ECONOMY.creatorSharePercent) * 100) / 10000,
+  platformUsd: Math.round(priceUsd * COIN_ECONOMY.platformSharePercent) / 100,
+  creatorUsd: Math.round(priceUsd * COIN_ECONOMY.creatorSharePercent) / 100,
 });
