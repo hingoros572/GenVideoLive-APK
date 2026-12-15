@@ -124,7 +124,9 @@ exports.reviewWalletWithdrawal = functions.region(REGION).https.onCall(async (da
   const walletRef = db.ref("wallets/" + uid);
   const result = await walletRef.transaction((wallet) => {
     const item = wallet && wallet.withdrawals && wallet.withdrawals[withdrawalId];
-    if (!item || item.status !== "pending_review") return;
+    if (!item) return;
+    const allowed = nextStatus === "paid" ? item.status === "approved" : item.status === "pending_review";
+    if (!allowed) return;
     item.status = nextStatus;
     item.reviewedAt = Date.now();
     wallet.transactions = wallet.transactions || {};
