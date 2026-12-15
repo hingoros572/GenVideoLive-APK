@@ -57,6 +57,7 @@ exports.recordVerifiedWalletCredit = functions.region(REGION).https.onCall(async
     wallet = wallet || { coinsBalance: 0, creatorEarnings: { availableUsd: 0, lifetimeUsd: 0 }, transactions: {}, withdrawals: {} };
     wallet.creatorEarnings = wallet.creatorEarnings || {};
     wallet.transactions = wallet.transactions || {};
+    if (wallet.transactions[transactionId]) return;
     const available = Number(wallet.creatorEarnings.availableUsd || 0);
     const lifetime = Number(wallet.creatorEarnings.lifetimeUsd || 0);
     wallet.creatorEarnings.availableUsd = Number((available + amountUsd).toFixed(2));
@@ -65,7 +66,11 @@ exports.recordVerifiedWalletCredit = functions.region(REGION).https.onCall(async
     wallet.updatedAt = SERVER_TIME;
     return wallet;
   });
-  if (!result.committed) fail("aborted", "Wallet credit could not be committed.");
+  if (!result.committed) {
+    const alreadyApplied = await walletRef.child("transactions/" + transactionId).get();
+    if (alreadyApplied.exists()) return { success: true, duplicate: true };
+    fail("aborted", "Wallet credit could not be committed.");
+  }
   await ledgerRef.set({ type: "creator_credit", uid, amountUsd, reason, createdAt: SERVER_TIME });
   return { success: true, duplicate: false };
 });
