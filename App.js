@@ -22,6 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
+import WalletEngineScreen from "./WalletEngine";
 import { EditorEngineScreen } from "./src/editorEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -6107,6 +6108,12 @@ function AppContent() {
             <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
 
+          {!viewingOther&&<TouchableOpacity onPress={()=>setPage("Wallet")} activeOpacity={0.85} style={{marginHorizontal:18,marginTop:2,marginBottom:15,backgroundColor:C.card,borderRadius:15,borderWidth:1,borderColor:"#49334d",paddingHorizontal:15,paddingVertical:14,flexDirection:"row",alignItems:"center",gap:12}}>
+            <View style={{width:42,height:42,borderRadius:13,backgroundColor:"#e7b94b20",alignItems:"center",justifyContent:"center"}}><Ionicons name="wallet-outline" size={22} color={C.gold}/></View>
+            <View style={{flex:1}}><Text style={{color:C.white,fontSize:14,fontWeight:"900"}}>My Wallet</Text><Text style={{color:C.gray,fontSize:11,marginTop:3}}>Coins, creator earnings & withdrawals</Text></View>
+            <Ionicons name="chevron-forward" size={19} color={C.gray}/>
+          </TouchableOpacity>}
+
           <View style={styles.profileButtons}>
             {viewingOther ? (
               <>
@@ -6920,6 +6927,7 @@ function AppContent() {
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
       {page==="Live"&&<LiveScreen user={user} username={username} profileImage={profileImage} allowStart={liveReturnPage==="Create"} onBack={()=>setPage(liveReturnPage||"Home")}/>}
+      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Profile")}/>}
       {page==="Profile"&&renderProfile()}
       {page==="Connections"&&renderConnections()}
       {page==="EditProfile"&&renderEditProfile()}
