@@ -1,18 +1,19 @@
 // Gen Video Live coin economy defaults.
-// These values are centralized for the wallet and live-gifting screens.
-// Payment gateway fees, taxes, refunds, and creator cash-out conversion are NOT
-// calculated here; those require verified server-side settlement rules.
+// USD is the source-of-truth currency for purchases and internal accounting.
+// Local-currency display conversion and creator cash-out settlement are separate
+// concerns and must use verified exchange rates and server-side settlement rules.
+// Payment gateway fees, taxes, refunds, and cash-out conversion are not calculated here.
 
 export const COIN_ECONOMY = Object.freeze({
-  currency: "PKR",
+  currency: "USD",
   platformSharePercent: 30,
   creatorSharePercent: 70,
   purchasePackages: Object.freeze([
-    Object.freeze({ id: "coins_100", coins: 100, pricePkr: 420 }),
-    Object.freeze({ id: "coins_500", coins: 500, pricePkr: 2000 }),
-    Object.freeze({ id: "coins_1000", coins: 1000, pricePkr: 3900 }),
-    Object.freeze({ id: "coins_5000", coins: 5000, pricePkr: 19000 }),
-    Object.freeze({ id: "coins_10000", coins: 10000, pricePkr: 37000 }),
+    Object.freeze({ id: "coins_100", coins: 100, priceUsd: 1.5 }),
+    Object.freeze({ id: "coins_500", coins: 500, priceUsd: 7.5 }),
+    Object.freeze({ id: "coins_1000", coins: 1000, priceUsd: 15 }),
+    Object.freeze({ id: "coins_5000", coins: 5000, priceUsd: 75 }),
+    Object.freeze({ id: "coins_10000", coins: 10000, priceUsd: 150 }),
   ]),
   gifts: Object.freeze([
     Object.freeze({ id: "king_vip", name: "King VIP", emoji: "👑", coins: 12000 }),
@@ -30,7 +31,7 @@ export const COIN_ECONOMY = Object.freeze({
   ]),
 });
 
-export const getCoinPackageSplit = (pricePkr) => ({
-  platformPkr: Math.round((pricePkr * COIN_ECONOMY.platformSharePercent) / 100),
-  creatorPkr: Math.round((pricePkr * COIN_ECONOMY.creatorSharePercent) / 100),
+export const getCoinPackageSplit = (priceUsd) => ({
+  platformUsd: Math.round((priceUsd * COIN_ECONOMY.platformSharePercent) * 100) / 10000,
+  creatorUsd: Math.round((priceUsd * COIN_ECONOMY.creatorSharePercent) * 100) / 10000,
 });
