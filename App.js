@@ -410,6 +410,68 @@ function getVideoThumbnail(post) {
     .replace(/\.(mp4|mov|m4v|webm)(\?.*)?$/i, ".jpg");
 }
 
+// Persistent reel video cache: stream on first view while saving a local copy for later plays.
+const VIDEO_FILE_CACHE_DIR = (FileSystem.cacheDirectory || "") + "genlive-reel-videos/";
+const VIDEO_FILE_CACHE_LIMIT = 8;
+const VIDEO_CACHE_DOWNLOADS = new Map();
+
+function getVideoCacheKey(url) {
+  let hash = 2166136261;
+  const value = String(url || "");
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+async function getCachedReelVideo(url) {
+  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\\/\\//i.test(String(url || ""))) return "";
+  const fileUri = VIDEO_FILE_CACHE_DIR + getVideoCacheKey(url) + ".mp4";
+  try {
+    const info = await FileSystem.getInfoAsync(fileUri);
+    return info.exists && Number(info.size || 0) > 0 ? fileUri : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+async function cacheReelVideoInBackground(url) {
+  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\\/\\//i.test(String(url || ""))) return;
+  const key = getVideoCacheKey(url);
+  if (VIDEO_CACHE_DOWNLOADS.has(key)) return VIDEO_CACHE_DOWNLOADS.get(key);
+  const task = (async () => {
+    const fileUri = VIDEO_FILE_CACHE_DIR + key + ".mp4";
+    try {
+      await FileSystem.makeDirectoryAsync(VIDEO_FILE_CACHE_DIR, { intermediates: true });
+      const existing = await FileSystem.getInfoAsync(fileUri);
+      if (existing.exists && Number(existing.size || 0) > 0) return fileUri;
+      const result = await FileSystem.downloadAsync(url, fileUri);
+      if (result.status < 200 || result.status >= 300) {
+        await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+        return "";
+      }
+      const names = await FileSystem.readDirectoryAsync(VIDEO_FILE_CACHE_DIR).catch(() => []);
+      const entries = await Promise.all(names.filter(name => name.endsWith(".mp4")).map(async name => {
+        const uri = VIDEO_FILE_CACHE_DIR + name;
+        const info = await FileSystem.getInfoAsync(uri).catch(() => ({}));
+        return { uri, modified: Number(info.modificationTime || 0) };
+      }));
+      entries.sort((a, b) => b.modified - a.modified);
+      for (const old of entries.slice(VIDEO_FILE_CACHE_LIMIT)) {
+        if (old.uri !== fileUri) await FileSystem.deleteAsync(old.uri, { idempotent: true }).catch(() => {});
+      }
+      return fileUri;
+    } catch (error) {
+      console.log("REEL VIDEO CACHE:", error?.message || error);
+      return "";
+    }
+  })();
+  VIDEO_CACHE_DOWNLOADS.set(key, task);
+  try { return await task; }
+  finally { VIDEO_CACHE_DOWNLOADS.delete(key); }
+}
+
 function Button({ title, onPress, secondary, disabled, style }) {
   return (
     <TouchableOpacity
@@ -510,6 +572,18 @@ function ReelCard({
   const heartScale = useRef(new Animated.Value(0.35)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const [showReactionPicker,setShowReactionPicker] = useState(false);
+  const [cachedVideoUri,setCachedVideoUri] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    if (!reel.videoUrl) { setCachedVideoUri(""); return () => { cancelled = true; }; }
+    if (!isActive) return () => { cancelled = true; };
+    getCachedReelVideo(reel.videoUrl).then(uri => {
+      if (!cancelled && uri) setCachedVideoUri(uri);
+      if (!uri) cacheReelVideoInBackground(reel.videoUrl);
+    });
+    return () => { cancelled = true; };
+  }, [reel.videoUrl,isActive]);
+
   const [captionTime,setCaptionTime] = useState(0);
   const [captionsVisible,setCaptionsVisible] = useState(true);
   const [viewerSubtitleSegments,setViewerSubtitleSegments] = useState([]);
@@ -571,7 +645,7 @@ function ReelCard({
     <View style={[styles.reelPage,{height,backgroundColor:reel.background||"#21172d"}]}>
       {reel.videoUrl ? (
         <Video
-          source={{uri:reel.videoUrl}}
+          source={{uri:cachedVideoUri||reel.videoUrl}}
           style={styles.reelVideo}
           resizeMode={ResizeMode.CONTAIN}
           shouldPlay={!!isActive&&autoplayEnabled}
