@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Alert, Animated, Image, ScrollView, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView, Platform } from "react-native";
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, registerGlobals, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
+import { CameraView } from "expo-camera";
 
 registerGlobals();
 const API = "https://gen-live-background-api.vercel.app";
@@ -33,7 +34,9 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
   const [messages,setMessages]=useState([]);
   const [commentText,setCommentText]=useState("");
   const [giftNotice,setGiftNotice]=useState("");
-  const [toolsOpen,setToolsOpen]=useState(false);
+  const [toolsOpen,setToolsOpen]=useState(true);
+  const [giftPanelOpen,setGiftPanelOpen]=useState(false);
+  const [selectedGift,setSelectedGift]=useState("Rose");
   const giftScale=useRef(new Animated.Value(0.6)).current;
   const sentJoinRef=useRef(false);
   const videoRefs=tracks.filter(isTrackReference);
@@ -149,7 +152,14 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
       {canPublish&&<TouchableOpacity onPress={flipCamera} disabled={busy||!cameraOn} style={{alignItems:"center"}}><Text style={{fontSize:25,color:"#fff"}}>🔄</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Flip</Text></TouchableOpacity>}
     </View>
     <View style={{position:"absolute",left:10,right:76,bottom:16,gap:9}}>
-      {!isHost&&<View style={{flexDirection:"row",gap:6}}>{["🌹 Rose","❤️ Heart","👑 Crown","🚀 Rocket"].map(g=><TouchableOpacity key={g} onPress={()=>sendGift(g)} style={{backgroundColor:"#0009",paddingHorizontal:9,paddingVertical:8,borderRadius:18}}><Text style={{color:"#fff",fontSize:11,fontWeight:"800"}}>{g}</Text></TouchableOpacity>)}</View>}
+      {!isHost&&<TouchableOpacity onPress={()=>setGiftPanelOpen(v=>!v)} style={{alignSelf:"flex-start",backgroundColor:"#160f24ee",borderWidth:1,borderColor:"#ff4fc8",borderRadius:18,paddingHorizontal:16,paddingVertical:9}}><Text style={{color:"#fff",fontWeight:"900"}}>🎁 {giftPanelOpen?"Close Gifts":"Open Gifts"}</Text></TouchableOpacity>}
+      {!isHost&&giftPanelOpen&&<View style={{backgroundColor:"#171321f2",borderWidth:1,borderColor:"#b34bda",borderRadius:16,padding:10,gap:9}}>
+        <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Gifts</Text><Text style={{color:GOLD,fontWeight:"900"}}>🪙 Coins</Text></View>
+        <View style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
+          {[["🌹","Rose","10"],["❤️","Heart","50"],["🐰","Bunny","99"],["👑","Crown","199"],["🏎️","Car","499"],["🚀","Rocket","999"],["🏰","Castle","4,999"],["👑","King / VIP","9,999"]].map(g=><TouchableOpacity key={g[1]} onPress={()=>setSelectedGift(g[1])} style={{width:"23%",minHeight:66,backgroundColor:selectedGift===g[1]?"#55205c":"#292438",borderWidth:selectedGift===g[1]?1.5:1,borderColor:selectedGift===g[1]?PINK:"#494158",borderRadius:10,alignItems:"center",justifyContent:"center",padding:4}}><Text style={{fontSize:20}}>{g[0]}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{g[1]}</Text><Text style={{color:GOLD,fontSize:9}}>🪙 {g[2]}</Text></TouchableOpacity>)}
+        </View>
+        <TouchableOpacity onPress={()=>{sendGift(selectedGift);setGiftPanelOpen(false);}} style={{backgroundColor:PINK,borderRadius:22,padding:12,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Send 🎁 {selectedGift}</Text></TouchableOpacity>
+      </View>}
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={commentText} onChangeText={setCommentText} placeholder="Add a comment..." placeholderTextColor="#ddd" returnKeyType="send" onSubmitEditing={postComment} style={{flex:1,color:"#fff",backgroundColor:"#0009",borderWidth:1,borderColor:"#ffffff55",borderRadius:22,paddingHorizontal:15,paddingVertical:10,fontSize:13}}/>
         <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:14,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
@@ -174,18 +184,66 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
 export default function LiveScreen({user,username,profileImage,onBack,allowStart=true,embedded=false,autoStart=false}) {
   const [sessions,setSessions]=useState([]),[loading,setLoading]=useState(false),[joining,setJoining]=useState(false),[role,setRole]=useState(null),[active,setActive]=useState(null),[connected,setConnected]=useState(false),[refreshing,setRefreshing]=useState(false),[startError,setStartError]=useState("");
   const autoStartedRef=useRef(false);
+  const [previewFacing,setPreviewFacing]=useState("front");
+  const [preLivePanel,setPreLivePanel]=useState("");
+  const [beautifyOn,setBeautifyOn]=useState(false);
+  const [liveTitle,setLiveTitle]=useState("Welcome to my LIVE");
+  const [liveGoalOn,setLiveGoalOn]=useState(true);
   const errorText=(value,fallback)=>{if(typeof value==="string"&&value.trim())return value;if(value&&typeof value==="object")return String(value.message||value.error_description||value.error||value.details||value.code||fallback);return fallback;};
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
   const loadSessions=useCallback(async()=>{if(!user?.token)return;setRefreshing(true);try{const r=await fetch(API+"/api/live/list",{headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Live list nahi hui.");setSessions((d.sessions||[]).filter(x=>x.ownerId!==user.id));}catch(e){Alert.alert("Live",e.message||"Live list nahi hui.");}finally{setRefreshing(false);}},[headers,user?.token,user?.id]);
   useEffect(()=>{if(embedded)return;loadSessions();const timer=setInterval(loadSessions,10000);return()=>clearInterval(timer);},[loadSessions,embedded]);
   const token=async(nextRole,roomName)=>{const r=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role:nextRole,roomName,displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||""})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live token nahi mila."));return d;};
   const start=async()=>{if(!user?.token||!user?.id){const message="Live ke liye login karein.";setStartError(message);if(!embedded)Alert.alert("Login required",message);return;}setLoading(true);setStartError("");try{const id=String(user.id).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"creator";const d=await token("host","gvl_"+id+"_"+Date.now());if(!d?.serverUrl||!d?.token)throw new Error(errorText(d?.error||d?.message,"Live server se valid connection details nahi mile."));setRole("host");setActive({...d,ownerName:username||"Creator"});setConnected(false);}catch(e){const message=errorText(e?.message||e,"Live start nahi hui.");setStartError(message);if(!embedded)Alert.alert("Go Live",message);}finally{setLoading(false);}};
-  useEffect(()=>{if(embedded&&autoStart&&!autoStartedRef.current){autoStartedRef.current=true;start();}},[embedded,autoStart]);
+  useEffect(()=>{if(embedded&&autoStart&&!autoStartedRef.current){autoStartedRef.current=true;setStartError("");}},[embedded,autoStart]);
   const join=async(item)=>{setJoining(true);try{const d=await token("viewer",item.roomName);setRole("viewer");setActive({...d,ownerName:item.ownerName||"Creator"});setConnected(false);}catch(e){Alert.alert("Join Live",e.message||"Live join nahi hui.");loadSessions();}finally{setJoining(false);}};
   const end=async()=>{if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live end nahi hui."));setActive(null);setRole(null);setConnected(false);if(embedded){onBack?.();return;}loadSessions();}catch(e){Alert.alert("End Live",errorText(e?.message||e,"Live end nahi hui."));}};
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
   if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} active={active} headers={headers} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
-  if(embedded)return <View style={{flex:1,backgroundColor:"#000",alignItems:"center",justifyContent:"center",padding:24}}>{loading?<><ActivityIndicator color={PINK} size="large"/><Text style={{color:"#fff",fontWeight:"900",marginTop:14}}>LIVE CONNECT HO RAHI HAI...</Text><Text style={{color:MUTED,marginTop:6}}>Camera aur microphone start ho rahe hain.</Text></>:<><Text style={{color:"#fff",fontSize:18,fontWeight:"900",textAlign:"center"}}>LIVE START NAHI HO SAKI</Text><Text style={{color:"#ffb4c0",textAlign:"center",marginTop:12}}>{startError||"Connection dobara try karein."}</Text><View style={{width:"100%",marginTop:22}}><Btn title="RETRY GO LIVE" onPress={start}/></View><TouchableOpacity onPress={onBack} style={{padding:16}}><Text style={{color:"#fff",fontWeight:"800"}}>BACK TO CAMERA</Text></TouchableOpacity></>}</View>;
+  if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
+    <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
+    <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+        <TouchableOpacity onPress={onBack} style={{width:42,height:42,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25}}>×</Text></TouchableOpacity>
+        <View style={{backgroundColor:"#17131dcc",borderRadius:18,paddingHorizontal:14,paddingVertical:9}}><Text style={{color:"#fff",fontWeight:"900"}}>♢ Scaled LIVE Rewards</Text></View>
+        <TouchableOpacity onPress={()=>setPreLivePanel(preLivePanel==="Rewards"?"":"Rewards")} style={{width:42,height:42,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}}>♛</Text></TouchableOpacity>
+      </View>
+      <View style={{alignItems:"center",paddingHorizontal:18}}>
+        <Text style={{color:"#fff",fontSize:19,fontWeight:"900",textAlign:"center",textShadowColor:"#000",textShadowRadius:8}}>Collect Diamonds from Gifts or Star Comments!</Text>
+        <View style={{height:170}}/>
+        <TextInput value={liveTitle} onChangeText={setLiveTitle} placeholder="Welcome to my LIVE" placeholderTextColor="#eee" style={{width:"100%",backgroundColor:"#0009",borderRadius:14,padding:13,color:"#fff",fontWeight:"800",textAlign:"center",borderWidth:1,borderColor:"#ffffff55"}}/>
+        <TouchableOpacity onPress={()=>setLiveGoalOn(v=>!v)} style={{marginTop:10,alignSelf:"flex-end",backgroundColor:"#0009",borderRadius:18,paddingHorizontal:13,paddingVertical:8}}><Text style={{color:"#fff",fontWeight:"800"}}>{liveGoalOn?"🎯 LIVE goal  ON":"🎯 LIVE goal  OFF"}</Text></TouchableOpacity>
+      </View>
+      <View style={{backgroundColor:"#111019eF",borderRadius:22,padding:14,gap:13}}>
+        <View style={{flexDirection:"row",justifyContent:"space-around"}}>
+          {[
+            ["↻","Flip",()=>setPreviewFacing(v=>v==="front"?"back":"front")],
+            ["✧",beautifyOn?"Beautify ON":"Beautify",()=>setBeautifyOn(v=>!v)],
+            ["◇","Effects",()=>setPreLivePanel(preLivePanel==="Effects"?"":"Effects")],
+            ["⚙","Settings",()=>setPreLivePanel(preLivePanel==="Settings"?"":"Settings")],
+            ["♡","Fan Club",()=>setPreLivePanel(preLivePanel==="Fan Club"?"":"Fan Club")]
+          ].map(([ico,label,action])=><TouchableOpacity key={label} onPress={action} style={{alignItems:"center",flex:1,gap:5}}><Text style={{color:"#fff",fontSize:23}}>{ico}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{label}</Text></TouchableOpacity>)}
+        </View>
+        <View style={{flexDirection:"row",justifyContent:"space-around"}}>
+          {[
+            ["↗","Service+",()=>setPreLivePanel(preLivePanel==="Service+"?"":"Service+")],
+            ["▣","Interact",()=>setPreLivePanel(preLivePanel==="Interact"?"":"Interact")],
+            ["➤","Share",()=>setPreLivePanel(preLivePanel==="Share"?"":"Share")],
+            ["♨","Promote",()=>setPreLivePanel(preLivePanel==="Promote"?"":"Promote")]
+          ].map(([ico,label,action])=><TouchableOpacity key={label} onPress={action} style={{alignItems:"center",flex:1,gap:5}}><Text style={{color:"#fff",fontSize:23}}>{ico}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{label}</Text></TouchableOpacity>)}
+        </View>
+        {!!preLivePanel&&<View style={{backgroundColor:"#292638",borderRadius:12,padding:10}}><Text style={{color:"#fff",fontWeight:"900",textAlign:"center"}}>{preLivePanel}</Text><Text style={{color:"#ddd",fontSize:11,textAlign:"center",marginTop:4}}>{preLivePanel==="Effects"?"LIVE effects and face filters":preLivePanel==="Settings"?"Camera, comment and LIVE preferences":preLivePanel==="Rewards"?"LIVE rewards and creator diamonds":preLivePanel==="Fan Club"?"Fan Club tools":preLivePanel==="Interact"?"Viewer interaction tools":preLivePanel==="Share"?"Share your LIVE invitation":preLivePanel==="Promote"?"Promote your LIVE broadcast":"LIVE support tools"}</Text></View>}
+        {!!startError&&<Text style={{color:"#ff9bad",textAlign:"center",fontSize:12}}>{startError}</Text>}
+        <TouchableOpacity onPress={start} disabled={loading} style={{backgroundColor:loading?"#9d2445":PINK,borderRadius:30,paddingVertical:17,alignItems:"center"}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>{loading?"CONNECTING...":"Go LIVE"}</Text></TouchableOpacity>
+        <View style={{flexDirection:"row",justifyContent:"space-around",paddingTop:2}}>
+          <Text style={{color:"#bbb",fontSize:11}}>☎ Voice chat</Text>
+          <Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>▣ Device camera</Text>
+          <Text style={{color:"#777",fontSize:11}}>▣ Mobile gaming</Text>
+        </View>
+      </View>
+    </View>
+    {loading&&<View style={{position:"absolute",top:"48%",left:0,right:0,alignItems:"center"}}><ActivityIndicator color={PINK} size="large"/><Text style={{color:"#fff",marginTop:8,fontWeight:"900"}}>LIVE CONNECT HO RAHI HAI...</Text></View>}
+  </View>;
   return <View style={{flex:1,backgroundColor:BG,paddingTop:12}}>
     <View style={{paddingHorizontal:16,paddingBottom:14,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><TouchableOpacity onPress={onBack}><Text style={{color:"#fff",fontSize:28}}>‹</Text></TouchableOpacity><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>LIVE CREATORS</Text><TouchableOpacity onPress={loadSessions}><Text style={{color:GOLD,fontWeight:"800"}}>Refresh</Text></TouchableOpacity></View>
     <ScrollView contentContainerStyle={{padding:16,gap:16}}>
