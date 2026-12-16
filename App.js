@@ -412,7 +412,6 @@ function getVideoThumbnail(post) {
 
 // Persistent reel video cache: stream on first view while saving a local copy for later plays.
 const VIDEO_FILE_CACHE_DIR = (FileSystem.cacheDirectory || "") + "genlive-reel-videos/";
-const VIDEO_FILE_CACHE_LIMIT = 8;
 const VIDEO_CACHE_DOWNLOADS = new Map();
 
 function getVideoCacheFileUri(url) {
@@ -458,16 +457,7 @@ async function cacheReelVideoInBackground(url) {
         await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
         return "";
       }
-      const names = await FileSystem.readDirectoryAsync(VIDEO_FILE_CACHE_DIR).catch(() => []);
-      const entries = await Promise.all(names.filter(name => name.endsWith(".mp4")).map(async name => {
-        const uri = VIDEO_FILE_CACHE_DIR + name;
-        const info = await FileSystem.getInfoAsync(uri).catch(() => ({}));
-        return { uri, modified: Number(info.modificationTime || 0) };
-      }));
-      entries.sort((a, b) => b.modified - a.modified);
-      for (const old of entries.slice(VIDEO_FILE_CACHE_LIMIT)) {
-        if (old.uri !== fileUri) await FileSystem.deleteAsync(old.uri, { idempotent: true }).catch(() => {});
-      }
+      // Keep downloaded videos until the user explicitly clears app cache in Data & Storage.
       return fileUri;
     } catch (error) {
       console.log("REEL VIDEO CACHE:", error?.message || error);
