@@ -32,7 +32,6 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   const [matchBusy,setMatchBusy]=useState(false);
   const [matchNotice,setMatchNotice]=useState("");
   const [messages,setMessages]=useState([]);
-  const [liveLikes,setLiveLikes]=useState(0);
   const [heartBursts,setHeartBursts]=useState([]);
   const lastLikeTap=useRef(0);
   const heartId=useRef(0);
@@ -107,7 +106,6 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
       if(message.type==="guest_removed"&&role!=="host") {setGuestMode(false);setMicOn(false);setCameraOn(false);setGuestIdentity("");Alert.alert("Live","Host ne aapko guest broadcast se remove kar diya.");}
       if(message.type==="guest_left"&&role==="host") {setGuestIdentity("");setGuestName("");setGuestMicMuted(false);}
       if(message.type==="live_comment") setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
-      if(message.type==="live_like") setLiveLikes(prev=>prev+Math.max(1,Number(message.count)||2));
       if(message.type==="live_gift") {const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
     };
     room.on(RoomEvent.DataReceived,handler);
@@ -134,7 +132,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   const guestRemote=remoteVideos.find(x=>x!==hostRemote);
   const tile=(ref,label,mirror=false)=> <View style={{flex:1,minHeight:220,backgroundColor:"#090910",borderRadius:14,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<Text style={{color:MUTED,fontWeight:"800"}}>{label}</Text>}<Text style={{position:"absolute",bottom:10,left:10,color:"#fff",backgroundColor:"#000a",paddingHorizontal:9,paddingVertical:5,borderRadius:8,fontWeight:"800"}}>{label}</Text></View>;
 
-  const handleVideoTap=()=>{const now=Date.now();if(now-lastLikeTap.current<320){lastLikeTap.current=0;setLiveLikes(prev=>prev+2);try{send({type:"live_like",count:2,name:displayName||"Viewer"});}catch(_){}const colors=["#ff315f","#25bfff","#ffd43b","#111111","#a855f7","#38d996"];const burst=Array.from({length:6},(_,i)=>({id:++heartId.current,color:colors[(i+Math.floor(Math.random()*colors.length))%colors.length],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.5),x:(i-2.5)*18}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-190-(i%3)*35,duration:1050,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:1050,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.15,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),1150);}else{lastLikeTap.current=now;}};
+  const handleVideoTap=()=>{const now=Date.now();if(now-lastLikeTap.current<320){lastLikeTap.current=0;const burst=Array.from({length:6},(_,i)=>({id:++heartId.current,color:["#ff1744","#e60026","#ff3b5c"][i%3],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.5),x:(i-2.5)*13}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-190-(i%3)*35,duration:1050,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:1050,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.15,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),1150);}else{lastLikeTap.current=now;}};
   const postComment=async()=>{const text=commentText.trim();if(!text)return;setCommentText("");const item={id:Date.now()+Math.random(),name:displayName||"You",text};setMessages(prev=>[...prev.slice(-35),item]);try{await send({type:"live_comment",name:displayName||"Viewer",text});}catch(e){Alert.alert("Comment",e.message||"Comment send nahi hua.");}};
   const sendGift=async(gift)=>{try{await send({type:"live_gift",name:displayName||"Viewer",gift});setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift+" 🎁"}]);setGiftNotice("You sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}};
   const fullTile=(ref,label,mirror=false)=> <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<Text style={{color:"#fff",fontWeight:"800"}}>{label}</Text>}</View>;
@@ -142,7 +140,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
     {isHost?fullTile(localVideo,displayName||"Host",frontFacing):fullTile(hostRemote,active.ownerName||"Host")}
     <TouchableOpacity activeOpacity={1} onPress={handleVideoTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
-    <View pointerEvents="none" style={{position:"absolute",top:"43%",left:"50%",width:1,height:1,alignItems:"center",justifyContent:"center"}}>{heartBursts.map(h=><Animated.Text key={h.id} style={{position:"absolute",fontSize:36,color:h.color,textShadowColor:"#0008",textShadowRadius:5,transform:[{translateX:h.x},{translateY:h.y},{scale:h.scale}],opacity:h.opacity}}>♥</Animated.Text>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",bottom:118,right:42,width:1,height:1,alignItems:"center",justifyContent:"center"}}>{heartBursts.map(h=><Animated.Text key={h.id} style={{position:"absolute",fontSize:36,color:h.color,textShadowColor:"#0008",textShadowRadius:5,transform:[{translateX:h.x},{translateY:h.y},{scale:h.scale}],opacity:h.opacity}}>♥</Animated.Text>)}</View>
     {isHost&&guestIdentity&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(remoteVideos.find(x=>x.participant?.identity===guestIdentity),guestName||"Guest")}</View>}
     {!isHost&&guestMode&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(localVideo,displayName||"You",frontFacing)}</View>}
     <View style={{position:"absolute",top:0,left:0,right:0,paddingTop:12,paddingHorizontal:12,paddingBottom:13,backgroundColor:"#0006"}}>
@@ -155,8 +153,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
         </View>
         <View style={{backgroundColor:"#e51d45",borderRadius:16,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>● LIVE</Text></View>
         <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>👁 {count}</Text></View>
-        <View style={{backgroundColor:"#a51d54dd",borderRadius:18,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>♥ {liveLikes} LIVE</Text></View>
-        {isHost&&<TouchableOpacity onPress={()=>setHostControlsOpen(v=>!v)} style={{paddingHorizontal:7,paddingVertical:5}}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>⋯</Text></TouchableOpacity>}
+                {isHost&&<TouchableOpacity onPress={()=>setHostControlsOpen(v=>!v)} style={{paddingHorizontal:7,paddingVertical:5}}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>⋯</Text></TouchableOpacity>}
       </View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,marginTop:9,marginLeft:42}}>
         <View style={{backgroundColor:"#ffffff25",borderRadius:13,paddingHorizontal:9,paddingVertical:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>LIVE BROADCAST</Text></View>
