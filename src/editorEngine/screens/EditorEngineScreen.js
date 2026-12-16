@@ -33,7 +33,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [pixelsPerSecond, setPixelsPerSecond] = useState(48);
   const timelineScrollRef = useRef(null);
   const timelineViewportWidth = Math.max(1, Dimensions.get("window").width - 14);
-  const timelineCenterPadding = Math.max(0, timelineViewportWidth / 2 - 76);
+  const timelineCenterPadding = Math.max(0, timelineViewportWidth * 0.18);
   const lastLibrarySongId = useRef(null);
   const videoMoveAccum = useRef({});
   const audioSounds = useRef(new Map());
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
   transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
   addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
   timeline:{height:226,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
-  playheadOverlay:{position:"absolute",left:"50%",top:0,bottom:0,width:2,marginLeft:-1,alignItems:"center",zIndex:20},
+  playheadOverlay:{position:"absolute",left:"29%",top:0,bottom:0,width:2,marginLeft:-1,alignItems:"center",zIndex:20},
   playheadLine:{width:2,flex:1,backgroundColor:"#fff",opacity:0.95},
   ruler:{height:34,position:"relative",alignItems:"center",justifyContent:"center",borderBottomWidth:1,borderBottomColor:"#242333"},
   rulerText:{color:"#77778e",fontSize:8},
