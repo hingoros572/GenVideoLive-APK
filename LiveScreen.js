@@ -64,8 +64,11 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
     setMatchBusy(true);setMatchNotice("");
     try {
       const response=await fetch(API+"/api/live/match-mode",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName,mode})});
-      const data=await response.json();
-      if(!response.ok) throw new Error(data.error||"Match mode set nahi hua.");
+      const raw=await response.text();
+      let data={};
+      try { data=raw?JSON.parse(raw):{}; }
+      catch (_) { throw new Error("LIVE Match server se valid response nahi mila. Match request complete nahi ho saki."); }
+      if(!response.ok) throw new Error(data.error||data.message||"Match mode set nahi hua.");
       setMatchMode(data.mode);
       setMatchNotice(data.mode==="1v1"?"1 vs 1 Match ready hai.":"2 vs 2 Match ready hai. Ab partner invitations ke liye agla step zaroori hai.");
     } catch(error) {
