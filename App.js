@@ -4784,6 +4784,8 @@ function AppContent() {
           <ScrollView
             ref={feedScrollRef}
             style={{flex:1}}
+            // Prevent Android Fabric clipping from removing reel children during login-to-feed mounting.
+            removeClippedSubviews={false}
             pagingEnabled
             snapToInterval={reelHeight}
             snapToAlignment="start"
