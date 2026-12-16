@@ -575,11 +575,10 @@ function ReelCard({
   const [cachedVideoUri,setCachedVideoUri] = useState("");
   useEffect(() => {
     let cancelled = false;
-    if (!reel.videoUrl) { setCachedVideoUri(""); return () => { cancelled = true; }; }
-    if (!isActive) return () => { cancelled = true; };
+    setCachedVideoUri("");
+    if (!reel.videoUrl || !isActive) return () => { cancelled = true; };
     getCachedReelVideo(reel.videoUrl).then(uri => {
       if (!cancelled && uri) setCachedVideoUri(uri);
-      if (!uri) cacheReelVideoInBackground(reel.videoUrl);
     });
     return () => { cancelled = true; };
   }, [reel.videoUrl,isActive]);
@@ -646,6 +645,7 @@ function ReelCard({
       {reel.videoUrl ? (
         <Video
           source={{uri:cachedVideoUri||reel.videoUrl}}
+          onLoad={() => { if (!cachedVideoUri) cacheReelVideoInBackground(reel.videoUrl); }}
           style={styles.reelVideo}
           resizeMode={ResizeMode.CONTAIN}
           shouldPlay={!!isActive&&autoplayEnabled}
