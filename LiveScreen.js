@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Image, ScrollView, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView, Platform } from "react-native";
+import { ActivityIndicator, Alert, Animated, Image, ScrollView, Share, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView, Platform } from "react-native";
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, registerGlobals, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import { CameraView } from "expo-camera";
@@ -14,7 +14,7 @@ function Btn({title,onPress,color=PINK,disabled=false}) {
 function encodeMessage(value) { return new TextEncoder().encode(JSON.stringify(value)); }
 function decodeMessage(value) { try { return JSON.parse(new TextDecoder().decode(value)); } catch (_) { return null; } }
 
-function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
+function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave}) {
   const tracks=useTracks([Track.Source.Camera]);
   const room=useRoomContext();
   const [micOn,setMicOn]=useState(role==="host");
@@ -34,7 +34,8 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
   const [messages,setMessages]=useState([]);
   const [commentText,setCommentText]=useState("");
   const [giftNotice,setGiftNotice]=useState("");
-  const [toolsOpen,setToolsOpen]=useState(true);
+  const [guestPanelOpen,setGuestPanelOpen]=useState(false);
+  const [hostControlsOpen,setHostControlsOpen]=useState(false);
   const [giftPanelOpen,setGiftPanelOpen]=useState(false);
   const [selectedGift,setSelectedGift]=useState("Rose");
   const giftScale=useRef(new Animated.Value(0.6)).current;
@@ -121,6 +122,8 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
   const cam=async()=>{if((role!=="host"&&!guestMode)||busy)return;setBusy(true);try{await room.localParticipant.setCameraEnabled(!cameraOn);setCameraOn(!cameraOn);}catch(e){Alert.alert("Camera",e.message||"Camera change nahi hua.");}finally{setBusy(false);}};
   const flipCamera=async()=>{if((role!=="host"&&!guestMode)||busy||!cameraOn)return;setBusy(true);const nextFront=!frontFacing;try{const publication=room.localParticipant.getTrackPublication(Track.Source.Camera);const track=publication?.videoTrack||publication?.track;if(!track?.restartTrack)throw new Error("Camera switch abhi available nahi hai.");await track.restartTrack({facingMode:nextFront?"user":"environment"});setFrontFacing(nextFront);}catch(e){Alert.alert("Camera switch",e?.message||"Camera switch nahi hua.");}finally{setBusy(false);}};
   const isHost=role==="host";
+  const creatorImage=isHost?(profileImage||""):(active?.profileImage||"");
+  const creatorName=isHost?(displayName||"Creator"):(active?.ownerName||"Creator");
   const canPublish=isHost||guestMode;
   const hostRemote=remoteVideos.find(x=>x.participant?.metadata&&String(x.participant.metadata).includes('"role":"host"'))||remoteVideos[0];
   const guestRemote=remoteVideos.find(x=>x!==hostRemote);
@@ -134,10 +137,22 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
     {isHost?fullTile(localVideo,displayName||"Host",frontFacing):fullTile(hostRemote,active.ownerName||"Host")}
     {isHost&&guestIdentity&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(remoteVideos.find(x=>x.participant?.identity===guestIdentity),guestName||"Guest")}</View>}
     {!isHost&&guestMode&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(localVideo,displayName||"You",frontFacing)}</View>}
-    <View style={{position:"absolute",top:0,left:0,right:0,paddingTop:12,paddingHorizontal:14,paddingBottom:16,flexDirection:"row",alignItems:"center",justifyContent:"space-between",backgroundColor:"#0007"}}>
-      <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{padding:7}}><Text style={{color:"#fff",fontSize:26,fontWeight:"800"}}>‹</Text></TouchableOpacity>
-      <View style={{backgroundColor:"#e51d45",borderRadius:7,paddingHorizontal:10,paddingVertical:5}}><Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>● LIVE</Text></View>
-      <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:11,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900"}}>👁 {count}</Text></View>
+    <View style={{position:"absolute",top:0,left:0,right:0,paddingTop:12,paddingHorizontal:12,paddingBottom:13,backgroundColor:"#0006"}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+        <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{padding:5}}><Text style={{color:"#fff",fontSize:25,fontWeight:"900"}}>×</Text></TouchableOpacity>
+        {creatorImage?<Image source={{uri:creatorImage}} style={{width:38,height:38,borderRadius:19,borderWidth:1.5,borderColor:"#fff"}}/>:<View style={{width:38,height:38,borderRadius:19,backgroundColor:"#555",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:18}}>👤</Text></View>}
+        <View style={{flex:1}}>
+          <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{creatorName}</Text>
+          <Text style={{color:"#eee",fontSize:10}}>Gen-Live Creator</Text>
+        </View>
+        <View style={{backgroundColor:"#e51d45",borderRadius:16,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>● LIVE</Text></View>
+        <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>👁 {count}</Text></View>
+        {isHost&&<TouchableOpacity onPress={()=>setHostControlsOpen(v=>!v)} style={{paddingHorizontal:7,paddingVertical:5}}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>⋯</Text></TouchableOpacity>}
+      </View>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8,marginTop:9,marginLeft:42}}>
+        <View style={{backgroundColor:"#ffffff25",borderRadius:13,paddingHorizontal:9,paddingVertical:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>LIVE BROADCAST</Text></View>
+        <View style={{backgroundColor:"#ffffff25",borderRadius:13,paddingHorizontal:9,paddingVertical:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Viewers {count}</Text></View>
+      </View>
     </View>
     <View style={{position:"absolute",left:12,right:82,bottom:104,maxHeight:220}}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{gap:7}}>
@@ -148,38 +163,39 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
     {!!inviteNotice&&<View style={{position:"absolute",top:62,left:12,right:12,backgroundColor:"#302033",borderRadius:12,padding:10}}><Text style={{color:GOLD,textAlign:"center",fontWeight:"800"}}>{inviteNotice}</Text></View>}
     {isHost&&pending&&<View style={{position:"absolute",top:108,left:12,right:12,backgroundColor:"#302033",borderRadius:13,padding:12,gap:8}}><Text style={{color:"#fff",fontWeight:"900"}}>{pending.name} wants to join your LIVE.</Text><View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title="ACCEPT" onPress={()=>approveGuest(pending.identity,pending.name)}/></View><View style={{flex:1}}><Btn title="REJECT" color="#555568" onPress={rejectRequest}/></View></View></View>}
     {!isHost&&incomingInvite&&<View style={{position:"absolute",top:108,left:12,right:12,backgroundColor:"#302033",borderRadius:13,padding:12,gap:8}}><Text style={{color:"#fff",fontWeight:"900"}}>{incomingInvite.name} invited you to LIVE.</Text><View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title="ACCEPT INVITE" onPress={acceptInvite}/></View><View style={{flex:1}}><Btn title="REJECT" color="#555568" onPress={rejectInvite}/></View></View></View>}
-    <View style={{position:"absolute",right:10,bottom:112,alignItems:"center",gap:17}}>
-      <View style={{alignItems:"center"}}><View style={{width:44,height:44,borderRadius:22,backgroundColor:"#ffffff22",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#fff"}}><Text style={{fontSize:23}}>❤️</Text></View><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Like</Text></View>
-      {!isHost&&<TouchableOpacity onPress={()=>sendGift("🌹 Rose")} style={{alignItems:"center"}}><View style={{width:46,height:46,borderRadius:23,backgroundColor:"#ffffff22",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#fff"}}><Text style={{fontSize:24}}>🎁</Text></View><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Gift</Text></TouchableOpacity>}
-      {!isHost&&!guestMode&&<TouchableOpacity onPress={requestJoin} style={{alignItems:"center"}}><View style={{width:46,height:46,borderRadius:23,backgroundColor:PINK,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>＋</Text></View><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Guest</Text></TouchableOpacity>}
-      {canPublish&&<TouchableOpacity onPress={flipCamera} disabled={busy||!cameraOn} style={{alignItems:"center"}}><Text style={{fontSize:25,color:"#fff"}}>🔄</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Flip</Text></TouchableOpacity>}
-    </View>
-    <View style={{position:"absolute",left:10,right:76,bottom:16,gap:9}}>
-      {!isHost&&<TouchableOpacity onPress={()=>setGiftPanelOpen(v=>!v)} style={{alignSelf:"flex-start",backgroundColor:"#160f24ee",borderWidth:1,borderColor:"#ff4fc8",borderRadius:18,paddingHorizontal:16,paddingVertical:9}}><Text style={{color:"#fff",fontWeight:"900"}}>🎁 {giftPanelOpen?"Close Gifts":"Open Gifts"}</Text></TouchableOpacity>}
+    {canPublish&&<TouchableOpacity onPress={flipCamera} disabled={busy||!cameraOn} style={{position:"absolute",right:12,top:112,alignItems:"center",backgroundColor:"#0006",borderRadius:18,padding:8}}><Text style={{fontSize:22,color:"#fff"}}>🔄</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Flip</Text></TouchableOpacity>}
+    {!!hostControlsOpen&&isHost&&<View style={{position:"absolute",top:76,right:12,backgroundColor:"#17131eee",borderRadius:14,padding:10,gap:8,minWidth:142}}>
+      <TouchableOpacity onPress={mic} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>{micOn?"🎙 Mute mic":"🔇 Unmute mic"}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={cam} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>{cameraOn?"📷 Camera off":"📷 Camera on"}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={()=>setGuestPanelOpen(v=>!v)} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>👥 Guest controls</Text></TouchableOpacity>
+      <TouchableOpacity onPress={onEnd} style={{padding:7}}><Text style={{color:"#ff6680",fontWeight:"900"}}>End LIVE</Text></TouchableOpacity>
+    </View>}
+    {!!guestPanelOpen&&isHost&&<View style={{position:"absolute",right:12,top:190,width:210,maxHeight:230,backgroundColor:"#17131eee",borderRadius:14,padding:10,gap:7}}>
+      <Text style={{color:"#fff",fontWeight:"900"}}>Invite viewers</Text>
+      {Array.from(room.remoteParticipants.values()).map(p=><TouchableOpacity key={p.identity} onPress={()=>inviteViewer(p.identity,p.name)} style={{backgroundColor:"#343447",padding:8,borderRadius:8}}><Text style={{color:"#fff",fontSize:12}}>＋ {p.name||"Viewer"}</Text></TouchableOpacity>)}
+      {guestIdentity&&<><Text style={{color:GOLD,fontSize:11}}>{guestName} is connected</Text><TouchableOpacity onPress={toggleGuestMute} style={{padding:7}}><Text style={{color:"#fff"}}>{guestMicMuted?"Unmute guest":"Mute guest"}</Text></TouchableOpacity><TouchableOpacity onPress={removeGuest} style={{padding:7}}><Text style={{color:"#ff6680"}}>Remove guest</Text></TouchableOpacity></>}
+      {!room.remoteParticipants.size&&!guestIdentity&&<Text style={{color:"#bbb",fontSize:11}}>Abhi koi viewer connected nahi.</Text>}
+    </View>}
+    <View style={{position:"absolute",left:10,right:10,bottom:15,gap:9}}>
       {!isHost&&giftPanelOpen&&<View style={{backgroundColor:"#171321f2",borderWidth:1,borderColor:"#b34bda",borderRadius:16,padding:10,gap:9}}>
         <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Gifts</Text><Text style={{color:GOLD,fontWeight:"900"}}>🪙 Coins</Text></View>
         <View style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
-          {[["🌹","Rose","10"],["❤️","Heart","50"],["🐰","Bunny","99"],["👑","Crown","199"],["🏎️","Car","499"],["🚀","Rocket","999"],["🏰","Castle","4,999"],["👑","King / VIP","9,999"]].map(g=><TouchableOpacity key={g[1]} onPress={()=>setSelectedGift(g[1])} style={{width:"23%",minHeight:66,backgroundColor:selectedGift===g[1]?"#55205c":"#292438",borderWidth:selectedGift===g[1]?1.5:1,borderColor:selectedGift===g[1]?PINK:"#494158",borderRadius:10,alignItems:"center",justifyContent:"center",padding:4}}><Text style={{fontSize:20}}>{g[0]}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{g[1]}</Text><Text style={{color:GOLD,fontSize:9}}>🪙 {g[2]}</Text></TouchableOpacity>)}
+          {[[ "🌹","Rose","10"],["❤️","Heart","50"],["🐰","Bunny","99"],["👑","Crown","199"],["🏎️","Car","499"],["🚀","Rocket","999"],["🏰","Castle","4,999"],["👑","King / VIP","9,999"]].map(g=><TouchableOpacity key={g[1]} onPress={()=>setSelectedGift(g[1])} style={{width:"23%",minHeight:62,backgroundColor:selectedGift===g[1]?"#55205c":"#292438",borderWidth:selectedGift===g[1]?1.5:1,borderColor:selectedGift===g[1]?PINK:"#494158",borderRadius:10,alignItems:"center",justifyContent:"center",padding:4}}><Text style={{fontSize:20}}>{g[0]}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{g[1]}</Text><Text style={{color:GOLD,fontSize:9}}>🪙 {g[2]}</Text></TouchableOpacity>)}
         </View>
-        <TouchableOpacity onPress={()=>{sendGift(selectedGift);setGiftPanelOpen(false);}} style={{backgroundColor:PINK,borderRadius:22,padding:12,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Send 🎁 {selectedGift}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>{sendGift(selectedGift);setGiftPanelOpen(false);}} style={{backgroundColor:PINK,borderRadius:22,padding:11,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Send 🎁 {selectedGift}</Text></TouchableOpacity>
       </View>}
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={commentText} onChangeText={setCommentText} placeholder="Add a comment..." placeholderTextColor="#ddd" returnKeyType="send" onSubmitEditing={postComment} style={{flex:1,color:"#fff",backgroundColor:"#0009",borderWidth:1,borderColor:"#ffffff55",borderRadius:22,paddingHorizontal:15,paddingVertical:10,fontSize:13}}/>
-        <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:14,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
+        <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:15,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
       </View>
-      <View style={{flexDirection:"row",gap:7}}>
-        {isHost?<><View style={{flex:1}}><Btn title={micOn?"🎙 Mic":"🔇 Mic"} color="#292936" onPress={mic} disabled={busy}/></View><View style={{flex:1}}><Btn title={cameraOn?"📷 Camera":"Camera Off"} color="#292936" onPress={cam} disabled={busy}/></View><View style={{flex:1}}><Btn title="End LIVE" color="#b91c3c" onPress={onEnd}/></View></>
-        :guestMode?<><View style={{flex:1}}><Btn title={micOn?"🎙 Mic":"🔇 Mic"} color="#292936" onPress={mic} disabled={busy}/></View><View style={{flex:1}}><Btn title={cameraOn?"📷 Camera":"Camera Off"} color="#292936" onPress={cam} disabled={busy}/></View><View style={{flex:1}}><Btn title="Leave Guest" color="#b91c3c" onPress={leaveGuest}/></View></>
-        :<><View style={{flex:1}}><Btn title="Join as Guest" onPress={requestJoin} disabled={sentJoinRef.current}/></View><View style={{flex:1}}><Btn title="Leave LIVE" color="#44445a" onPress={onLeave}/></View></>}
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-around",backgroundColor:"#0005",borderRadius:18,paddingVertical:6}}>
+        <TouchableOpacity onPress={()=>setInviteNotice("Emoji reactions coming soon.")} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>😊</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>isHost?setGuestPanelOpen(v=>!v):requestJoin()} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>👥</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{isHost?"Guests":"Join"}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>sendGift("🌹 Rose")} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>🌹</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Rose</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>setGiftPanelOpen(v=>!v)} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>🎁</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Gift</Text></TouchableOpacity>
+        <TouchableOpacity onPress={async()=>{try{await Share.share({message:"Join "+creatorName+"'s LIVE on Gen-Live!"});}catch(e){Alert.alert("Share",e.message||"Share nahi hua.");}}} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>➤</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Share</Text></TouchableOpacity>
       </View>
-      {isHost&&<TouchableOpacity onPress={()=>setToolsOpen(v=>!v)} style={{alignSelf:"flex-start",backgroundColor:"#000a",borderRadius:16,paddingHorizontal:12,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900"}}>{toolsOpen?"Hide LIVE tools":"⚔️ LIVE Match & Guest tools"}</Text></TouchableOpacity>}
-      {isHost&&toolsOpen&&<View style={{backgroundColor:"#171721ee",borderRadius:14,padding:10,gap:8}}>
-        <Text style={{color:"#fff",fontWeight:"900"}}>⚔️ LIVE MATCH</Text>
-        <View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title={matchMode==="1v1"?"✓ 1 vs 1":"1 vs 1"} color={matchMode==="1v1"?GOLD:"#39394d"} onPress={()=>configureMatch("1v1")} disabled={matchBusy}/></View><View style={{flex:1}}><Btn title={matchMode==="2v2"?"✓ 2 vs 2":"2 vs 2"} color={matchMode==="2v2"?GOLD:"#39394d"} onPress={()=>configureMatch("2v2")} disabled={matchBusy}/></View></View>
-        {!!matchNotice&&<Text style={{color:GOLD,fontSize:12}}>{matchNotice}</Text>}
-        {guestIdentity?<View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title={guestMicMuted?"UNMUTE GUEST":"MUTE GUEST"} color="#555568" onPress={toggleGuestMute} disabled={busy}/></View><View style={{flex:1}}><Btn title="REMOVE GUEST" color="#b91c3c" onPress={removeGuest} disabled={busy}/></View></View>:null}
-        {room.remoteParticipants.size>0&&!guestIdentity&&<View style={{gap:7}}><Text style={{color:"#fff",fontWeight:"800"}}>Invite a viewer</Text>{Array.from(room.remoteParticipants.values()).map(p=><TouchableOpacity key={p.identity} onPress={()=>inviteViewer(p.identity,p.name)} style={{backgroundColor:"#343447",padding:9,borderRadius:8}}><Text style={{color:"#fff"}}>Invite {p.name||"Viewer"}</Text></TouchableOpacity>)}</View>}
-      </View>}
+      {canPublish&&!isHost&&<View style={{alignSelf:"flex-start",backgroundColor:"#0009",borderRadius:16,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{micOn?"Mic on":"Mic off"} • {cameraOn?"Camera on":"Camera off"}</Text></View>}
     </View>
   </KeyboardAvoidingView>;
 }
@@ -197,12 +213,12 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
   const loadSessions=useCallback(async()=>{if(!user?.token)return;setRefreshing(true);try{const r=await fetch(API+"/api/live/list",{headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Live list nahi hui.");setSessions((d.sessions||[]).filter(x=>x.ownerId!==user.id));}catch(e){Alert.alert("Live",e.message||"Live list nahi hui.");}finally{setRefreshing(false);}},[headers,user?.token,user?.id]);
   useEffect(()=>{if(embedded)return;loadSessions();const timer=setInterval(loadSessions,10000);return()=>clearInterval(timer);},[loadSessions,embedded]);
   const token=async(nextRole,roomName)=>{const r=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role:nextRole,roomName,displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||""})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live token nahi mila."));return d;};
-  const start=async()=>{if(!user?.token||!user?.id){const message="Live ke liye login karein.";setStartError(message);if(!embedded)Alert.alert("Login required",message);return;}setLoading(true);setStartError("");try{const id=String(user.id).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"creator";const d=await token("host","gvl_"+id+"_"+Date.now());if(!d?.serverUrl||!d?.token)throw new Error(errorText(d?.error||d?.message,"Live server se valid connection details nahi mile."));setRole("host");setActive({...d,ownerName:username||"Creator"});setConnected(false);}catch(e){const message=errorText(e?.message||e,"Live start nahi hui.");setStartError(message);if(!embedded)Alert.alert("Go Live",message);}finally{setLoading(false);}};
+  const start=async()=>{if(!user?.token||!user?.id){const message="Live ke liye login karein.";setStartError(message);if(!embedded)Alert.alert("Login required",message);return;}setLoading(true);setStartError("");try{const id=String(user.id).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"creator";const d=await token("host","gvl_"+id+"_"+Date.now());if(!d?.serverUrl||!d?.token)throw new Error(errorText(d?.error||d?.message,"Live server se valid connection details nahi mile."));setRole("host");setActive({...d,ownerName:username||"Creator",profileImage:profileImage||""});setConnected(false);}catch(e){const message=errorText(e?.message||e,"Live start nahi hui.");setStartError(message);if(!embedded)Alert.alert("Go Live",message);}finally{setLoading(false);}};
   useEffect(()=>{if(embedded&&autoStart&&!autoStartedRef.current){autoStartedRef.current=true;setStartError("");}},[embedded,autoStart]);
-  const join=async(item)=>{setJoining(true);try{const d=await token("viewer",item.roomName);setRole("viewer");setActive({...d,ownerName:item.ownerName||"Creator"});setConnected(false);}catch(e){Alert.alert("Join Live",e.message||"Live join nahi hui.");loadSessions();}finally{setJoining(false);}};
+  const join=async(item)=>{setJoining(true);try{const d=await token("viewer",item.roomName);setRole("viewer");setActive({...d,ownerName:item.ownerName||"Creator",profileImage:item.profileImage||""});setConnected(false);}catch(e){Alert.alert("Join Live",e.message||"Live join nahi hui.");loadSessions();}finally{setJoining(false);}};
   const end=async()=>{if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live end nahi hui."));setActive(null);setRole(null);setConnected(false);if(embedded){onBack?.();return;}loadSessions();}catch(e){Alert.alert("End Live",errorText(e?.message||e,"Live end nahi hui."));}};
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
-  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} active={active} headers={headers} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
+  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
   if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
     <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
     <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>
