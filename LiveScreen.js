@@ -33,6 +33,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   const [matchNotice,setMatchNotice]=useState("");
   const [messages,setMessages]=useState([]);
   const [heartBursts,setHeartBursts]=useState([]);
+  const burstHearts=useCallback(()=>{const colors=["#ff1744","#ff4d6d","#ff8fab","#ffbe0b","#fb5607","#c77dff","#4cc9f0","#80ed99","#f72585","#ffd166"];const burst=Array.from({length:12},(_,i)=>({id:++heartId.current,color:colors[i%colors.length],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.45),x:(i-5.5)*10}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-240-(i%4)*28,duration:760,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:760,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.2,speed:24,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),820);},[]);
   const lastLikeTap=useRef(0);
   const heartId=useRef(0);
   const [commentText,setCommentText]=useState("");
@@ -105,12 +106,13 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
       if(message.type==="invite_rejected"&&role==="host") setInviteNotice("User ne invitation reject kar di.");
       if(message.type==="guest_removed"&&role!=="host") {setGuestMode(false);setMicOn(false);setCameraOn(false);setGuestIdentity("");Alert.alert("Live","Host ne aapko guest broadcast se remove kar diya.");}
       if(message.type==="guest_left"&&role==="host") {setGuestIdentity("");setGuestName("");setGuestMicMuted(false);}
+      if(message.type==="live_heart") burstHearts();
       if(message.type==="live_comment") setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
       if(message.type==="live_gift") {const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
     };
     room.on(RoomEvent.DataReceived,handler);
     return()=>{room.off(RoomEvent.DataReceived,handler);};
-  },[room,role,approveGuest]);
+  },[room,role,approveGuest,burstHearts]);
 
   useEffect(()=>{try{AudioSession.startAudioSession();}catch(_){}return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
   const requestJoin=async()=>{if(sentJoinRef.current)return;sentJoinRef.current=true;try{await send({type:"join_request",name:displayName||"Viewer"});setInviteNotice("JOIN request host ko bhej di gayi hai.");}catch(e){sentJoinRef.current=false;Alert.alert("JOIN",e.message||"Request send nahi hui.");}};
@@ -132,7 +134,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   const guestRemote=remoteVideos.find(x=>x!==hostRemote);
   const tile=(ref,label,mirror=false)=> <View style={{flex:1,minHeight:220,backgroundColor:"#090910",borderRadius:14,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<Text style={{color:MUTED,fontWeight:"800"}}>{label}</Text>}<Text style={{position:"absolute",bottom:10,left:10,color:"#fff",backgroundColor:"#000a",paddingHorizontal:9,paddingVertical:5,borderRadius:8,fontWeight:"800"}}>{label}</Text></View>;
 
-  const handleVideoTap=()=>{const now=Date.now();if(now-lastLikeTap.current<450){lastLikeTap.current=0;const colors=["#ff1744","#ff4d6d","#ff8fab","#ffbe0b","#fb5607","#c77dff","#4cc9f0","#80ed99"];const burst=Array.from({length:8},(_,i)=>({id:++heartId.current,color:colors[i%colors.length],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.5),x:(i-3.5)*12}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-190-(i%3)*35,duration:1050,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:1050,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.15,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),1150);}else{lastLikeTap.current=now;}};
+  const handleVideoTap=()=>{const now=Date.now();if(now-lastLikeTap.current<280){lastLikeTap.current=0;burstHearts();send({type:"live_heart"}).catch(()=>{});}else{lastLikeTap.current=now;}};
   const postComment=async()=>{const text=commentText.trim();if(!text)return;setCommentText("");const item={id:Date.now()+Math.random(),name:displayName||"You",text};setMessages(prev=>[...prev.slice(-35),item]);try{await send({type:"live_comment",name:displayName||"Viewer",text});}catch(e){Alert.alert("Comment",e.message||"Comment send nahi hua.");}};
   const sendGift=async(gift)=>{try{await send({type:"live_gift",name:displayName||"Viewer",gift});setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift+" 🎁"}]);setGiftNotice("You sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}};
   const fullTile=(ref,label,mirror=false)=> <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<Text style={{color:"#fff",fontWeight:"800"}}>{label}</Text>}</View>;
