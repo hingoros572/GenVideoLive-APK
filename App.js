@@ -417,7 +417,7 @@ const VIDEO_CACHE_DOWNLOADS = new Map();
 
 function getVideoCacheFileUri(url) {
   const cleanUrl = String(url || "").split(/[?#]/)[0];
-  const match = cleanUrl.match(/\\.([a-z0-9]{2,5})$/i);
+  const match = cleanUrl.match(/\.([a-z0-9]{2,5})$/i);
   const extension = match && ["mp4","mov","m4v","webm","avi","mkv"].includes(match[1].toLowerCase()) ? match[1].toLowerCase() : "mp4";
   return VIDEO_FILE_CACHE_DIR + getVideoCacheKey(url) + "." + extension;
 }
@@ -433,7 +433,7 @@ function getVideoCacheKey(url) {
 }
 
 async function getCachedReelVideo(url) {
-  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\\/\\//i.test(String(url || ""))) return "";
+  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\/\//i.test(String(url || ""))) return "";
   const fileUri = getVideoCacheFileUri(url);
   try {
     const info = await FileSystem.getInfoAsync(fileUri);
@@ -444,7 +444,7 @@ async function getCachedReelVideo(url) {
 }
 
 async function cacheReelVideoInBackground(url) {
-  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\\/\\//i.test(String(url || ""))) return;
+  if (!VIDEO_FILE_CACHE_DIR || !/^https?:\/\//i.test(String(url || ""))) return;
   const key = getVideoCacheKey(url);
   if (VIDEO_CACHE_DOWNLOADS.has(key)) return VIDEO_CACHE_DOWNLOADS.get(key);
   const task = (async () => {
