@@ -8,6 +8,12 @@ export const COIN_ECONOMY = Object.freeze({
   currency: "USD",
   platformSharePercent: 30,
   creatorSharePercent: 70,
+  minPurchaseUsd: 1.5,
+  maxPurchaseUsd: 1000,
+  // Custom purchases may be selected up to maxPurchaseUsd.
+  // Keep the established rate: 100 Coins = $1.50. Floor fractional Coins
+  // so the app never credits more Coins than the paid USD amount supports.
+  coinsPerUsd: 100 / 1.5,
   purchasePackages: Object.freeze([
     Object.freeze({ id: "coins_100", coins: 100, priceUsd: 1.5 }),
     Object.freeze({ id: "coins_500", coins: 500, priceUsd: 7.5 }),
@@ -30,6 +36,14 @@ export const COIN_ECONOMY = Object.freeze({
     Object.freeze({ id: "lion_premium", name: "Lion Premium", emoji: "🦁", coins: 99999 }),
   ]),
 });
+
+export const getCoinsForPurchaseUsd = (priceUsd) => {
+  const amount = Number(priceUsd);
+  if (!Number.isFinite(amount) || amount < COIN_ECONOMY.minPurchaseUsd || amount > COIN_ECONOMY.maxPurchaseUsd) {
+    throw new RangeError("Coin purchase must be between the configured USD minimum and maximum.");
+  }
+  return Math.floor(amount * COIN_ECONOMY.coinsPerUsd);
+};
 
 export const getCoinPackageSplit = (priceUsd) => ({
   platformUsd: Math.round(priceUsd * COIN_ECONOMY.platformSharePercent) / 100,
