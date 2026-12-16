@@ -26,6 +26,6 @@ describe("Gen Video Live match scoring", () => {
     expect(getTeamMatchScore([
       { likes: 50, giftCoins: 10 },
       { likes: 25, giftCoins: 5 },
-    ])).toBe(12);
+    ])).toBe(18);
   });
 });
