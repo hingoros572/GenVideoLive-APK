@@ -415,6 +415,13 @@ const VIDEO_FILE_CACHE_DIR = (FileSystem.cacheDirectory || "") + "genlive-reel-v
 const VIDEO_FILE_CACHE_LIMIT = 8;
 const VIDEO_CACHE_DOWNLOADS = new Map();
 
+function getVideoCacheFileUri(url) {
+  const cleanUrl = String(url || "").split(/[?#]/)[0];
+  const match = cleanUrl.match(/\\.([a-z0-9]{2,5})$/i);
+  const extension = match && ["mp4","mov","m4v","webm","avi","mkv"].includes(match[1].toLowerCase()) ? match[1].toLowerCase() : "mp4";
+  return VIDEO_FILE_CACHE_DIR + getVideoCacheKey(url) + "." + extension;
+}
+
 function getVideoCacheKey(url) {
   let hash = 2166136261;
   const value = String(url || "");
@@ -427,7 +434,7 @@ function getVideoCacheKey(url) {
 
 async function getCachedReelVideo(url) {
   if (!VIDEO_FILE_CACHE_DIR || !/^https?:\\/\\//i.test(String(url || ""))) return "";
-  const fileUri = VIDEO_FILE_CACHE_DIR + getVideoCacheKey(url) + ".mp4";
+  const fileUri = getVideoCacheFileUri(url);
   try {
     const info = await FileSystem.getInfoAsync(fileUri);
     return info.exists && Number(info.size || 0) > 0 ? fileUri : "";
@@ -441,7 +448,7 @@ async function cacheReelVideoInBackground(url) {
   const key = getVideoCacheKey(url);
   if (VIDEO_CACHE_DOWNLOADS.has(key)) return VIDEO_CACHE_DOWNLOADS.get(key);
   const task = (async () => {
-    const fileUri = VIDEO_FILE_CACHE_DIR + key + ".mp4";
+    const fileUri = getVideoCacheFileUri(url);
     try {
       await FileSystem.makeDirectoryAsync(VIDEO_FILE_CACHE_DIR, { intermediates: true });
       const existing = await FileSystem.getInfoAsync(fileUri);
