@@ -27,6 +27,9 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
   const [pending,setPending]=useState(null);
   const [incomingInvite,setIncomingInvite]=useState(null);
   const [inviteNotice,setInviteNotice]=useState("");
+  const [matchMode,setMatchMode]=useState(active?.matchMode||"");
+  const [matchBusy,setMatchBusy]=useState(false);
+  const [matchNotice,setMatchNotice]=useState("");
   const sentJoinRef=useRef(false);
   const videoRefs=tracks.filter(isTrackReference);
   const localVideo=videoRefs.find(x=>x.participant?.isLocal);
@@ -47,6 +50,20 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
     if(!response.ok) throw new Error(data.error||"Guest control apply nahi hua.");
     return data;
   },[active?.roomName,headers]);
+
+  const configureMatch=useCallback(async(mode)=> {
+    if(role!=="host" || !active?.roomName || matchBusy) return;
+    setMatchBusy(true);setMatchNotice("");
+    try {
+      const response=await fetch(API+"/api/live/match-mode",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName,mode})});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error||"Match mode set nahi hua.");
+      setMatchMode(data.mode);
+      setMatchNotice(data.mode==="1v1"?"1 vs 1 Match ready hai.":"2 vs 2 Match ready hai. Ab partner invitations ke liye agla step zaroori hai.");
+    } catch(error) {
+      setMatchNotice(error.message||"Match mode set nahi hua.");
+    } finally { setMatchBusy(false); }
+  },[role,active?.roomName,matchBusy,headers]);
 
   const approveGuest=useCallback(async(identity,name)=> {
     try {
@@ -107,6 +124,16 @@ function RoomContent({role,displayName,active,headers,onEnd,onLeave}) {
     {!!inviteNotice&&<Text style={{color:GOLD,textAlign:"center",paddingHorizontal:12,paddingBottom:6}}>{inviteNotice}</Text>}
     <View style={{padding:12,backgroundColor:BG,gap:10}}>
       <Text style={{color:"#fff",fontWeight:"800"}}>{displayName||active.ownerName||"Gen Video Live"}</Text>
+      {isHost&&<View style={{backgroundColor:CARD,borderRadius:13,padding:10,gap:8}}>
+        <Text style={{color:"#fff",fontWeight:"900"}}>⚔️ LIVE MATCH</Text>
+        <Text style={{color:MUTED,fontSize:12}}>Match shuru karne se pehle format select karein.</Text>
+        <View style={{flexDirection:"row",gap:8}}>
+          <View style={{flex:1}}><Btn title={matchMode==="1v1"?"✓ 1 vs 1":"1 vs 1"} color={matchMode==="1v1"?GOLD:"#39394d"} onPress={()=>configureMatch("1v1")} disabled={matchBusy}/></View>
+          <View style={{flex:1}}><Btn title={matchMode==="2v2"?"✓ 2 vs 2":"2 vs 2"} color={matchMode==="2v2"?GOLD:"#39394d"} onPress={()=>configureMatch("2v2")} disabled={matchBusy}/></View>
+        </View>
+        {!!matchNotice&&<Text style={{color:GOLD,fontSize:12}}>{matchNotice}</Text>}
+        {!!matchMode&&<Text style={{color:"#fff",fontSize:12,fontWeight:"800"}}>Selected: {matchMode==="1v1"?"1 creator vs 1 creator":"2 creators vs 2 creators"}</Text>}
+      </View>}
       {isHost?<><View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title={micOn?"MIC ON":"MIC OFF"} color="#39394d" onPress={mic} disabled={busy}/></View><View style={{flex:1}}><Btn title={cameraOn?"CAMERA ON":"CAMERA OFF"} color="#39394d" onPress={cam} disabled={busy}/></View><View style={{flex:1}}><Btn title="END LIVE" color="#b91c3c" onPress={onEnd}/></View></View>
         {guestIdentity?<View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Btn title={guestMicMuted?"UNMUTE GUEST":"MUTE GUEST"} color="#555568" onPress={toggleGuestMute} disabled={busy}/></View><View style={{flex:1}}><Btn title="REMOVE GUEST" color="#b91c3c" onPress={removeGuest} disabled={busy}/></View></View>:null}
         {room.remoteParticipants.size>0&&!guestIdentity?<View style={{backgroundColor:CARD,borderRadius:12,padding:10,gap:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Invite a viewer</Text>{Array.from(room.remoteParticipants.values()).filter(p=>p.identity!==guestIdentity).map(p=><View key={p.identity} style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text style={{color:"#fff",flex:1}}>{p.name||"Viewer"}</Text><TouchableOpacity onPress={()=>inviteViewer(p.identity,p.name)} style={{backgroundColor:PINK,padding:9,borderRadius:9}}><Text style={{color:"#fff",fontWeight:"900"}}>INVITE</Text></TouchableOpacity></View>)}</View>:null}
