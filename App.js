@@ -22,6 +22,7 @@ import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
 import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
+import WalletEngineScreen from "./WalletEngine";
 import { EditorEngineScreen } from "./src/editorEngine";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -6731,7 +6732,7 @@ function AppContent() {
         </View>
 
         {[
-          ["🔔","Notifications"],
+          ["💰","My Wallet"],
           ["🔐","Privacy & Security"],
           ["🚫","Blocked Users"],
           ["🌙","Appearance / Dark Mode"],
@@ -6741,7 +6742,7 @@ function AppContent() {
           ["❓","Help & Support"],
           ...(String(user?.id||"")==="GZ4WxlpK8cdlKKOFAHZ1pbMi9Wn1"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="My Wallet"?setPage("Wallet"):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -6925,6 +6926,7 @@ function AppContent() {
       {page==="EditProfile"&&renderEditProfile()}
       {page==="Sound"&&renderSound()}
       {page==="MusicLibrary"&&<MusicLibraryScreen user={user} cloudName={CLOUD_NAME} uploadPreset={AUDIO_UPLOAD_PRESET} adminMode={musicLibraryReturnPage==="AdminPanel"} onBack={()=>setPage(musicLibraryReturnPage==="Editor"?"Create":(musicLibraryReturnPage||"Create"))} onSelectSong={song=>{setSelectedSound(song.title);setSelectedSoundAudioUrl(song.audioUrl||"");setSelectedSoundTrackId(song.id||"");setSoundCreator(song.artist||"Gen Video Live");setSoundTitle(song.title);setSelectedSoundVolume(100);setOriginalVideoVolume(0);if(musicLibraryReturnPage==="Editor"){setSelectedLibrarySong({id:(song.id||song.audioUrl)+"_"+Date.now(),title:song.title,audioUrl:song.audioUrl,duration:song.duration||song.durationMs||0});setPage("Create");return;}setSelectedVideo(null);setSelectedCreateMedia([]);setCreateStep("camera");setPage("Create");}}/>}
+      {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Settings")}/>}
       {page==="Settings"&&renderSettings()}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
