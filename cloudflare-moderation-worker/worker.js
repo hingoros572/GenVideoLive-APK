@@ -562,8 +562,8 @@ export default {
           allowInApp: policy.allowInApp === true,
           allowPhone: policy.allowPhone === true,
           languages: Array.isArray(policy.languages) ? policy.languages : ["Urdu", "English"],
-          providerConnected: env.ZEGO_AI_AGENT_ENABLED === "true" && !!env.ZEGO_AI_AGENT_API_KEY,
-          providerName: env.ZEGO_AI_AGENT_PROVIDER || "Not connected",
+          providerConnected: false,
+          providerName: "Not connected",
           callsEnabled: false,
           message: "AI calling provider tabhi active hoga jab real provider server-side configure aur test ho."
         });
@@ -608,7 +608,7 @@ export default {
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
         const channelEnabled = channel === "in_app" ? policy.allowInApp === true : policy.allowPhone === true;
-        const providerReady = env.ZEGO_AI_AGENT_ENABLED === "true" && !!env.ZEGO_AI_AGENT_API_KEY;
+        const providerReady = false;
         const now = Date.now();
         const accessPending = !allowed || remainingSeconds <= 0 || !channelEnabled;
         const session = {
