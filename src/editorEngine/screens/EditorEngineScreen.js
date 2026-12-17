@@ -14,6 +14,9 @@ import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 const uid = prefix => prefix + "_" + Date.now() + "_" + Math.floor(Math.random()*10000);
+const EFFECT_LABELS = {grayscale:"Grayscale",sepia:"Sepia",vignette:"Vignette",invert:"Invert",brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",warm:"Warm",cool:"Cool"};
+const ANIMATION_LABELS = {fadeIn:"Fade In",fadeOut:"Fade Out",zoomIn:"Zoom In",zoomOut:"Zoom Out",slideLeft:"Slide Left",slideRight:"Slide Right",bounce:"Bounce",shake:"Shake",rotate:"Rotate",pulse:"Pulse"};
+const ADJUST_LABELS = {brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",sharpness:"Sharpness",temperature:"Temperature",tint:"Tint",highlights:"Highlights",shadows:"Shadows"};
 const formatTime = ms => {
   const seconds = Math.floor(Math.max(0,ms)/1000);
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
@@ -179,6 +182,9 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     const clip = state.clips.find(c => c.id === state.selectedClipId) || state.clips[0];
     const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
     try {
+      if (action.id.startsWith("effect_")) { if (!clip) return Alert.alert("Effects","Pehle video clip select karein."); const id=action.id.slice(7); dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{videoEffect:{id,intensity:100}}}); setSettingsVisible(true); return; }
+      if (action.id.startsWith("anim_")) { if (!clip) return Alert.alert("Animation","Pehle video clip select karein."); const id=action.id.slice(5); dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{videoAnimation:id==="none"?null:{id,durationMs:1000}}}); setSettingsVisible(true); return; }
+      if (["brightness","contrast","saturation","sharpness","temperature","tint","highlights","shadows"].includes(action.id)) { if (!clip) return Alert.alert("Adjust","Pehle video clip select karein."); setSettingsVisible(true); return; }
       if (action.id === "addAudio") { setDeviceAudioVisible(true); return; }
       if (action.id === "split" && state.activeTool === "audio") {
         if (!audio) return Alert.alert("Audio Split", "Pehle audio track select karein.");
@@ -237,6 +243,9 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       Alert.alert("Editor", error.message || "Yeh action abhi complete nahi ho saka.");
     }
   };
+
+  const updateClipSetting = (key, value) => { if (activeClip) dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{[key]:value}}); };
+  const changeClipAdjustment = (key, delta) => { if (!activeClip) return; const current=Number(activeClip.colorAdjustments?.[key]??0); updateClipSetting("colorAdjustments",{...(activeClip.colorAdjustments||{}),[key]:Math.max(-100,Math.min(100,current+delta))}); };
 
   const updateVideoTrim = (nextStart, nextEnd) => {
     if (!activeClip) return;
@@ -470,6 +479,31 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
             </View>
+          ) : state.activeTool === "effects" && activeClip ? (
+            <View style={styles.settingColumn}>
+              <Text style={styles.settingText}>Video Effects · {EFFECT_LABELS[activeClip.videoEffect?.id] || "None"}</Text>
+              <View style={styles.settingRow}>{Object.entries(EFFECT_LABELS).map(([id,label])=><TouchableOpacity key={id} style={[styles.adjustButton,activeClip.videoEffect?.id===id&&styles.activeAdjustButton]} onPress={()=>updateClipSetting("videoEffect",{id,intensity:activeClip.videoEffect?.intensity??100})}><Text style={styles.settingText}>{label}</Text></TouchableOpacity>)}
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoEffect",null)}><Text style={styles.settingText}>Reset</Text></TouchableOpacity></View>
+              <View style={styles.settingRow}><Text style={styles.settingText}>Intensity {activeClip.videoEffect?.intensity??100}%</Text>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoEffect",{...(activeClip.videoEffect||{id:"grayscale"}),intensity:Math.max(0,(activeClip.videoEffect?.intensity??100)-10)})}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoEffect",{...(activeClip.videoEffect||{id:"grayscale"}),intensity:Math.min(100,(activeClip.videoEffect?.intensity??100)+10)})}><Text style={styles.settingText}>+</Text></TouchableOpacity></View>
+            </View>
+          ) : state.activeTool === "animation" && activeClip ? (
+            <View style={styles.settingColumn}><Text style={styles.settingText}>Animation · {ANIMATION_LABELS[activeClip.videoAnimation?.id] || "None"}</Text>
+              <View style={styles.settingRow}>{Object.entries(ANIMATION_LABELS).map(([id,label])=><TouchableOpacity key={id} style={[styles.adjustButton,activeClip.videoAnimation?.id===id&&styles.activeAdjustButton]} onPress={()=>updateClipSetting("videoAnimation",{id,durationMs:activeClip.videoAnimation?.durationMs??1000})}><Text style={styles.settingText}>{label}</Text></TouchableOpacity>)}
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoAnimation",null)}><Text style={styles.settingText}>None</Text></TouchableOpacity></View>
+              <View style={styles.settingRow}><Text style={styles.settingText}>Duration {((activeClip.videoAnimation?.durationMs??1000)/1000).toFixed(1)}s</Text>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoAnimation",{...(activeClip.videoAnimation||{id:"fadeIn"}),durationMs:Math.max(200,(activeClip.videoAnimation?.durationMs??1000)-200)})}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("videoAnimation",{...(activeClip.videoAnimation||{id:"fadeIn"}),durationMs:Math.min(5000,(activeClip.videoAnimation?.durationMs??1000)+200)})}><Text style={styles.settingText}>+</Text></TouchableOpacity></View>
+            </View>
+          ) : state.activeTool === "adjust" && activeClip && ADJUST_LABELS[state.selectedSubTool] ? (
+            <View style={styles.settingColumn}><Text style={styles.settingText}>Color & Light · {ADJUST_LABELS[state.selectedSubTool]}</Text>
+              {Object.entries(ADJUST_LABELS).map(([key,label])=><View key={key} style={styles.settingRow}><Text style={styles.settingText}>{label}: {activeClip.colorAdjustments?.[key]??0}</Text>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>changeClipAdjustment(key,-5)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>changeClipAdjustment(key,5)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.adjustButton} onPress={()=>changeClipAdjustment(key,-(activeClip.colorAdjustments?.[key]??0))}><Text style={styles.settingText}>Reset</Text></TouchableOpacity></View>)}
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>updateClipSetting("colorAdjustments",{})}><Text style={styles.settingText}>Reset All</Text></TouchableOpacity>
+            </View>
           ) : (
             <Text style={styles.pendingText}>Is tool ke detailed controls aglay implementation step mein connect honge.</Text>
           )}
@@ -528,6 +562,8 @@ const styles = StyleSheet.create({
   settingRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:4},
   settingText:{color:"#fff",fontSize:9,fontWeight:"700"},
   adjustButton:{backgroundColor:"#34344b",paddingHorizontal:8,paddingVertical:7,borderRadius:6},
+  activeAdjustButton:{backgroundColor:"#69345f",borderWidth:1,borderColor:"#ff4fc8"},
+  settingColumn:{gap:8},
 
   pendingText:{color:"#aaaabd",fontSize:10,paddingVertical:7},
   audioModalBackdrop:{flex:1,backgroundColor:"#000000aa",justifyContent:"flex-end"},
