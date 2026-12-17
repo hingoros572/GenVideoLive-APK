@@ -4,7 +4,9 @@ import android.net.Uri
 import android.media.MediaExtractor
 import android.media.MediaMuxer
 import java.nio.ByteBuffer
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
@@ -117,6 +119,13 @@ class VideoRendererModule : Module() {
             })
           }
           val editedBuilder = EditedMediaItem.Builder(mediaBuilder.build())
+          val speed = ((clip["speed"] as? Number)?.toFloat() ?: 1f).coerceIn(0.25f, 4f)
+          if (speed != 1f) {
+            editedBuilder.setSpeed(object : SpeedProvider {
+              override fun getSpeed(timeUs: Long): Float = speed
+              override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
+            })
+          }
           if (visualEffects.isNotEmpty()) editedBuilder.setEffects(Effects(emptyList(), visualEffects))
           editedBuilder.build()
         }
