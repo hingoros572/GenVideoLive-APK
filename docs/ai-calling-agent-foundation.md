@@ -62,3 +62,20 @@ The backend deliberately returns provider readiness as false unless the dedicate
 ## Verification
 - The new validation workflow parses the React Native app file and Cloudflare Worker source on pushes to this isolated branch.
 - A successful syntax workflow does not prove a provider account is connected, nor does it replace a real Android device call test.
+
+## ZEGOCLOUD integration research (2026-12-17)
+
+- Existing app configuration has ZEGO AppID `1032432151` and the Cloudflare Worker already expects `ZEGO_SERVER_SECRET`; never copy the secret into the mobile app or source files.
+- AI Agent server requests use a fresh signature per request: `md5(AppId + SignatureNonce + ServerSecret + Timestamp)`. Keep signing and API calls inside the Cloudflare Worker.
+- Voice sessions require a registered Agent and a unique RTC room, agent stream ID, agent user ID, and user stream ID. ZEGOCLOUD documents a default limit of 10 concurrent AI Agent instances per account.
+- AI Agent service must be enabled for the project. The `zego_test` LLM/TTS trial is documented for the first two weeks after AI Agent is enabled; availability and commercial billing must be verified with the account manager.
+- The Android AI Agent SDK download page lists Express SDK `3.25.0.51064`. The current React Native Express package in this app is `3.25.0`; this is a promising version match, but subtitle event compatibility still requires an actual Android device test.
+- Natural voice interruption is supported through `AdvancedConfig.InterruptMode=0` (voice interruption enabled by default) and the `Interrupted` callback. The callback endpoint must be configured with ZEGOCLOUD support.
+- Tencent is the default enabled ASR vendor. Other ASR vendors such as Aliyun, Microsoft and Volcengine require ZEGOCLOUD to enable them. The published ASR list does not explicitly confirm Urdu recognition. Do not advertise Urdu speech recognition until ZEGO confirms and a device test passes.
+- Reference docs:
+  - https://www.zegocloud.com/docs/aiagent-server/api-reference/accessing-server-apis
+  - https://www.zegocloud.com/docs/aiagent-server/api-reference/agent-instance-management/create-agent-instance
+  - https://www.zegocloud.com/docs/aiagent-server/guides/interrupt-agent-speech
+  - https://www.zegocloud.com/docs/aiagent-android/introduction/download
+  - https://www.zegocloud.com/docs/aiagent-server/guides/configuring-asr
+  - https://www.zegocloud.com/docs/aiagent-server/guides/configuring-tts
