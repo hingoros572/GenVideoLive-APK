@@ -10,6 +10,7 @@ import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.RgbFilter
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.common.Effects
 import android.graphics.Matrix
@@ -74,7 +75,7 @@ class VideoRendererModule : Module() {
             "sepia" -> {
               visualEffects.add(HslAdjustment.Builder().adjustSaturation(-35f * intensity).adjustHue(28f * intensity).adjustLightness(4f * intensity).build())
             }
-            "invert" -> visualEffects.add(androidx.media3.effect.RgbMatrix(floatArrayOf(-1f,0f,0f,0f, 0f,-1f,0f,0f, 0f,0f,-1f,0f, 1f,1f,1f,1f)))
+            "invert" -> visualEffects.add(RgbFilter.createInvertedFilter())
             "brightness" -> visualEffects.add(Brightness(0.65f * intensity))
             "contrast" -> visualEffects.add(Contrast(0.65f * intensity))
             "saturation" -> visualEffects.add(HslAdjustment.Builder().adjustSaturation(65f * intensity).build())
@@ -105,6 +106,8 @@ class VideoRendererModule : Module() {
                 "slideLeft" -> matrix.setTranslate(-0.22f * (1f-progress), 0f)
                 "slideRight" -> matrix.setTranslate(0.22f * (1f-progress), 0f)
                 "rotate" -> matrix.setRotate(12f * (1f-progress))
+                "fadeIn" -> { val scale = 0.82f + 0.18f * progress; matrix.setScale(scale, scale) }
+                "fadeOut" -> { val scale = 1f - 0.12f * progress; matrix.setScale(scale, scale) }
                 "pulse" -> { val scale=1f+0.08f*kotlin.math.sin(progress*6.28318f); matrix.setScale(scale,scale) }
                 "bounce" -> matrix.setTranslate(0f, -0.12f*kotlin.math.abs(kotlin.math.sin(progress*6.28318f))*(1f-progress))
                 "shake" -> matrix.setTranslate(0.025f*kotlin.math.sin(progress*50f)*(1f-progress),0f)
