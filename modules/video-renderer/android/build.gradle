@@ -14,8 +14,18 @@ android {
   }
 }
 
+// Keep every Media3 artifact on the same version. The renderer's Kotlin
+// source directly uses Transformer Effects and video-effect APIs.
+configurations.configureEach {
+  resolutionStrategy.force(
+    'androidx.media3:media3-common:1.11.1',
+    'androidx.media3:media3-effect:1.11.1',
+    'androidx.media3:media3-transformer:1.11.1'
+  )
+}
+
 dependencies {
-  implementation 'androidx.media3:media3-transformer:1.11.1'
-  implementation 'androidx.media3:media3-common:1.11.1'
-  implementation 'androidx.media3:media3-effect:1.11.1'
+  api 'androidx.media3:media3-transformer:1.11.1'
+  api 'androidx.media3:media3-common:1.11.1'
+  api 'androidx.media3:media3-effect:1.11.1'
 }
