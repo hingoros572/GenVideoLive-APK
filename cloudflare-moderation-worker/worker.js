@@ -607,6 +607,13 @@ export default {
         const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET");
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
+        const existingRequests = await firebaseRequest(env, "aiCallSessions/" + account.localId, "GET");
+        const recentPending = Object.entries(existingRequests || {})
+          .map(([id, item]) => ({ id, ...item }))
+          .find(item => item.channel === channel && ["access_pending", "provider_pending"].includes(item.status) && Date.now() - Number(item.createdAt || 0) < 10 * 60 * 1000);
+        if (recentPending) {
+          return json({ ok: true, requestId: recentPending.id, status: recentPending.status, alreadyPending: true, providerConnected: false, message: "Is call type ki request pehle se pending hai. Admin Support Inbox mein usi request ko dekhega." });
+        }
         const channelEnabled = channel === "in_app" ? policy.allowInApp === true : policy.allowPhone === true;
         const providerReady = false;
         const now = Date.now();
