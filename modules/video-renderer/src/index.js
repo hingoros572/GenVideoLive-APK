@@ -27,6 +27,7 @@ export async function renderVideoComposition(manifest) {
       uri: clip.uri,
       sourceStartMs: clip.sourceStartMs,
       sourceEndMs: clip.sourceEndMs,
+      speed: clip.speed ?? 1,
       videoEffect: clip.videoEffect || null,
       videoAnimation: clip.videoAnimation || null,
       colorAdjustments: clip.colorAdjustments || {}
