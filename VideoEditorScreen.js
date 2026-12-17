@@ -181,8 +181,10 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
  }
 
  const pxPerSecond=64;
- // Timeline starts at zero and its final point is the real video duration (not an artificial 10-second minimum).
- const timelineDuration=Math.max(.1,Number(duration)||Number(end)||.1);
+ // Timeline begins at 0 and ends at the longer of the complete video track or the audio track.
+ const videoTimelineEnd=effectiveSegments.reduce((latest,segment)=>Math.max(latest,(Number(segment.timelineStart)||0)+Math.max(.1,(Number(segment.clipEnd)||0)-(Number(segment.clipStart)||0))),Math.max(.1,Number(duration)||Number(end)||.1));
+ const audioTimelineEnd=effectiveMusicSegments.reduce((latest,segment)=>Math.max(latest,(Number(segment.timelineStart)||0)+Math.max(.1,(Number(segment.clipEnd)||0)-(Number(segment.clipStart)||0))),0);
+ const timelineDuration=Math.max(.1,videoTimelineEnd,audioTimelineEnd);
  const timelineViewportWidth=SW-24;
  const timelineWidth=Math.max(1,timelineDuration*pxPerSecond);
  const timelineContentWidth=timelineWidth+timelineViewportWidth;
@@ -190,8 +192,8 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
  const editorCategories=[{label:"Edit",icon:"✂"},{label:"Sound",icon:"♫"},{label:"Audio Library",icon:"♫"},{label:"Audio Layer",icon:"▤"},{label:"Text",icon:"Aa"},{label:"Effects",icon:"✦"},{label:"Magic",icon:"✧"},{label:"Captions",icon:"▤"},{label:"Overlay",icon:"▧"},{label:"Stickers",icon:"▣"},{label:"Filters",icon:"◉"},{label:"Adjust",icon:"☷"},{label:"Sound sync",icon:"♫"},{label:"Capture",icon:"◎"},{label:"Video quality",icon:"HD"},{label:"Remove BG",icon:"◉"},{label:"AI remove",icon:"✧"},{label:"AI expand",icon:"⛶"},{label:"AI remix",icon:"✦"}];
  const selectedImage=images.find(x=>x.id===selectedId)||null;
  const playheadOffset=0;
- const jumpToTime=(seconds)=>{const t=Math.max(0,Math.min(timelineDuration,seconds));const x=Math.max(0,t*pxPerSecond);timelineRef.current?.scrollTo({x,animated:true});setPosition(t);player.current?.setPositionAsync?.(t*1000)?.catch?.(()=>{});};
- const seekWhenTimelineStops=(event)=>{const x=event?.nativeEvent?.contentOffset?.x||0;const t=Math.max(0,Math.min(duration||timelineDuration,x/pxPerSecond));setPosition(t);player.current?.setPositionAsync?.(t*1000)?.catch?.(()=>{});};
+ const jumpToTime=(seconds)=>{const t=Math.max(0,Math.min(timelineDuration,seconds));const x=Math.max(0,t*pxPerSecond);timelineRef.current?.scrollTo({x,animated:true});setPosition(t);player.current?.setPositionAsync?.(Math.min(duration||0,t)*1000)?.catch?.(()=>{});};
+ const seekWhenTimelineStops=(event)=>{const x=event?.nativeEvent?.contentOffset?.x||0;const t=Math.max(0,Math.min(timelineDuration,x/pxPerSecond));setPosition(t);player.current?.setPositionAsync?.(Math.min(duration||0,t)*1000)?.catch?.(()=>{});};
  useEffect(()=>{if(playing)timelineRef.current?.scrollTo?.({x:Math.max(0,position*pxPerSecond),animated:false});},[position,playing]);
  const makeTrimResponder=(segment,side)=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{setMainClipSelected(true);setSelectedSegmentId(segment.id);setSelectedTrack("Main Video");setActivePanel("Video Track");},onPanResponderMove:(_,gesture)=>{const delta=gesture.dx/pxPerSecond;setVideoSegments(current=>{const base=current.length?current:[{id:"main-0",clipStart:safeStart,clipEnd:safeEnd,timelineStart:0}];const changed=base.map(item=>{if(item.id!==segment.id)return item;return side==="start"?{...item,clipStart:Math.max(0,Math.min(segment.clipEnd-.2,segment.clipStart+delta))}:{...item,clipEnd:Math.max(segment.clipStart+.2,Math.min(duration||safeEnd,segment.clipEnd+delta))};});let cursor=0;return changed.map(item=>{const next={...item,timelineStart:cursor};cursor+=Math.max(.1,next.clipEnd-next.clipStart);return next;});});}});
  const makeMusicTrimResponder=(segment,side)=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{setSelectedMusicSegmentId(segment.id);setSelectedTrack("Music");setActivePanel("Audio Track");},onPanResponderMove:(_,gesture)=>{const delta=gesture.dx/pxPerSecond;setMusicSegments(current=>{const base=current.length?current:effectiveMusicSegments;return base.map(item=>item.id!==segment.id?item:side==="start"?{...item,clipStart:Math.max(0,Math.min(item.clipEnd-.2,segment.clipStart+delta))}:{...item,clipEnd:Math.max(item.clipStart+.2,Math.min(musicDuration||duration||60,segment.clipEnd+delta))});});}});
@@ -210,7 +212,7 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
     {!!coverUri&&<View style={s.cover}><Text style={s.coverText}>Cover selected</Text></View>}
    </View>
    <View style={s.timelineTop}>
-    <Text style={s.timelineTime}>{position.toFixed(2)} / {duration.toFixed(2)}s</Text>
+    <Text style={s.timelineTime}>{position.toFixed(2)} / {timelineDuration.toFixed(2)}s</Text>
     <TouchableOpacity onPress={()=>setPlaying(x=>!x)}><Text style={s.playIcon}>{playing?"Ⅱ":"▶"}</Text></TouchableOpacity>
     <TouchableOpacity onPress={()=>jumpToTime(0)}><Text style={s.timelineIcon}>↶</Text></TouchableOpacity>
     <TouchableOpacity onPress={()=>jumpToTime(duration||0)}><Text style={s.timelineIcon}>↷</Text></TouchableOpacity>
@@ -219,7 +221,7 @@ export default function VideoEditorScreen({source,initialSoundName,initialMusic,
    <View style={s.timelineWorkspace}>
     <View style={s.timelineWorkspaceHeader}><Text style={s.timelineWorkspaceTitle}>MULTI-TRACK TIMELINE</Text><Text style={s.timelineWorkspaceHint}>↔ left / right · tap a track</Text></View>
     <View style={s.trackVerticalScroll}>
-     <ScrollView ref={timelineRef} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={true} scrollEventThrottle={16} onScroll={e=>{const x=e.nativeEvent.contentOffset.x;setPosition(Math.max(0,Math.min(duration||timelineDuration,x/pxPerSecond)));}} onScrollEndDrag={seekWhenTimelineStops} onMomentumScrollEnd={seekWhenTimelineStops} contentContainerStyle={{width:timelineContentWidth,minHeight:310}}>
+     <ScrollView ref={timelineRef} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={true} scrollEventThrottle={16} onScroll={e=>{const x=e.nativeEvent.contentOffset.x;setPosition(Math.max(0,Math.min(timelineDuration,x/pxPerSecond)));}} onScrollEndDrag={seekWhenTimelineStops} onMomentumScrollEnd={seekWhenTimelineStops} contentContainerStyle={{width:timelineContentWidth,minHeight:310}}>
       <View style={{width:timelineContentWidth,paddingBottom:10}}>
        <View style={{width:timelineViewportWidth/2,height:1}}/>
        <View style={[s.ruler,{width:timelineWidth}]}>{timelineTicks.map(t=><TouchableOpacity key={t} onPress={()=>jumpToTime(t)} style={{width:pxPerSecond,alignItems:"flex-start"}}><Text style={s.rulerText}>{String(Math.floor(t/60)).padStart(2,"0")}:{String(t%60).padStart(2,"0")}</Text><View style={{height:7,width:1,backgroundColor:"#777",marginTop:3}}/></TouchableOpacity>)}</View>
