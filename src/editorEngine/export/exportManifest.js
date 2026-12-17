@@ -28,7 +28,10 @@ export function buildExportManifest(state, options = {}) {
       durationMs,
       speed: Math.max(0.1, finiteNonNegative(clip.speed, 1) || 1),
       width: finiteNonNegative(clip.width),
-      height: finiteNonNegative(clip.height)
+      height: finiteNonNegative(clip.height),
+      videoEffect: clip.videoEffect || null,
+      videoAnimation: clip.videoAnimation || null,
+      colorAdjustments: clip.colorAdjustments || {}
     };
     cursor += durationMs;
     return item;
