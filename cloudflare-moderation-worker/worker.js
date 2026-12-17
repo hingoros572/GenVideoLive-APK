@@ -467,7 +467,7 @@ function aiCallingAdminPage(apiKey) {
  <label><input id="allowInApp" type="checkbox" style="width:auto"> In-app voice calls</label>
  <label><input id="allowPhone" type="checkbox" style="width:auto"> External phone requests</label>
  </div><label>Default daily minutes (0 = no access)</label><input id="daily" type="number" min="0" max="1440" value="0"><label>Supported language labels (comma separated)</label><input id="languages" value="Urdu, English"><button onclick="saveConfig()">Save policy</button></div>
- <div class="card"><h3>User access control</h3><input id="uid" placeholder="Firebase User UID"><input id="userMinutes" type="number" min="0" max="1440" value="0" placeholder="Daily minutes"><div class="grid"><button onclick="setAccess(true)">Allow user</button><button class="muted" onclick="setAccess(false)">Block user</button></div></div>
+ <div class="card"><h3>User access control</h3><input id="uid" placeholder="Firebase User UID"><input id="userMinutes" type="number" min="0" max="1440" value="0" placeholder="Daily minutes (0 = global limit)"><div class="grid"><button onclick="setAccess(true)">Allow user</button><button class="muted" onclick="setAccess(false)">Block user</button></div></div>
  <div class="card"><h3>Calling Agent Support Inbox</h3><button class="muted" onclick="load()">Refresh requests</button><div id="items"></div><h3>Admin audit trail</h3><div id="audit"></div></div><button class="muted" onclick="logout()">Logout</button></section>
  <p id="status">Admin login required.</p>
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=id=>document.getElementById(id);
