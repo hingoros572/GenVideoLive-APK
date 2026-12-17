@@ -16,7 +16,7 @@ This work is isolated on `feature/ai-calling-agent-foundation`. The active Andro
 - `GET /ai-agent/config`: Firebase-authenticated access and daily usage status.
 - `GET /ai-agent/history`: the signed-in user's request history.
 - `POST /ai-agent/request`: stores an access/provider setup request; never starts a call by itself.
-- `POST /ai-agent/translate`: authenticated caption translation using the existing Cloudflare Workers AI binding.
+- `POST /ai-agent/translate`: authenticated caption translation proxy reusing the existing `gen-live-background-api` `/api/transcribe` translation service.
 - `GET /admin/ai-calls`: admin Calling Agent page.
 - `GET /admin/ai-calls/data`: admin-only policy and request inbox.
 - `POST /admin/ai-agent/config`: admin-only global enablement, default access, daily minutes, call channel and language policy.
