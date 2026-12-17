@@ -14,12 +14,12 @@ import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.RgbFilter
 import androidx.media3.effect.ScaleAndRotateTransformation
-import androidx.media3.common.Effects
 import android.graphics.Matrix
 import kotlin.math.max
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -105,14 +105,14 @@ class VideoRendererModule : Module() {
               when (animationId) {
                 "zoomIn" -> { val scale = 1f + 0.22f * (1f - progress); matrix.setScale(scale, scale) }
                 "zoomOut" -> { val scale = 1f + 0.22f * progress; matrix.setScale(scale, scale) }
-                "slideLeft" -> matrix.setTranslate(-0.22f * (1f-progress), 0f)
-                "slideRight" -> matrix.setTranslate(0.22f * (1f-progress), 0f)
+                "slideLeft" -> matrix.setTranslate(-180f * (1f-progress), 0f)
+                "slideRight" -> matrix.setTranslate(180f * (1f-progress), 0f)
                 "rotate" -> matrix.setRotate(12f * (1f-progress))
                 "fadeIn" -> { val scale = 0.82f + 0.18f * progress; matrix.setScale(scale, scale) }
                 "fadeOut" -> { val scale = 1f - 0.12f * progress; matrix.setScale(scale, scale) }
                 "pulse" -> { val scale=1f+0.08f*kotlin.math.sin(progress*6.28318f); matrix.setScale(scale,scale) }
-                "bounce" -> matrix.setTranslate(0f, -0.12f*kotlin.math.abs(kotlin.math.sin(progress*6.28318f))*(1f-progress))
-                "shake" -> matrix.setTranslate(0.025f*kotlin.math.sin(progress*50f)*(1f-progress),0f)
+                "bounce" -> matrix.setTranslate(0f, -90f*kotlin.math.abs(kotlin.math.sin(progress*6.28318f))*(1f-progress))
+                "shake" -> matrix.setTranslate(16f*kotlin.math.sin(progress*50f)*(1f-progress),0f)
                 else -> matrix
               }
               matrix
