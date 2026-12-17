@@ -607,10 +607,10 @@ export default {
         const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET");
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
-        if (channel === "in_app" && policy.allowInApp !== true) return json({ error: "In-app AI calls abhi admin ne enable nahi ki." }, 403);
-        if (channel === "phone" && policy.allowPhone !== true) return json({ error: "External mobile-number calls abhi admin ne enable nahi ki." }, 403);
+        const channelEnabled = channel === "in_app" ? policy.allowInApp === true : policy.allowPhone === true;
         const providerReady = env.ZEGO_AI_AGENT_ENABLED === "true" && !!env.ZEGO_AI_AGENT_API_KEY;
         const now = Date.now();
+        const accessPending = !allowed || remainingSeconds <= 0 || !channelEnabled;
         const session = {
           userId: account.localId,
           username: String(account.displayName || "User").slice(0,60),
@@ -618,14 +618,14 @@ export default {
           phone: channel === "phone" ? phone : null,
           phoneConsent: channel === "phone" ? true : false,
           transcriptConsent: body.transcriptConsent === true,
-          requestType: !allowed || remainingSeconds <= 0 ? "access_request" : (providerReady ? "provider_session_request" : "provider_setup_request"),
-          status: !allowed || remainingSeconds <= 0 ? "access_pending" : "provider_pending",
+          requestType: accessPending ? "access_request" : (providerReady ? "provider_session_request" : "provider_setup_request"),
+          status: accessPending ? "access_pending" : "provider_pending",
           provider: env.ZEGO_AI_AGENT_PROVIDER || null,
           providerConnected: false,
           chargedSeconds: 0,
           createdAt: now,
           updatedAt: now,
-          note: !allowed ? "User ne AI Calling Agent access request ki." : (remainingSeconds <= 0 ? "Daily usage limit reached." : "Real calling provider abhi configure/test nahi hua.")
+          note: !allowed ? "User ne AI Calling Agent access request ki." : (remainingSeconds <= 0 ? "Daily usage limit reached." : (!channelEnabled ? "Selected call channel abhi admin ne enable nahi kiya." : "Real calling provider abhi configure/test nahi hua."))
         };
         const saved = await firebaseRequest(env, "aiCallSessions/" + account.localId, "POST", session);
         if (!saved?.name) throw new Error("AI call request save nahi hui.");
