@@ -4232,7 +4232,7 @@ function AppContent() {
 
   function renderAICallingAgent() {
     const config=aiCallConfig||{};
-    const canRequest=aiCallChannel==="in_app"?config.allowInApp===true:config.allowPhone===true;
+    const canRequest=true;
     const accessText=!config.enabled?"AI Calling Agent abhi admin ne enable nahi kiya.":!config.allowed?"Aapke account ko abhi access nahi mila.":Number(config.remainingSeconds||0)<=0?"Aapka daily usage limit khatam ho gaya hai.":"Aap access ke liye request bhej sakte hain.";
     return <View style={{flex:1,backgroundColor:C.bg}}>
       <View style={{height:60,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
@@ -4264,8 +4264,8 @@ function AppContent() {
                 <Text style={{color:C.gray,fontSize:11,flex:1}}>Main is number par AI call request aur phone number ko is maqsad ke liye process karne ki ijazat deta/deti hoon.</Text>
               </TouchableOpacity>
             </>}
-            <TouchableOpacity disabled={aiCallRequesting||!canRequest} onPress={submitAICallRequest} style={{marginTop:16,backgroundColor:canRequest?C.pink:C.card2,borderRadius:12,padding:14,alignItems:"center",opacity:aiCallRequesting?0.6:1}}>
-              {aiCallRequesting?<ActivityIndicator color="#fff"/>:<Text style={{color:C.white,fontWeight:"900"}}>{canRequest?"Send access / setup request":"Request unavailable"}</Text>}
+            <TouchableOpacity disabled={aiCallRequesting||aiCallLoading} onPress={submitAICallRequest} style={{marginTop:16,backgroundColor:canRequest?C.pink:C.card2,borderRadius:12,padding:14,alignItems:"center",opacity:aiCallRequesting?0.6:1}}>
+              {aiCallRequesting?<ActivityIndicator color="#fff"/>:<Text style={{color:C.white,fontWeight:"900"}}>{"Send access / setup request"}</Text>}
             </TouchableOpacity>
             <Text style={{color:C.gray,fontSize:10,lineHeight:16,marginTop:10}}>Note: Yeh request hai, live call nahi. ZEGOCLOUD AI Agent aur phone-network provider ki real connection aur testing mukammal hone ke baad hi call start hogi. Live captions, translation aur interruption handling provider connect hone par activate honge.</Text>
           </>}
