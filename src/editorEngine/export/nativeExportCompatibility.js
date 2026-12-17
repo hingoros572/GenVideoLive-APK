@@ -38,12 +38,12 @@ export function inspectNativeExportCompatibility(manifest) {
   });
 
   clips.forEach((clip) => {
-    if (Number(clip.speed) !== 1) {
-      requirements.push({
-        code: "VIDEO_SPEED_PROCESSING_REQUIRED",
-        message: "Video clip " + clip.id + " ki speed native render mein apply karni hogi.",
-        clipId: clip.id
-      });
+    if (clip.videoEffect?.id === "vignette") {
+      requirements.push({ code:"VIGNETTE_SHADER_REQUIRED", message:"Vignette effect ka dedicated shader abhi native renderer mein available nahi.", clipId:clip.id });
+    }
+    const adjustments = clip.colorAdjustments || {};
+    if (["sharpness","highlights","shadows"].some((key) => Number(adjustments[key]) !== 0)) {
+      requirements.push({ code:"ADVANCED_COLOR_PROCESSING_REQUIRED", message:"Sharpness, Highlights aur Shadows ke selected controls ke liye dedicated native shader abhi baqi hai.", clipId:clip.id });
     }
   });
 
