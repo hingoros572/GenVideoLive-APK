@@ -402,6 +402,16 @@ async function firebaseRequest(env,path,method,value) {
   if(!response.ok) throw new Error(data?.error||"Firebase Admin database request fail hui.");
   return data;
 }
+async function logAiAgentAudit(env, action, target, before, after) {
+  await firebaseRequest(env, "aiAgentAudit", "POST", {
+    adminId: env.ADMIN_UID,
+    action: String(action || "").slice(0,80),
+    target: String(target || "").slice(0,160),
+    before: before ?? null,
+    after: after ?? null,
+    createdAt: Date.now()
+  });
+}
 async function saveQueue(env,record) {
   const data=await firebaseRequest(env,"contentSafetyQueue","POST",record);
   if(!data?.name) throw new Error("Firebase review queue mein record save nahi hua.");
@@ -613,7 +623,8 @@ export default {
         };
         const saved = await firebaseRequest(env, "aiCallSessions/" + account.localId, "POST", session);
         if (!saved?.name) throw new Error("AI call request save nahi hui.");
-        await firebaseRequest(env, "supportInbox/aiCalls", "POST", { sessionId: saved.name, ...session });
+        const inboxSaved = await firebaseRequest(env, "supportInbox/aiCalls", "POST", { sessionId: saved.name, ...session });
+        if (inboxSaved?.name) await firebaseRequest(env, "aiCallSessions/" + account.localId + "/" + saved.name, "PATCH", { inboxId: inboxSaved.name });
         return json({ ok: true, requestId: saved.name, status: session.status, requestType: session.requestType, providerConnected: false, message: session.status === "access_pending" ? "Access request admin inbox mein bhej di gayi hai." : "Request admin inbox mein save ho gayi hai. Real provider connect hone tak call start nahi hogi." });
       } catch (error) { return json({ error: safeMessage(error) }, 400); }
     }
@@ -671,7 +682,9 @@ export default {
           updatedAt: Date.now(),
           updatedBy: env.ADMIN_UID
         };
+        const before = await firebaseRequest(env, "aiAgentConfig", "GET");
         await firebaseRequest(env, "aiAgentConfig", "PUT", config);
+        await logAiAgentAudit(env, "update_policy", "aiAgentConfig", before, config);
         return json({ ok: true, config });
       } catch (error) { return json({ error: safeMessage(error) }, 400); }
     }
@@ -683,7 +696,9 @@ export default {
         if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return json({ error: "User ID invalid." }, 400);
         const dailyMinutes = Math.max(0, Math.min(1440, Math.floor(Number(body.dailyMinutes) || 0)));
         const access = { allowed: body.allowed === true, dailyMinutes, updatedAt: Date.now(), updatedBy: env.ADMIN_UID };
+        const before = await firebaseRequest(env, "aiCallAccess/" + uid, "GET");
         await firebaseRequest(env, "aiCallAccess/" + uid, "PUT", access);
+        await logAiAgentAudit(env, "update_user_access", uid, before, access);
         return json({ ok: true, uid, access });
       } catch (error) { return json({ error: safeMessage(error) }, 400); }
     }
@@ -693,8 +708,13 @@ export default {
         const body = await readJson(request);
         const uid = String(body.uid || ""), id = String(body.id || ""), status = String(body.status || "");
         if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !["access_pending","provider_pending","approved","rejected","closed"].includes(status)) return json({ error: "Status update invalid." }, 400);
+        const sessionPath = "aiCallSessions/" + uid + "/" + id;
+        const before = await firebaseRequest(env, sessionPath, "GET");
+        if (!before) return json({ error: "AI call request nahi mili." }, 404);
         const patch = { status, updatedAt: Date.now(), adminNote: String(body.adminNote || "").slice(0,500) };
-        await firebaseRequest(env, "aiCallSessions/" + uid + "/" + id, "PATCH", patch);
+        await firebaseRequest(env, sessionPath, "PATCH", patch);
+        if (before.inboxId) await firebaseRequest(env, "supportInbox/aiCalls/" + before.inboxId, "PATCH", patch);
+        await logAiAgentAudit(env, "update_request_status", uid + "/" + id, before, patch);
         return json({ ok: true });
       } catch (error) { return json({ error: safeMessage(error) }, 400); }
     }
