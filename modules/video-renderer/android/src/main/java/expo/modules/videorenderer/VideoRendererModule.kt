@@ -6,6 +6,14 @@ import android.media.MediaMuxer
 import java.nio.ByteBuffer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.common.Effects
+import android.graphics.Matrix
+import kotlin.math.max
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -57,7 +65,57 @@ class VideoRendererModule : Module() {
                 .build()
             )
           }
-          EditedMediaItem.Builder(mediaBuilder.build()).build()
+          val visualEffects = mutableListOf<androidx.media3.common.Effect>()
+          val effect = clip["videoEffect"] as? Map<*, *>
+          val effectId = effect?.get("id") as? String
+          val intensity = ((effect?.get("intensity") as? Number)?.toFloat() ?: 100f).coerceIn(0f, 100f) / 100f
+          when (effectId) {
+            "grayscale" -> visualEffects.add(HslAdjustment.Builder().adjustSaturation(-100f * intensity).build())
+            "sepia" -> {
+              visualEffects.add(HslAdjustment.Builder().adjustSaturation(-35f * intensity).adjustHue(28f * intensity).adjustLightness(4f * intensity).build())
+            }
+            "invert" -> visualEffects.add(androidx.media3.effect.RgbMatrix(floatArrayOf(-1f,0f,0f,0f, 0f,-1f,0f,0f, 0f,0f,-1f,0f, 1f,1f,1f,1f)))
+            "brightness" -> visualEffects.add(Brightness(0.65f * intensity))
+            "contrast" -> visualEffects.add(Contrast(0.65f * intensity))
+            "saturation" -> visualEffects.add(HslAdjustment.Builder().adjustSaturation(65f * intensity).build())
+            "warm" -> visualEffects.add(HslAdjustment.Builder().adjustHue(14f * intensity).adjustLightness(3f * intensity).build())
+            "cool" -> visualEffects.add(HslAdjustment.Builder().adjustHue(-14f * intensity).adjustLightness(-2f * intensity).build())
+          }
+          val adjustments = clip["colorAdjustments"] as? Map<*, *> ?: emptyMap<Any, Any>()
+          val brightness = ((adjustments["brightness"] as? Number)?.toFloat() ?: 0f).coerceIn(-100f,100f)
+          val contrast = ((adjustments["contrast"] as? Number)?.toFloat() ?: 0f).coerceIn(-100f,100f)
+          val saturation = ((adjustments["saturation"] as? Number)?.toFloat() ?: 0f).coerceIn(-100f,100f)
+          val temperature = ((adjustments["temperature"] as? Number)?.toFloat() ?: 0f).coerceIn(-100f,100f)
+          val tint = ((adjustments["tint"] as? Number)?.toFloat() ?: 0f).coerceIn(-100f,100f)
+          if (brightness != 0f) visualEffects.add(Brightness(brightness / 100f))
+          if (contrast != 0f) visualEffects.add(Contrast(contrast / 100f))
+          if (saturation != 0f || temperature != 0f || tint != 0f) {
+            visualEffects.add(HslAdjustment.Builder().adjustSaturation(saturation).adjustHue((temperature * 0.35f) + (tint * 0.15f)).build())
+          }
+          val animation = clip["videoAnimation"] as? Map<*, *>
+          val animationId = animation?.get("id") as? String
+          val animationDurationUs = (((animation?.get("durationMs") as? Number)?.toLong() ?: 1000L).coerceAtLeast(200L)) * 1000L
+          if (animationId != null) {
+            visualEffects.add(MatrixTransformation { timeUs ->
+              val progress = (timeUs.toFloat() / animationDurationUs.toFloat()).coerceIn(0f, 1f)
+              val matrix = Matrix()
+              when (animationId) {
+                "zoomIn" -> { val scale = 1f + 0.22f * (1f - progress); matrix.setScale(scale, scale) }
+                "zoomOut" -> { val scale = 1f + 0.22f * progress; matrix.setScale(scale, scale) }
+                "slideLeft" -> matrix.setTranslate(-0.22f * (1f-progress), 0f)
+                "slideRight" -> matrix.setTranslate(0.22f * (1f-progress), 0f)
+                "rotate" -> matrix.setRotate(12f * (1f-progress))
+                "pulse" -> { val scale=1f+0.08f*kotlin.math.sin(progress*6.28318f); matrix.setScale(scale,scale) }
+                "bounce" -> matrix.setTranslate(0f, -0.12f*kotlin.math.abs(kotlin.math.sin(progress*6.28318f))*(1f-progress))
+                "shake" -> matrix.setTranslate(0.025f*kotlin.math.sin(progress*50f)*(1f-progress),0f)
+                else -> matrix
+              }
+              matrix
+            })
+          }
+          val editedBuilder = EditedMediaItem.Builder(mediaBuilder.build())
+          if (visualEffects.isNotEmpty()) editedBuilder.setEffects(Effects(emptyList(), visualEffects))
+          editedBuilder.build()
         }
       } catch (error: Exception) {
         promise.reject("E_INVALID_CLIP", error.message ?: "Video clip data durust nahi.", error)
