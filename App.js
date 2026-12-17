@@ -582,6 +582,7 @@ function ReelCard({
 
   const [captionTime,setCaptionTime] = useState(0);
   const [captionsVisible,setCaptionsVisible] = useState(true);
+  const [captionMode,setCaptionMode] = useState("translated");
   const [viewerSubtitleSegments,setViewerSubtitleSegments] = useState([]);
   const [subtitleTranslationLanguage,setSubtitleTranslationLanguage] = useState("");
   const [subtitleTranslationError,setSubtitleTranslationError] = useState(false);
@@ -602,7 +603,8 @@ function ReelCard({
       .catch(error=>{console.log("VIEWER SUBTITLE TRANSLATION:",error?.message||error);if(!cancelled){setViewerSubtitleSegments(originalSubtitleSegments);setSubtitleTranslationLanguage(viewerLanguage);setSubtitleTranslationError(true);}});
     return ()=>{cancelled=true;};
   },[isActive,reel.id,reel.videoUrl,reel.aiSubtitlesEnabled,reel.aiSubtitleStatus,reel.aiSubtitleDetectedLanguage,viewerLanguage,originalSubtitleSegments.length]);
-  const subtitleSegments=subtitleTranslationLanguage===viewerLanguage&&viewerSubtitleSegments.length?viewerSubtitleSegments:originalSubtitleSegments;
+  const translatedSubtitleReady=subtitleTranslationLanguage===viewerLanguage&&viewerSubtitleSegments.length>0;
+  const subtitleSegments=captionMode==="original"?originalSubtitleSegments:(translatedSubtitleReady?viewerSubtitleSegments:originalSubtitleSegments);
   const activeSubtitle = captionsVisible && reel.aiSubtitlesEnabled && reel.aiSubtitleStatus === "ready"
     ? subtitleSegments.find(segment => captionTime >= Number(segment.start || 0) && captionTime < Number(segment.end || 0))
     : null;
@@ -684,9 +686,17 @@ function ReelCard({
 
       {reel.videoUrl && reel.aiSubtitlesEnabled && reel.aiSubtitleStatus === "ready" && (
         <View style={{position:"absolute",left:16,right:88,bottom:146,zIndex:8,alignItems:"center"}} pointerEvents="box-none">
-          <TouchableOpacity onPress={()=>setCaptionsVisible(value=>!value)} style={{alignSelf:"flex-end",backgroundColor:"rgba(0,0,0,0.58)",paddingHorizontal:10,paddingVertical:5,borderRadius:14,marginBottom:6}}>
-            <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionsVisible?"CC ON":"CC OFF"}</Text>
-          </TouchableOpacity>
+          <View style={{alignSelf:"stretch",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:6,marginBottom:6}}>
+            <TouchableOpacity onPress={()=>setCaptionsVisible(value=>!value)} style={{backgroundColor:"rgba(0,0,0,0.72)",paddingHorizontal:10,paddingVertical:6,borderRadius:14}}>
+              <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{captionsVisible?"CC ON":"CC OFF"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={()=>setCaptionMode("original")} style={{backgroundColor:captionMode==="original"?"#ff315f":"rgba(0,0,0,0.72)",paddingHorizontal:10,paddingVertical:6,borderRadius:14}}>
+              <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>Original</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={()=>setCaptionMode("translated")} style={{backgroundColor:captionMode==="translated"?"#ff315f":"rgba(0,0,0,0.72)",paddingHorizontal:10,paddingVertical:6,borderRadius:14}}>
+              <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{translatedSubtitleReady?"Translated":(subtitleTranslationError?"Translation unavailable":"Translating…")}</Text>
+            </TouchableOpacity>
+          </View>
           {!!activeSubtitle?.text && captionsVisible && (
             <View style={{maxWidth:"100%",backgroundColor:"rgba(0,0,0,0.78)",paddingHorizontal:13,paddingVertical:8,borderRadius:9,borderWidth:1,borderColor:"rgba(255,255,255,0.2)"}}>
               <Text style={{color:"#fff",fontSize:18,fontWeight:"900",textAlign:/[\u0600-\u06FF]/.test(activeSubtitle.text)?"right":"center",writingDirection:/[\u0600-\u06FF]/.test(activeSubtitle.text)?"rtl":"ltr",lineHeight:27}}>{activeSubtitle.text}</Text>
