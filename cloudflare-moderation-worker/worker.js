@@ -662,12 +662,16 @@ export default {
         const text = String(body.text || "").trim().slice(0,1200);
         const language = String(body.language || "").trim().slice(0,50);
         if (!text || !language) return json({ error: "Text aur target language zaroori hain." }, 400);
-        if (!env.AI || typeof env.AI.run !== "function") return json({ error: "Translation AI service configured nahi hai." }, 503);
-        const result = await env.AI.run("@cf/qwen/qwen3.8-27b", { messages: [
-          { role: "system", content: "Translate the supplied spoken-call caption into the requested target language. Preserve meaning, names and numbers. Return only the translated text, with no explanation." },
-          { role: "user", content: "Target language: " + language + "\nCaption: " + text }
-        ], temperature: 0.1, max_tokens: 300 });
-        const translated = String(result?.response || result?.result?.response || result?.choices?.[0]?.message?.content || "").trim();
+        const translationResponse = await fetch("https://gen-live-background-api.vercel.app/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "translate", language, segments: [{ id: "ai-call-caption", text }] })
+        });
+        const translationData = await translationResponse.json().catch(() => ({}));
+        if (!translationResponse.ok || !Array.isArray(translationData.segments)) {
+          return json({ error: translationData?.error || "Existing subtitle translation service unavailable hai." }, 502);
+        }
+        const translated = String(translationData.segments.find(item => String(item.id) === "ai-call-caption")?.text || "").trim();
         if (!translated) return json({ error: "Translation result empty hai." }, 502);
         return json({ ok: true, text: translated, language });
       } catch (error) { return json({ error: safeMessage(error) }, 400); }
