@@ -26,7 +26,10 @@ export async function renderVideoComposition(manifest) {
     manifest.clips.map((clip) => ({
       uri: clip.uri,
       sourceStartMs: clip.sourceStartMs,
-      sourceEndMs: clip.sourceEndMs
+      sourceEndMs: clip.sourceEndMs,
+      videoEffect: clip.videoEffect || null,
+      videoAnimation: clip.videoAnimation || null,
+      colorAdjustments: clip.colorAdjustments || {}
     })),
     audio?.uri || null,
     "gen_video_export"
