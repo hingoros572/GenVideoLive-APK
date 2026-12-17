@@ -548,7 +548,8 @@ export default {
         const policy = config || {};
         const userAccess = access || {};
         const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
-        const userDailyOverride = Number(userAccess.dailyMinutes || 0);\n        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);
+        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const limitSeconds = Math.max(0, dailyMinutes) * 60;
         return json({
@@ -601,8 +602,9 @@ export default {
         ]);
         const policy = config || {}, userAccess = access || {};
         const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
-        const userDailyOverride = Number(userAccess.dailyMinutes || 0);\n        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
-        const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + new Date().toISOString().slice(0,10), "GET");
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);
+        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
+        const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET");
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
         if (channel === "in_app" && policy.allowInApp !== true) return json({ error: "In-app AI calls abhi admin ne enable nahi ki." }, 403);
