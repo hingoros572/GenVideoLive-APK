@@ -1,4 +1,4 @@
-name: Validate AI Calling Agent app and backend syntax
+name: Validate latest AI Calling Agent app and backend syntax
 
 on:
   push:
