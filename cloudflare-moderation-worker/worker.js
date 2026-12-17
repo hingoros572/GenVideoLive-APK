@@ -647,7 +647,17 @@ export default {
         const auth = request.headers.get("Authorization") || "";
         const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
         if (!token) return json({ error: "Login required." }, 401);
-        await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const [policy, userAccess, usage] = await Promise.all([
+          firebaseRequest(env, "aiAgentConfig", "GET"),
+          firebaseRequest(env, "aiCallAccess/" + account.localId, "GET"),
+          firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET")
+        ]);
+        const overrideMinutes = Number(userAccess?.dailyMinutes || 0);
+        const dailyMinutes = overrideMinutes > 0 ? overrideMinutes : Number(policy?.defaultDailyMinutes || 0);
+        const allowed = policy?.enabled === true && (userAccess?.allowed === true || (policy?.defaultAccess === true && userAccess?.allowed !== false));
+        if (!allowed) return json({ error: "AI translation access admin approval ke baad available hogi." }, 403);
+        if (Number(usage?.usedSeconds || 0) >= dailyMinutes * 60) return json({ error: "Daily AI usage limit reached." }, 429);
         const body = await readJson(request);
         const text = String(body.text || "").trim().slice(0,1200);
         const language = String(body.language || "").trim().slice(0,50);
