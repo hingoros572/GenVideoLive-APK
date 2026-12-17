@@ -33,7 +33,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [pixelsPerSecond, setPixelsPerSecond] = useState(48);
   const timelineScrollRef = useRef(null);
   const timelineViewportWidth = Math.max(1, Dimensions.get("window").width - 14);
-  const timelineCenterPadding = Math.max(0, timelineViewportWidth / 2 - 76);
+  const timelineCenterPadding = 0;
   const lastLibrarySongId = useRef(null);
   const videoMoveAccum = useRef({});
   const audioSounds = useRef(new Map());
@@ -95,7 +95,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
   const timelineDurationMs = Math.max(state.durationMs, ...state.audioTracks.map(track => (Number(track.startAtMs) || 0) + Math.max(0, Number(track.trimEndMs ?? track.durationMs ?? 0) - Number(track.trimStartMs || 0))));
-  const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + timelineViewportWidth / 2;
+  const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + Math.max(0,timelineViewportWidth-76);
   const updatePlayheadFromScroll = event => {
     const offset = Math.max(0, Number(event?.nativeEvent?.contentOffset?.x) || 0);
     const timeMs = Math.min(timelineDurationMs, Math.round(offset / Math.max(1, pixelsPerSecond) * 1000));
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
   transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
   addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
   timeline:{height:226,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
-  playheadOverlay:{position:"absolute",left:"50%",top:0,bottom:0,width:2,marginLeft:-1,alignItems:"center",zIndex:20},
+  playheadOverlay:{position:"absolute",left:83,top:0,bottom:0,width:2,marginLeft:-1,alignItems:"center",zIndex:20},
   playheadLine:{width:2,flex:1,backgroundColor:"#fff",opacity:0.95},
   ruler:{height:34,position:"relative",alignItems:"center",justifyContent:"center",borderBottomWidth:1,borderBottomColor:"#242333"},
   rulerText:{color:"#77778e",fontSize:8},
