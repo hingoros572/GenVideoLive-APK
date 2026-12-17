@@ -4125,7 +4125,7 @@ function AppContent() {
       const response=await fetch(`${HELP_CHAT_API_URL}/ai-agent/request`,{
         method:"POST",
         headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json"},
-        body:JSON.stringify({channel:aiCallChannel,phone:aiCallChannel==="phone"?aiCallPhone.trim():"",phoneConsent:aiCallPhoneConsent,transcriptConsent:true})
+        body:JSON.stringify({channel:aiCallChannel,phone:aiCallChannel==="phone"?aiCallPhone.trim():"",phoneConsent:aiCallPhoneConsent,transcriptConsent:false})
       });
       const result=await response.json();
       if(!response.ok)throw new Error(result?.error||"Request send nahi hui.");
