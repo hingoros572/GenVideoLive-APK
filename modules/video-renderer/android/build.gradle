@@ -14,7 +14,8 @@ android {
   }
 }
 
-// Pin the renderer's compile/runtime Media3 artifacts to one compatible release.
+// Keep every Media3 artifact on the same version so Transformer, Effect,
+// and Common APIs are resolved from one compatible release.
 configurations.configureEach {
   resolutionStrategy.force(
     'androidx.media3:media3-common:1.11.1',
@@ -24,9 +25,9 @@ configurations.configureEach {
 }
 
 dependencies {
-  // These APIs are consumed only inside this native module. Use explicit
-  // implementation dependencies so they are present on its Kotlin compile classpath.
-  implementation 'androidx.media3:media3-transformer:1.11.1'
-  implementation 'androidx.media3:media3-common:1.11.1'
-  implementation 'androidx.media3:media3-effect:1.11.1'
+  // Export these AndroidX Media3 APIs from the native module so Gradle's
+  // Android variant exposes the complete Transformer API consistently.
+  api 'androidx.media3:media3-transformer:1.11.1'
+  api 'androidx.media3:media3-common:1.11.1'
+  api 'androidx.media3:media3-effect:1.11.1'
 }
