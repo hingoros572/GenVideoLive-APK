@@ -844,10 +844,6 @@ function VoiceMessagePlayer({ uri, durationMs=0 }) {
 }
 
 function AppContent() {
-  const [showIntro,setShowIntro] = useState(true);
-  const introGen = useRef(new Animated.Value(0)).current;
-  const introVideo = useRef(new Animated.Value(0)).current;
-  const introLive = useRef(new Animated.Value(0)).current;
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
@@ -943,20 +939,6 @@ function AppContent() {
       try{if(active)setCacheBytes(await measureCacheBytes(FileSystem.cacheDirectory));}catch(e){}
     })();
     return ()=>{active=false;};
-  },[]);
-  useEffect(()=>{
-    const sequence=Animated.stagger(620,[introGen,introVideo,introLive].map(value =>
-      Animated.spring(value,{toValue:1,useNativeDriver:true,speed:3,bounciness:9})
-    ));
-    sequence.start();
-    const voiceTimer=setTimeout(()=>Speech.speak("Welcome Gen Video Live",{language:"en-US",rate:0.88,pitch:1.0}),2300);
-    const finishTimer=setTimeout(()=>setShowIntro(false),5700);
-    return ()=>{
-      clearTimeout(voiceTimer);
-      clearTimeout(finishTimer);
-      sequence.stop();
-      Speech.stop();
-    };
   },[]);
   const [username,setUsername] = useState("");
   const [appLanguage,setAppLanguage] = useState("auto");
@@ -4696,7 +4678,7 @@ function AppContent() {
       <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
         <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
-          <Image source={require("./assets/icon.png")} style={{width:116,height:116,alignSelf:"center",marginBottom:12,borderRadius:24}} resizeMode="contain"/>
+          <Image source={require("./assets/icon.png")} style={{width:240,height:240,alignSelf:"center",marginBottom:16}} resizeMode="contain"/>
           <Text style={styles.authTitle} translate>Gen Video Live</Text>
           <Text style={styles.authSubtitle} translate>Watch • Create • Connect</Text>
 
@@ -4807,7 +4789,7 @@ function AppContent() {
                   accessibilityLabel="Continue with Google"
                   style={{alignItems:"center",justifyContent:"center",opacity:loading?0.5:1}}
                 >
-                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"}}>
+                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#111111",alignItems:"center",justifyContent:"center"}}>
                     <Ionicons name="logo-google" size={27} color="#4285F4"/>
                   </View>
                   <Text style={{color:C.gray,fontSize:11,fontWeight:"700",marginTop:6}}>Google</Text>
@@ -6833,29 +6815,15 @@ function AppContent() {
     );
   }
 
-  if(showIntro) return (
-    <View style={styles.launchScreen}>
-      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
-      <Image source={require("./assets/icon.png")} style={[styles.launchLogo,{width:220,height:220,marginBottom:24}]} resizeMode="contain"/>
-      <Animated.Text style={[styles.introWord,{opacity:introGen,transform:[{translateY:introGen.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introGen.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>GEN</Animated.Text>
-      <Animated.Text style={[styles.introWord,{color:"#58cfff",opacity:introVideo,transform:[{translateY:introVideo.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introVideo.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>VIDEO</Animated.Text>
-      <Animated.Text style={[styles.introWord,{color:"#d9aaff",opacity:introLive,transform:[{translateY:introLive.interpolate({inputRange:[0,1],outputRange:[24,0]})},{scale:introLive.interpolate({inputRange:[0,1],outputRange:[0.72,1]})}]}]}>LIVE</Animated.Text>
-      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
-    </View>
-  );
-
   if(sessionLoading) return (
-    <View style={styles.launchScreen}>
-      <StatusBar backgroundColor="#100019" barStyle="light-content"/>
-      <Image source={require("./assets/icon.png")} style={styles.launchLogo} resizeMode="contain"/>
-      <Text style={styles.launchTitle} translate>GEN VIDEO LIVE</Text>
-      <Text style={styles.launchSubtitle} translate>WATCH • CREATE • CONNECT</Text>
-      <ActivityIndicator size="small" color={C.magenta} style={{marginTop:22}}/>
+    <View style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
+      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
+      <Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/>
     </View>
   );
 
   if(!languageReady) return (
-    <View style={styles.launchScreen}><StatusBar backgroundColor={C.bg} barStyle="light-content"/><ActivityIndicator color={C.magenta}/></View>
+    <View style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}><StatusBar backgroundColor="#000000" barStyle="light-content"/><Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/></View>
   );
 
   if(!user&&!languageSetupDone) return renderLanguageSelection(true);
@@ -7170,14 +7138,14 @@ const createStyles=()=>StyleSheet.create({
   launchSubtitle:{color:C.magenta,fontSize:11,fontWeight:"800",letterSpacing:2,marginTop:9},
   introWord:{color:"#ffffff",fontSize:34,fontWeight:"900",letterSpacing:7,marginTop:2,textShadowColor:"#258dff",textShadowRadius:16},
   screen:{flex:1,backgroundColor:C.bg},
-  authScreen:{flex:1,backgroundColor:C.bg},
-  authContent:{flexGrow:1,justifyContent:"center",padding:22,paddingBottom:42},
+  authScreen:{flex:1,backgroundColor:"#000000"},
+  authContent:{flexGrow:1,justifyContent:"center",padding:22,paddingBottom:42,backgroundColor:"#000000"},
   crown:{fontSize:54,textAlign:"center",marginBottom:8},
   authTitle:{color:C.white,fontSize:30,fontWeight:"900",textAlign:"center"},
   authSubtitle:{color:C.magenta,textAlign:"center",marginTop:7,marginBottom:28},
-  authCard:{backgroundColor:C.card,borderRadius:22,padding:20,borderWidth:1,borderColor:"#39334d"},
+  authCard:{backgroundColor:"#000000",borderRadius:18,padding:20,borderWidth:1,borderColor:"#222222"},
   sectionTitle:{color:C.white,fontSize:18,fontWeight:"800",marginBottom:14},
-  input:{backgroundColor:"#121220",color:C.white,borderRadius:12,borderWidth:1,borderColor:"#37334a",paddingHorizontal:14,paddingVertical:13,marginBottom:13,fontSize:15},
+  input:{backgroundColor:"#080808",color:C.white,borderRadius:12,borderWidth:1,borderColor:"#37334a",paddingHorizontal:14,paddingVertical:13,marginBottom:13,fontSize:15},
   button:{backgroundColor:C.pink,borderRadius:13,paddingVertical:14,paddingHorizontal:16,alignItems:"center",justifyContent:"center",marginTop:10},
   secondaryButton:{backgroundColor:C.card2,borderWidth:1,borderColor:"#51435f"},
   buttonText:{color:C.white,fontWeight:"800",fontSize:15},
