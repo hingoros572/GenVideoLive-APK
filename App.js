@@ -4117,7 +4117,7 @@ function AppContent() {
 
   async function submitAICallRequest() {
     if(aiCallRequesting||!user?.token)return;
-    if(aiCallChannel==="phone"&&(!aiCallPhoneConsent||!/^\\+[1-9]\\d{7,14}$/.test(aiCallPhone.trim()))) {
+    if(aiCallChannel==="phone"&&(!aiCallPhoneConsent||!/^\+[1-9]\d{7,14}$/.test(aiCallPhone.trim()))) {
       return Alert.alert("Phone consent","International format mein phone number likhein (misal: +923001234567) aur call consent confirm karein.");
     }
     setAiCallRequesting(true);
