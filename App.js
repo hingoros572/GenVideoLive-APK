@@ -4251,7 +4251,7 @@ function AppContent() {
               <Text style={{color:C.gray,fontSize:11,marginTop:5}}>{accessText}</Text>
               <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Daily limit: {Number(config.dailyMinutes||0)} min • Remaining: {Math.floor(Number(config.remainingSeconds||0)/60)} min</Text>
               <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Calling provider: {config.providerConnected?"Configured":"Not connected yet"}</Text>
-              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Configured languages: {Array.isArray(config.languages)?config.languages.join(", "):"Urdu, English"}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Provider-verified languages: {Array.isArray(config.languages)&&config.languages.length?config.languages.join(", "):"Pending confirmation"}</Text>
             </View>
             <Text style={{color:C.white,fontWeight:"900",marginTop:18,marginBottom:8}}>Call type</Text>
             <View style={{flexDirection:"row",gap:8}}>
