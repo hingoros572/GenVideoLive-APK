@@ -22,6 +22,10 @@ const AUDIO_CATEGORIES =
 const RISK_KEY =
   /(sexual_activity|sexual_display|erotica|violence|gore|weapon|offensive|self.?harm|recreational.?drug|hate|insult|discriminatory)/i;
 
+function pakistanDateKey() {
+  return new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0,10);
+}
+
 function safeMessage(error) {
   return error?.message || "Moderation service error.";
 }
@@ -539,12 +543,12 @@ export default {
         const [config, access, usage] = await Promise.all([
           firebaseRequest(env, "aiAgentConfig", "GET"),
           firebaseRequest(env, "aiCallAccess/" + account.localId, "GET"),
-          firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + new Date().toISOString().slice(0,10), "GET")
+          firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET")
         ]);
         const policy = config || {};
         const userAccess = access || {};
         const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
-        const dailyMinutes = Number(userAccess.dailyMinutes ?? policy.defaultDailyMinutes ?? 0);
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);\n        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const limitSeconds = Math.max(0, dailyMinutes) * 60;
         return json({
@@ -597,7 +601,7 @@ export default {
         ]);
         const policy = config || {}, userAccess = access || {};
         const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
-        const dailyMinutes = Number(userAccess.dailyMinutes ?? policy.defaultDailyMinutes ?? 0);
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);\n        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
         const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + new Date().toISOString().slice(0,10), "GET");
         const usedSeconds = Number(usage?.usedSeconds || 0);
         const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
