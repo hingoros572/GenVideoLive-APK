@@ -4256,10 +4256,10 @@ function AppContent() {
             <Text style={{color:C.white,fontWeight:"900",marginTop:18,marginBottom:8}}>Call type</Text>
             <View style={{flexDirection:"row",gap:8}}>
               <TouchableOpacity onPress={()=>setAiCallChannel("in_app")} style={{flex:1,padding:12,borderRadius:11,backgroundColor:aiCallChannel==="in_app"?C.pink:C.card2,alignItems:"center"}}><Text style={{color:C.white,fontWeight:"900"}}>In-app voice</Text></TouchableOpacity>
-              <TouchableOpacity onPress={()=>setAiCallChannel("phone")} style={{flex:1,padding:12,borderRadius:11,backgroundColor:aiCallChannel==="phone"?C.pink:C.card2,alignItems:"center"}}><Text style={{color:C.white,fontWeight:"900"}}>Mobile number</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>{setAiCallChannel("phone");setAiCallPhoneConsent(false);}} style={{flex:1,padding:12,borderRadius:11,backgroundColor:aiCallChannel==="phone"?C.pink:C.card2,alignItems:"center"}}><Text style={{color:C.white,fontWeight:"900"}}>Mobile number</Text></TouchableOpacity>
             </View>
             {aiCallChannel==="phone"&&<>
-              <TextInput value={aiCallPhone} onChangeText={setAiCallPhone} keyboardType="phone-pad" placeholder="+923001234567" placeholderTextColor={C.gray} style={{marginTop:12,backgroundColor:C.card2,borderRadius:10,padding:12,color:C.white}}/>
+              <TextInput value={aiCallPhone} onChangeText={value=>{setAiCallPhone(value);setAiCallPhoneConsent(false);}} keyboardType="phone-pad" placeholder="+923001234567" placeholderTextColor={C.gray} style={{marginTop:12,backgroundColor:C.card2,borderRadius:10,padding:12,color:C.white}}/>
               <TouchableOpacity onPress={()=>setAiCallPhoneConsent(value=>!value)} style={{flexDirection:"row",alignItems:"center",marginTop:10,gap:9}}>
                 <Text style={{color:aiCallPhoneConsent?C.green:C.gray,fontSize:20}}>{aiCallPhoneConsent?"☑":"□"}</Text>
                 <Text style={{color:C.gray,fontSize:11,flex:1}}>Main is number par AI call request aur phone number ko is maqsad ke liye process karne ki ijazat deta/deti hoon.</Text>
