@@ -38,6 +38,9 @@ export function inspectNativeExportCompatibility(manifest) {
   });
 
   clips.forEach((clip) => {
+    if (clip.videoEffect?.id || clip.videoAnimation?.id || Object.values(clip.colorAdjustments || {}).some((value) => Number(value) !== 0)) {
+      requirements.push({ code:"VIDEO_VISUAL_PROCESSING_REQUIRED", message:"Clip " + clip.id + " ke selected effects, animation aur color/light adjustments ko MP4 export mein apply karne ke liye native video processing abhi implement karni hogi.", clipId:clip.id });
+    }
     if (Number(clip.speed) !== 1) {
       requirements.push({
         code: "VIDEO_SPEED_PROCESSING_REQUIRED",
