@@ -2,6 +2,12 @@ name: Deploy Gen Video Live Cloudflare Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/ai-calling-agent-foundation
+    paths:
+      - .github/workflows/deploy-cloudflare-worker.yml
+      - cloudflare-moderation-worker/**
 
 permissions:
   contents: read
