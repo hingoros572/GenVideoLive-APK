@@ -25,19 +25,22 @@ const formatTime = ms => {
 
 function VisualIntensitySlider({ value = 100, onChange, tint = "#ff4fc8" }) {
   const [width, setWidth] = useState(1);
-  const current = useRef(value);
-  current.current = value;
+  const widthRef = useRef(1);
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  valueRef.current = value;
+  onChangeRef.current = onChange;
   const update = useCallback((x) => {
-    const next = Math.max(0, Math.min(100, Math.round((x / Math.max(1, width)) * 100)));
-    onChange?.(next);
-  }, [width, onChange]);
+    const next = Math.max(0, Math.min(100, Math.round((x / Math.max(1, widthRef.current)) * 100)));
+    onChangeRef.current?.(next);
+  }, []);
   const responder = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderGrant: (event) => update(event.nativeEvent.locationX),
     onPanResponderMove: (event) => update(event.nativeEvent.locationX),
   })).current;
-  return <View style={{flex:1,justifyContent:"center",height:36}} onLayout={event=>setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
+  return <View style={{flex:1,justifyContent:"center",height:36}} onLayout={event=>{const next=Math.max(1,event.nativeEvent.layout.width);widthRef.current=next;setWidth(next);}} {...responder.panHandlers}>
     <View style={{height:5,borderRadius:5,backgroundColor:"#39384c",overflow:"hidden"}}>
       <View style={{height:5,width:String(Math.max(0,Math.min(100,value)))+"%",backgroundColor:tint,borderRadius:5}}/>
     </View>
