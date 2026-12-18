@@ -3,7 +3,7 @@
 export function inspectNativeExportCompatibility(manifest) {
   const requirements = [];
   const audioTracks = Array.isArray(manifest?.audioTracks) ? manifest.audioTracks : [];
-  const clips = Array.isArray(manifest?.clips) ? manifest.clips : [];
+  const clips = Array.isArray(manifest?.clips) ? manifest.clips : [];\n  const visualLayers = Array.isArray(manifest?.visualLayers) ? manifest.visualLayers : [];\n  if (visualLayers.length) requirements.push({ code:"VISUAL_LAYER_RENDERER_REQUIRED", message:"Separate adjustment, color, lighting, effects aur filter tracks ko MP4 export mein apply karne ke liye time-ranged native visual-layer renderer abhi integrate aur validate karna baqi hai.", layerIds:visualLayers.map(layer=>layer.id) });
 
   if (audioTracks.length > 1) {
     requirements.push({
