@@ -1661,7 +1661,7 @@ export default function App() {
     return (
       <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":undefined}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
           <Text style={styles.crown}>👑</Text>
           <Text style={styles.authTitle}>Gen Video Live</Text>
           <Text style={styles.authSubtitle}>Watch • Create • Connect</Text>
@@ -1734,7 +1734,7 @@ export default function App() {
             }
           }}
         >
-          <ScrollView
+          <ScrollView removeClippedSubviews={false}
             ref={feedScrollRef}
             style={{flex:1}}
             pagingEnabled
@@ -1802,13 +1802,13 @@ export default function App() {
           <Text style={styles.pageTitle}>Friends</Text>
           <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon}>⌕</Text></TouchableOpacity>
         </View>
-        <ScrollView
+        <ScrollView removeClippedSubviews={false}
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
         >
           <Text style={styles.friendsSectionTitle}>Friends</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
+          <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
             {mutualFriends.map(friend=>(
               <TouchableOpacity key={friend.id} style={styles.friendAvatarItem} onPress={()=>showPlaceholder(friend.username+" profile")}>
                 <View style={styles.friendAvatarRing}>
@@ -1879,7 +1879,7 @@ export default function App() {
       </TouchableOpacity>
     );
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
           <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}}>‹ Back</Text></TouchableOpacity>
           <Text style={styles.pageTitle}>{pageTitle}</Text>
@@ -1926,7 +1926,7 @@ export default function App() {
             </>}
             {!!selectedVideo&&<Text style={styles.selectedTitle}>✓ Video: {selectedVideo.fileName||"Selected video"}</Text>}
             {!!createPhotos.length&&<Text style={styles.selectedTitle}>✓ {createPhotos.length} photo(s) selected</Text>}
-            {createPhotos.length>0&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginTop:12}}>{createPhotos.map((photo,index)=><Image key={`${photo.uri}-${index}`} source={{uri:photo.uri}} style={{width:76,height:76,borderRadius:10,marginRight:8}}/>)}</ScrollView>}
+            {createPhotos.length>0&&<ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} style={{marginTop:12}}>{createPhotos.map((photo,index)=><Image key={`${photo.uri}-${index}`} source={{uri:photo.uri}} style={{width:76,height:76,borderRadius:10,marginRight:8}}/>)}</ScrollView>}
             {action("Next",()=>{if(!selectedVideo?.uri)return Alert.alert("Video required","Upload ke liye pehle Videos ya All se video select karein.");setCreateStep("selected");},false)}
           </View>
         </>}
@@ -2017,7 +2017,7 @@ export default function App() {
         :allReels.filter(post=>!!liked[post.id] && isRealVideoPost(post));
 
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
         <View style={styles.profileTopBar}>
           <TouchableOpacity onPress={()=>setPage("Home")}><Text style={styles.profileTopIcon}>‹</Text></TouchableOpacity>
           <Text style={styles.profileTopUsername}>@{username}</Text>
@@ -2185,7 +2185,7 @@ export default function App() {
   function renderEditProfile() {
     return (
       <KeyboardAvoidingView style={styles.pageScroll} behavior={Platform.OS==="ios"?"padding":undefined}>
-        <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
           <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back</Text></TouchableOpacity>
           <Text style={styles.pageTitle}>Edit Profile</Text>
 
@@ -2230,7 +2230,7 @@ export default function App() {
     const soundReels=allReels.filter(reel=>(reel.music||"Original Sound")===soundTitle);
 
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
         <TouchableOpacity onPress={()=>setPage(soundReturnPage)}><Text style={styles.backText}>‹ Back</Text></TouchableOpacity>
         <View style={styles.soundHero}>
           <SpinningDisc avatarUrl={soundAvatarUrl}/>
@@ -2260,7 +2260,7 @@ export default function App() {
 
   function renderSettings() {
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
         <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText}>‹ Back to Profile</Text></TouchableOpacity>
         <Text style={styles.pageTitle}>Settings</Text>
 
@@ -2322,7 +2322,7 @@ export default function App() {
                 <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
               </View>
               {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
-                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
+                <ScrollView removeClippedSubviews={false} style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
                       {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
@@ -2386,7 +2386,7 @@ export default function App() {
                 <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText}>×</Text></TouchableOpacity>
               </View>
               {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted}>Loading comments...</Text></View> : (
-                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
+                <ScrollView removeClippedSubviews={false} style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
                       {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text>👤</Text></View>}
