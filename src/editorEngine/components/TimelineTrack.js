@@ -2,14 +2,14 @@ import React, { useMemo, useEffect, useState } from "react";
 import { Text, View, StyleSheet, PanResponder, Image } from "react-native";
 import * as VideoThumbnails from "expo-video-thumbnails";
 
-function makeDragHandlers({ onStart, onMove }) {
+function makeDragHandlers({ onStart, onMove, cumulative = false }) {
   const last = { dx: 0 };
   return PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 2 || Math.abs(g.dy) > 2,
     onPanResponderGrant: () => { last.dx = 0; onStart?.(); },
     onPanResponderMove: (_, g) => {
-      const delta = g.dx - last.dx; last.dx = g.dx;
+      const delta = cumulative ? g.dx : g.dx - last.dx; last.dx = g.dx;
       if (Math.abs(delta) > 0.5) onMove?.(delta);
     },
     onPanResponderRelease: () => { last.dx = 0; },
@@ -45,10 +45,10 @@ function Filmstrip({ uri, durationMs, width }) {
   </View>;
 }
 
-function TimelineClip({ item, index, tint, selected, width, duration, onSelect, onResize, onMove, filmstrip }) {
-  const left = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onResize?.(item, "left", dx) }), [item, onSelect, onResize]);
-  const right = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onResize?.(item, "right", dx) }), [item, onSelect, onResize]);
-  const body = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onMove?.(item, dx) }), [item, onSelect, onMove]);
+function TimelineClip({ item, index, tint, selected, width, duration, onSelect, onResize, onMove, filmstrip, cumulativeDrag = false }) {
+  const left = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onResize?.(item, "left", dx), cumulative: cumulativeDrag }), [item, onSelect, onResize]);
+  const right = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onResize?.(item, "right", dx), cumulative: cumulativeDrag }), [item, onSelect, onResize]);
+  const body = useMemo(() => makeDragHandlers({ onStart: () => onSelect?.(item), onMove: dx => onMove?.(item, dx), cumulative: cumulativeDrag }), [item, onSelect, onMove]);
   return (
     <View style={[styles.clip,{width},selected&&styles.selected]}>
       {filmstrip ? <Filmstrip uri={item.uri} durationMs={item.originalDurationMs || item.durationMs} width={Math.max(1,width-18)}/> : <View style={[styles.audioFill,{backgroundColor:tint,width:Math.max(1,width-18)}]}/>}
@@ -75,7 +75,7 @@ export default function TimelineTrack({ title, items = [], tint = "#454565", onS
       <View style={[styles.timelineArea,{width:contentWidth}]}>
         {normalized.length ? normalized.map(({item,index,left,width,duration})=>(
           <View key={item.id||index} style={{position:"absolute",left,top:6}}>
-            <TimelineClip item={item} index={index} tint={tint} selected={selectedId===item.id} width={width} duration={duration} onSelect={onSelect} onResize={onResize} onMove={onMove} filmstrip={!isAudio}/>
+            <TimelineClip item={item} index={index} tint={tint} selected={selectedId===item.id} width={width} duration={duration} onSelect={onSelect} onResize={onResize} onMove={onMove} filmstrip={!isAudio} cumulativeDrag={title !== "VIDEO" && !isAudio}/>
           </View>
         )) : <Text onPress={onEmptyPress} style={styles.empty}>+ Add {title}</Text>}
       </View>
