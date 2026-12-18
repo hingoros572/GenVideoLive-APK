@@ -1,5 +1,5 @@
 import React, { useReducer, useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal, ScrollView, PanResponder } from "react-native";
 import { Video, Audio, ResizeMode } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { createInitialEditorState, editorReducer } from "../state/editorReducer";
@@ -22,6 +22,28 @@ const formatTime = ms => {
   const seconds = Math.floor(Math.max(0,ms)/1000);
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
 };
+
+function VisualIntensitySlider({ value = 100, onChange, tint = "#ff4fc8" }) {
+  const [width, setWidth] = useState(1);
+  const current = useRef(value);
+  current.current = value;
+  const update = useCallback((x) => {
+    const next = Math.max(0, Math.min(100, Math.round((x / Math.max(1, width)) * 100)));
+    onChange?.(next);
+  }, [width, onChange]);
+  const responder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (event) => update(event.nativeEvent.locationX),
+    onPanResponderMove: (event) => update(event.nativeEvent.locationX),
+  })).current;
+  return <View style={{flex:1,justifyContent:"center",height:36}} onLayout={event=>setWidth(event.nativeEvent.layout.width)} {...responder.panHandlers}>
+    <View style={{height:5,borderRadius:5,backgroundColor:"#39384c",overflow:"hidden"}}>
+      <View style={{height:5,width:String(Math.max(0,Math.min(100,value)))+"%",backgroundColor:tint,borderRadius:5}}/>
+    </View>
+    <View style={{position:"absolute",left:String(Math.max(0,Math.min(100,value)))+"%",marginLeft:-8,width:16,height:16,borderRadius:8,backgroundColor:"#fff",borderWidth:2,borderColor:tint}}/>
+  </View>;
+}
 
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
@@ -413,7 +435,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
             <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
           </View>
-          {activeVisualLayer ? <View style={styles.settingRow}><Text style={styles.settingText}>{activeVisualLayer.toolId} · {Math.round(activeVisualLayer.intensity)}%</Text><TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_VISUAL_LAYER",id:activeVisualLayer.id,patch:{intensity:Math.max(0,activeVisualLayer.intensity-5)}})}><Text style={styles.settingText}>−</Text></TouchableOpacity><TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_VISUAL_LAYER",id:activeVisualLayer.id,patch:{intensity:Math.min(100,activeVisualLayer.intensity+5)}})}><Text style={styles.settingText}>＋</Text></TouchableOpacity><TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"REMOVE_VISUAL_LAYER",id:activeVisualLayer.id})}><Text style={styles.settingText}>Delete</Text></TouchableOpacity></View> : null}
+          {activeVisualLayer ? <View style={styles.settingRow}><Text style={styles.settingText}>{activeVisualLayer.toolId} · {Math.round(activeVisualLayer.intensity)}%</Text><VisualIntensitySlider value={activeVisualLayer.intensity} tint={VISUAL_LAYER_CATEGORIES.find(category=>category.id===activeVisualLayer.category)?.tint} onChange={intensity=>dispatch({type:"UPDATE_VISUAL_LAYER",id:activeVisualLayer.id,patch:{intensity}})}/><TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"REMOVE_VISUAL_LAYER",id:activeVisualLayer.id})}><Text style={styles.settingText}>Delete</Text></TouchableOpacity></View> : null}
           {state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
