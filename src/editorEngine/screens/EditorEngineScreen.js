@@ -1,5 +1,5 @@
 import React, { useReducer, useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal, ScrollView, PanResponder } from "react-native";
 import { Video, Audio, ResizeMode } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { createInitialEditorState, editorReducer } from "../state/editorReducer";
@@ -11,6 +11,7 @@ import { pickAudioGalleryTracks } from "../features/audio/audioPicker";
 import { createAudioTrack, updateAudioTrack } from "../features/audio/audioEngine";
 import { trimAudioTrack, splitAudioTrackAt, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
+import { VISUAL_LAYER_CATEGORIES, createVisualLayer, moveVisualLayer } from "../features/visualLayers/visualLayerEngine";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 const uid = prefix => prefix + "_" + Date.now() + "_" + Math.floor(Math.random()*10000);
@@ -21,6 +22,31 @@ const formatTime = ms => {
   const seconds = Math.floor(Math.max(0,ms)/1000);
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
 };
+
+function VisualIntensitySlider({ value = 100, onChange, tint = "#ff4fc8" }) {
+  const [width, setWidth] = useState(1);
+  const widthRef = useRef(1);
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  valueRef.current = value;
+  onChangeRef.current = onChange;
+  const update = useCallback((x) => {
+    const next = Math.max(0, Math.min(100, Math.round((x / Math.max(1, widthRef.current)) * 100)));
+    onChangeRef.current?.(next);
+  }, []);
+  const responder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (event) => update(event.nativeEvent.locationX),
+    onPanResponderMove: (event) => update(event.nativeEvent.locationX),
+  })).current;
+  return <View style={{flex:1,justifyContent:"center",height:36}} onLayout={event=>{const next=Math.max(1,event.nativeEvent.layout.width);widthRef.current=next;setWidth(next);}} {...responder.panHandlers}>
+    <View style={{height:5,borderRadius:5,backgroundColor:"#39384c",overflow:"hidden"}}>
+      <View style={{height:5,width:String(Math.max(0,Math.min(100,value)))+"%",backgroundColor:tint,borderRadius:5}}/>
+    </View>
+    <View style={{position:"absolute",left:String(Math.max(0,Math.min(100,value)))+"%",marginLeft:-8,width:16,height:16,borderRadius:8,backgroundColor:"#fff",borderWidth:2,borderColor:tint}}/>
+  </View>;
+}
 
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
@@ -39,6 +65,8 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const timelineCenterPadding = 0;
   const lastLibrarySongId = useRef(null);
   const videoMoveAccum = useRef({});
+  const visualMoveAccum = useRef({});
+  const visualTrimAccum = useRef({});
   const audioSounds = useRef(new Map());
   const activeAudioIds = useRef(new Set());
   useEffect(() => () => {
@@ -97,6 +125,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const previewClip = state.clips.find(clip => state.playheadMs >= clip.timelineStartMs && state.playheadMs < clip.timelineEndMs) || (state.playheadMs >= state.durationMs ? state.clips[state.clips.length - 1] : state.clips[0]) || null;
   const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
   const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
+  const activeVisualLayer = (state.visualLayers || []).find(layer => layer.id === state.selectedVisualLayerId) || null;
   const timelineDurationMs = Math.max(state.durationMs, ...state.audioTracks.map(track => (Number(track.startAtMs) || 0) + Math.max(0, Number(track.trimEndMs ?? track.durationMs ?? 0) - Number(track.trimStartMs || 0))));
   const timelineTrackWidth = timelineCenterPadding + timelineDurationMs / 1000 * pixelsPerSecond + Math.max(0,timelineViewportWidth-76);
   const updatePlayheadFromScroll = event => {
@@ -182,9 +211,10 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     const clip = state.clips.find(c => c.id === state.selectedClipId) || state.clips[0];
     const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
     try {
-      if (action.id.startsWith("effect_")) { if (!clip) return Alert.alert("Effects","Pehle video clip select karein."); const id=action.id.slice(7); dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{videoEffect:{id,intensity:100}}}); setSettingsVisible(true); return; }
+      if (action.id.startsWith("effect_")) { if (!clip) return Alert.alert("Effects","Pehle video clip select karein."); const id=action.id.slice(7); const layer=createVisualLayer({id:uid("layer"),category:"effects",toolId:id,startMs:0,endMs:Math.max(500,timelineDurationMs||state.durationMs||clip.timelineEndMs||clip.durationMs),intensity:100}); dispatch({type:"ADD_VISUAL_LAYER",layer}); setSettingsVisible(true); return; }
+      if (action.id.startsWith("filter_")) { if (!clip) return Alert.alert("Filters","Pehle video clip select karein."); const id=action.id.slice(7); const layer=createVisualLayer({id:uid("layer"),category:"filters",toolId:id,startMs:0,endMs:Math.max(500,timelineDurationMs||state.durationMs||clip.timelineEndMs||clip.durationMs),intensity:100,settings:{preset:id}}); dispatch({type:"ADD_VISUAL_LAYER",layer}); setSettingsVisible(true); return; }
       if (action.id.startsWith("anim_")) { if (!clip) return Alert.alert("Animation","Pehle video clip select karein."); const id=action.id.slice(5); dispatch({type:"UPDATE_CLIP",id:clip.id,patch:{videoAnimation:id==="none"?null:{id,durationMs:1000}}}); setSettingsVisible(true); return; }
-      if (["brightness","contrast","saturation","sharpness","temperature","tint","highlights","shadows"].includes(action.id)) { if (!clip) return Alert.alert("Adjust","Pehle video clip select karein."); setSettingsVisible(true); return; }
+      if (["brightness","contrast","saturation","sharpness","temperature","tint","hue","vibrance","exposure","highlights","shadows","glow"].includes(action.id)) { if (!clip) return Alert.alert("Adjust","Pehle video clip select karein."); const category=["temperature","tint","hue","vibrance"].includes(action.id)?"color":["exposure","highlights","shadows","glow"].includes(action.id)?"lighting":"adjustment"; const layer=createVisualLayer({id:uid("layer"),category,toolId:action.id,startMs:0,endMs:Math.max(500,timelineDurationMs||state.durationMs||clip.timelineEndMs||clip.durationMs),intensity:50}); dispatch({type:"ADD_VISUAL_LAYER",layer}); setSettingsVisible(true); return; }
       if (action.id === "addAudio") { setDeviceAudioVisible(true); return; }
       if (action.id === "split" && state.activeTool === "audio") {
         if (!audio) return Alert.alert("Audio Split", "Pehle audio track select karein.");
@@ -398,6 +428,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               onResize={(audio,side,dx)=>{const delta=dx/pixelsPerSecond*1000;if(side==="left"){const start=Math.max(0,Math.min((audio.trimEndMs||audio.durationMs)-250,(audio.trimStartMs||0)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimStartMs:start}});}else{const end=Math.max((audio.trimStartMs||0)+250,Math.min(audio.durationMs,(audio.trimEndMs||audio.durationMs)+delta));dispatch({type:"UPDATE_AUDIO",id:audio.id,patch:{trimEndMs:end}});}}}
               onMove={(item,dx)=>dispatch({type:"UPDATE_AUDIO",id:item.id,patch:{startAtMs:Math.max(0,(item.startAtMs||0)+dx/pixelsPerSecond*1000)}})} onSelect={item=>{dispatch({type:"SELECT_AUDIO",id:item.id});dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"volume"});setAudioTrimStart(item.trimStartMs||0);setAudioTrimEnd(item.trimEndMs||item.durationMs||0);setSettingsVisible(true);}}/>)}
             {!state.audioTracks.length&&<TimelineTrack title="AUDIO" items={[]} pixelsPerSecond={pixelsPerSecond} contentWidth={timelineTrackWidth} onEmptyPress={()=>{dispatch({type:"SET_TOOL",tool:"audio",firstSubTool:"library"});onPickAudio?.();}}/>}
+            {VISUAL_LAYER_CATEGORIES.map(category=>{const items=(state.visualLayers||[]).filter(layer=>layer.category===category.id).map(layer=>({...layer,timelineStartMs:layer.startMs,durationMs:layer.endMs-layer.startMs,originalDurationMs:layer.endMs-layer.startMs,name:layer.toolId,uri:previewClip?.uri||null}));return <TimelineTrack key={category.id} title={category.label} items={items} tint={category.tint} selectedId={activeVisualLayer?.id} pixelsPerSecond={pixelsPerSecond} contentWidth={timelineTrackWidth} onSelect={layer=>{visualMoveAccum.current[layer.id]=0;visualTrimAccum.current[layer.id]=0;dispatch({type:"SELECT_VISUAL_LAYER",id:layer.id});setSettingsVisible(true);}} onMove={(layer,dx)=>{const moved=moveVisualLayer(layer,dx/pixelsPerSecond*1000,timelineDurationMs);dispatch({type:"UPDATE_VISUAL_LAYER",id:layer.id,patch:{startMs:moved.startMs,endMs:moved.endMs}});}} onResize={(layer,edge,dx)=>{const delta=dx/pixelsPerSecond*1000;const next=edge==="left"?{...layer,startMs:Math.max(0,Math.min(layer.endMs-100,layer.startMs+delta))}:{...layer,endMs:Math.min(timelineDurationMs,Math.max(layer.startMs+100,layer.endMs+delta))};dispatch({type:"UPDATE_VISUAL_LAYER",id:layer.id,patch:{startMs:next.startMs,endMs:next.endMs}});}} />;})}
           </View>
         </ScrollView>
         <View pointerEvents="none" style={styles.playheadOverlay}>
@@ -410,6 +441,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
             <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
             <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
           </View>
+          {activeVisualLayer ? <View style={styles.settingRow}><Text style={styles.settingText}>{activeVisualLayer.toolId} · {Math.round(activeVisualLayer.intensity)}%</Text><VisualIntensitySlider value={activeVisualLayer.intensity} tint={VISUAL_LAYER_CATEGORIES.find(category=>category.id===activeVisualLayer.category)?.tint} onChange={intensity=>dispatch({type:"UPDATE_VISUAL_LAYER",id:activeVisualLayer.id,patch:{intensity}})}/><TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"REMOVE_VISUAL_LAYER",id:activeVisualLayer.id})}><Text style={styles.settingText}>Delete</Text></TouchableOpacity></View> : null}
           {state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>

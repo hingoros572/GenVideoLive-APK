@@ -4,6 +4,7 @@ export function inspectNativeExportCompatibility(manifest) {
   const requirements = [];
   const audioTracks = Array.isArray(manifest?.audioTracks) ? manifest.audioTracks : [];
   const clips = Array.isArray(manifest?.clips) ? manifest.clips : [];
+  const visualLayers = Array.isArray(manifest?.visualLayers) ? manifest.visualLayers : [];
 
   if (audioTracks.length > 1) {
     requirements.push({

@@ -27,13 +27,16 @@ export async function renderVideoComposition(manifest) {
       uri: clip.uri,
       sourceStartMs: clip.sourceStartMs,
       sourceEndMs: clip.sourceEndMs,
+      timelineStartMs: clip.timelineStartMs,
+      durationMs: clip.durationMs,
       speed: clip.speed ?? 1,
       videoEffect: clip.videoEffect || null,
       videoAnimation: clip.videoAnimation || null,
       colorAdjustments: clip.colorAdjustments || {}
     })),
     audio?.uri || null,
-    "gen_video_export"
+    "gen_video_export",
+    (manifest.visualLayers || []).filter((layer) => layer.enabled !== false)
   );
 }
 

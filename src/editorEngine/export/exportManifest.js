@@ -74,6 +74,7 @@ export function buildExportManifest(state, options = {}) {
     durationMs: cursor,
     clips: normalizedClips,
     audioTracks: normalizedAudio,
+    visualLayers: (Array.isArray(state?.visualLayers) ? state.visualLayers : []).map(layer => ({ id:String(layer.id), category:layer.category, toolId:layer.toolId, startMs:finiteNonNegative(layer.startMs), endMs:finiteNonNegative(layer.endMs), intensity:Math.max(0,Math.min(100,Number(layer.intensity)||0)), settings:layer.settings||{}, enabled:layer.enabled!==false })),
     createdAt: new Date().toISOString()
   };
 }

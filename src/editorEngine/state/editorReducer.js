@@ -1,6 +1,6 @@
 export function createInitialEditorState() {
   return {
-    clips: [], audioTracks: [], selectedClipId: null, selectedAudioId: null,
+    clips: [], audioTracks: [], visualLayers: [], selectedVisualLayerId: null, selectedClipId: null, selectedAudioId: null,
     activeTool: "cut", selectedSubTool: "split", playheadMs: 0, durationMs: 0,
     undoStack: [], redoStack: [], exportStatus: "unavailable"
   };
@@ -28,8 +28,12 @@ export function editorReducer(state, action) {
     case "SET_TOOL": return { ...state, activeTool: action.tool, selectedSubTool: action.firstSubTool || null };
     case "SET_SUB_TOOL": return { ...state, selectedSubTool: action.subTool };
     case "SET_PLAYHEAD": return { ...state, playheadMs: Math.max(0, Math.min(Number(action.timeMs) || 0, state.durationMs || Number(action.timeMs) || 0)) };
-    case "SELECT_CLIP": return { ...state, selectedClipId: action.id, selectedAudioId: null };
-    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id, selectedClipId: null };
+    case "SELECT_VISUAL_LAYER": return { ...state, selectedVisualLayerId: action.id, selectedClipId: null, selectedAudioId: null };
+    case "ADD_VISUAL_LAYER": return withUndo(state, { visualLayers: [...(state.visualLayers || []), action.layer], selectedVisualLayerId: action.layer.id, selectedClipId: null, selectedAudioId: null });
+    case "UPDATE_VISUAL_LAYER": return withUndo(state, { visualLayers: (state.visualLayers || []).map(layer => layer.id === action.id ? { ...layer, ...action.patch } : layer) });
+    case "REMOVE_VISUAL_LAYER": return withUndo(state, { visualLayers: (state.visualLayers || []).filter(layer => layer.id !== action.id), selectedVisualLayerId: null });
+    case "SELECT_CLIP": return { ...state, selectedClipId: action.id, selectedAudioId: null, selectedVisualLayerId: null };
+    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id, selectedClipId: null, selectedVisualLayerId: null };
     case "REORDER_CLIP": {
       const from = state.clips.findIndex(c => c.id === action.id);
       const to = Math.max(0, Math.min(state.clips.length - 1, from + action.direction));
