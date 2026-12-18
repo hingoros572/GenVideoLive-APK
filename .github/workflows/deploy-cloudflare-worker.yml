@@ -1,5 +1,6 @@
 name: Deploy Gen Video Live Cloudflare Worker
 
+# Automatic deployment is enabled for changes on the AI Calling Agent branch.
 on:
   workflow_dispatch:
   push:
