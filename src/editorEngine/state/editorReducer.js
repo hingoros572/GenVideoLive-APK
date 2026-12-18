@@ -32,8 +32,8 @@ export function editorReducer(state, action) {
     case "ADD_VISUAL_LAYER": return withUndo(state, { visualLayers: [...(state.visualLayers || []), action.layer], selectedVisualLayerId: action.layer.id, selectedClipId: null, selectedAudioId: null });
     case "UPDATE_VISUAL_LAYER": return withUndo(state, { visualLayers: (state.visualLayers || []).map(layer => layer.id === action.id ? { ...layer, ...action.patch } : layer) });
     case "REMOVE_VISUAL_LAYER": return withUndo(state, { visualLayers: (state.visualLayers || []).filter(layer => layer.id !== action.id), selectedVisualLayerId: null });
-    case "SELECT_CLIP": return { ...state, selectedClipId: action.id, selectedAudioId: null };
-    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id, selectedClipId: null };
+    case "SELECT_CLIP": return { ...state, selectedClipId: action.id, selectedAudioId: null, selectedVisualLayerId: null };
+    case "SELECT_AUDIO": return { ...state, selectedAudioId: action.id, selectedClipId: null, selectedVisualLayerId: null };
     case "REORDER_CLIP": {
       const from = state.clips.findIndex(c => c.id === action.id);
       const to = Math.max(0, Math.min(state.clips.length - 1, from + action.direction));
