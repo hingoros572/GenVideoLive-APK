@@ -33,7 +33,8 @@ export async function renderVideoComposition(manifest) {
       colorAdjustments: clip.colorAdjustments || {}
     })),
     audio?.uri || null,
-    "gen_video_export"
+    "gen_video_export",
+    (manifest.visualLayers || []).filter((layer) => layer.enabled !== false)
   );
 }
 
