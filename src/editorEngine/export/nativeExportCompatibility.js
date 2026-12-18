@@ -5,7 +5,15 @@ export function inspectNativeExportCompatibility(manifest) {
   const audioTracks = Array.isArray(manifest?.audioTracks) ? manifest.audioTracks : [];
   const clips = Array.isArray(manifest?.clips) ? manifest.clips : [];
   const visualLayers = Array.isArray(manifest?.visualLayers) ? manifest.visualLayers : [];
-  if (visualLayers.length) requirements.push({ code:"VISUAL_LAYER_RENDERER_REQUIRED", message:"Separate adjustment, color, lighting, effects aur filter tracks ko MP4 export mein apply karne ke liye time-ranged native visual-layer renderer abhi integrate aur validate karna baqi hai.", layerIds:visualLayers.map(layer=>layer.id) });
+  const unsupportedVisualTools = new Set(["vignette","grain","glitch"]);
+  visualLayers.forEach((layer) => {
+    if (unsupportedVisualTools.has(layer.toolId)) requirements.push({
+      code: "VISUAL_EFFECT_NOT_SUPPORTED",
+      message: "Effect " + layer.toolId + " ka dedicated native shader abhi available nahi; is layer ko remove ya replace karein.",
+      layerId: layer.id,
+      toolId: layer.toolId
+    });
+  });
 
   if (audioTracks.length > 1) {
     requirements.push({
