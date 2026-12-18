@@ -3,6 +3,13 @@ package expo.modules.videorenderer
 import android.net.Uri
 import android.media.MediaExtractor
 import android.media.MediaMuxer
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import java.util.Random
 import java.nio.ByteBuffer
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -13,6 +20,9 @@ import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.GaussianBlurWithFrameOverlaid
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.RgbFilter
 import androidx.media3.effect.ScaleAndRotateTransformation
@@ -30,6 +40,55 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import java.io.File
+
+
+private fun createVisualLayerOverlay(toolId: String, intensity: Float): TextureOverlay? {
+  val amount = intensity.coerceIn(0f, 1f)
+  if (amount <= 0f) return null
+  val size = 512
+  val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bitmap)
+  val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+  when (toolId) {
+    "vignette" -> {
+      val alpha = (190f * amount).toInt().coerceIn(0, 190)
+      paint.shader = RadialGradient(256f, 256f, 365f,
+        intArrayOf(Color.TRANSPARENT, Color.argb(alpha, 0, 0, 0)),
+        floatArrayOf(0.38f, 1f), Shader.TileMode.CLAMP)
+      canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+    }
+    "grain" -> {
+      val random = Random(73421L)
+      val pixels = IntArray(size * size)
+      val alpha = (amount * 64f).toInt().coerceIn(0, 64)
+      for (i in pixels.indices) {
+        val shade = if (random.nextBoolean()) 255 else 0
+        pixels[i] = Color.argb(alpha, shade, shade, shade)
+      }
+      bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
+    }
+    "glitch" -> {
+      val random = Random(9031L)
+      repeat(14) {
+        val y = random.nextInt(size).toFloat()
+        val h = (2 + random.nextInt(12)).toFloat()
+        val alpha = (amount * (55 + random.nextInt(90))).toInt().coerceIn(0, 145)
+        paint.color = if (it % 2 == 0) Color.argb(alpha, 255, 35, 150) else Color.argb(alpha, 20, 220, 255)
+        val x = random.nextInt(150).toFloat()
+        canvas.drawRect(x, y, (size - random.nextInt(100)).toFloat(), y + h, paint)
+      }
+    }
+    "lensFlare" -> {
+      val alpha = (150f * amount).toInt().coerceIn(0, 150)
+      paint.shader = RadialGradient(365f, 145f, 185f,
+        intArrayOf(Color.argb(alpha, 255, 244, 205), Color.argb(alpha / 3, 255, 190, 90), Color.TRANSPARENT),
+        floatArrayOf(0f, 0.24f, 1f), Shader.TileMode.CLAMP)
+      canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+    }
+    else -> { bitmap.recycle(); return null }
+  }
+  return BitmapOverlay.createStaticBitmapOverlay(bitmap)
+}
 
 @UnstableApi
 class VideoRendererModule : Module() {
@@ -91,6 +150,7 @@ class VideoRendererModule : Module() {
                 .build()
             ).build()
             val visualEffects = mutableListOf<androidx.media3.common.Effect>()
+            val layerOverlays = mutableListOf<TextureOverlay>()
             val effect = clip["videoEffect"] as? Map<*, *>
             val effectId = effect?.get("id") as? String
             val clipIntensity = ((effect?.get("intensity") as? Number)?.toFloat() ?: 100f).coerceIn(0f,100f)/100f
@@ -127,15 +187,16 @@ class VideoRendererModule : Module() {
                 "highlights" -> { visualEffects.add(Brightness(0.22f*amount)); visualEffects.add(Contrast(0.12f*amount)) }
                 "shadows" -> { visualEffects.add(Brightness(0.18f*amount)); visualEffects.add(Contrast(-0.12f*amount)) }
                 "sharpness" -> visualEffects.add(GaussianBlurWithFrameOverlaid(0.8f+1.8f*amount,1.15f,1.15f))
-                "glow","lensFlare" -> visualEffects.add(GaussianBlurWithFrameOverlaid(1f+3f*amount,1.2f,1.2f))
+                "glow" -> visualEffects.add(GaussianBlurWithFrameOverlaid(1f+3f*amount,1.2f,1.2f))
+                "lensFlare","vignette","grain","glitch" -> createVisualLayerOverlay(tool,amount)?.let { layerOverlays.add(it) }
                 "blur" -> visualEffects.add(GaussianBlur(0.5f+8f*amount))
                 "mono" -> visualEffects.add(HslAdjustment.Builder().adjustSaturation(-100f*amount).build())
                 "cinema" -> { visualEffects.add(Contrast(0.18f*amount)); visualEffects.add(HslAdjustment.Builder().adjustSaturation(-12f*amount).adjustHue(5f*amount).build()) }
                 "fade" -> { visualEffects.add(Contrast(-0.2f*amount)); visualEffects.add(Brightness(0.08f*amount)) }
-                "vignette","grain","glitch" -> throw IllegalArgumentException("'${tool}' effect ka dedicated native renderer abhi available nahi; export se pehle is layer ko remove karein.")
                 else -> throw IllegalArgumentException("Unsupported visual layer: '${tool}'.")
               }
             }
+            if (layerOverlays.isNotEmpty()) visualEffects.add(OverlayEffect(layerOverlays))
             val animation = clip["videoAnimation"] as? Map<*, *>
             val animationId = animation?.get("id") as? String
             val animationDurationUs = (((animation?.get("durationMs") as? Number)?.toLong() ?: 1000L).coerceAtLeast(200L))*1000L
