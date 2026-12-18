@@ -75,7 +75,7 @@ export default function TimelineTrack({ title, items = [], tint = "#454565", onS
       <View style={[styles.timelineArea,{width:contentWidth}]}>
         {normalized.length ? normalized.map(({item,index,left,width,duration})=>(
           <View key={item.id||index} style={{position:"absolute",left,top:6}}>
-            <TimelineClip item={item} index={index} tint={tint} selected={selectedId===item.id} width={width} duration={duration} onSelect={onSelect} onResize={onResize} onMove={onMove} filmstrip={!isAudio} cumulativeDrag={title !== "VIDEO" && !isAudio}/>
+            <TimelineClip item={item} index={index} tint={tint} selected={selectedId===item.id} width={width} duration={duration} onSelect={onSelect} onResize={onResize} onMove={onMove} filmstrip={title === "VIDEO"} cumulativeDrag={title !== "VIDEO" && !isAudio}/>
           </View>
         )) : <Text onPress={onEmptyPress} style={styles.empty}>+ Add {title}</Text>}
       </View>
