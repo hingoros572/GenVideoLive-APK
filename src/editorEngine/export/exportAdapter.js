@@ -13,6 +13,7 @@ export function prepareExportJob(state, options = {}) {
   return buildExportManifest(state, options);
 }
 
+// Visual layers are carried in the manifest and rendered by the native Media3 segment pipeline.
 export async function exportTimeline(state, options = {}) {
   const manifest = buildExportManifest(state, options);
   assertNativeExportCompatible(manifest);
