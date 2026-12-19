@@ -1,0 +1,31 @@
+name: Deploy Gen Video Live Cloudflare Worker
+
+# Automatic deployment is enabled for changes on the AI Calling Agent branch.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/ai-calling-agent-foundation
+    paths:
+      - .github/workflows/deploy-cloudflare-worker.yml
+      - cloudflare-moderation-worker/**
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout AI Calling Agent branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/ai-calling-agent-foundation
+
+      - name: Deploy Worker without opening Cloudflare editor
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare-moderation-worker
+          command: deploy
