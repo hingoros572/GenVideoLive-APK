@@ -22,7 +22,13 @@ const formatTime = ms => {
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
 };
 
-function AdjustmentSlider({ value=0, onChange }) {\n  const [width,setWidth] = useState(1);\n  const update = event => { const x=Math.max(0,Math.min(width,event.nativeEvent.locationX)); onChange(Math.round((x/Math.max(1,width))*200-100)); };\n  return <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} onTouchStart={update} onTouchMove={update} style={styles.sliderTouch}><View style={styles.sliderTrack}><View style={[styles.sliderFill,{width:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/><View style={[styles.sliderThumb,{left:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/></View></View>;\n}\n\nexport default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
+function AdjustmentSlider({ value=0, onChange }) {
+  const [width,setWidth] = useState(1);
+  const update = event => { const x=Math.max(0,Math.min(width,event.nativeEvent.locationX)); onChange(Math.round((x/Math.max(1,width))*200-100)); };
+  return <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} onTouchStart={update} onTouchMove={update} style={styles.sliderTouch}><View style={styles.sliderTrack}><View style={[styles.sliderFill,{width:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/><View style={[styles.sliderThumb,{left:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/></View></View>;
+}
+
+export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
   const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const [playing, setPlaying] = useState(false);
   const videoPlayer = useRef(null);
