@@ -5,7 +5,7 @@ import { EDITOR_TOOLS } from "../config/toolRegistry";
 export default function InlineToolRail({ activeTool, selectedSubTool, onToolPress, onSubToolPress }) {
   return (
     <View style={styles.wrap}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {EDITOR_TOOLS.map(tool => (
           <React.Fragment key={tool.id}>
             <TouchableOpacity onPress={() => onToolPress(tool)} style={[styles.item, activeTool === tool.id && styles.active]}>
