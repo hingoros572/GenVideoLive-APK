@@ -4946,8 +4946,8 @@ function AppContent() {
           <ScrollView
             ref={feedScrollRef}
             style={{flex:1}}
-            // Prevent Android Fabric clipping from removing reel children during login-to-feed mounting.
-            removeClippedSubviews={false}
+            // Android Fabric workaround: keep native child indexes synchronized while mounting the Home feed.
+            removeClippedSubviews={Platform.OS === "android"}
             pagingEnabled
             snapToInterval={reelHeight}
             snapToAlignment="start"
