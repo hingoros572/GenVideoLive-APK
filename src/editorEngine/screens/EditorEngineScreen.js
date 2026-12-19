@@ -363,7 +363,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       </View>
 
       <View style={styles.timeline}>
-        <ScrollView
+        <ScrollView removeClippedSubviews={false}
           ref={timelineScrollRef}
           horizontal
           scrollEnabled
