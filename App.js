@@ -2408,7 +2408,7 @@ function AppContent() {
     );
     return (
       <View style={styles.screen}>
-        <ScrollView contentContainerStyle={{padding:18,paddingBottom:30}} showsVerticalScrollIndicator={false}>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={{padding:18,paddingBottom:30}} showsVerticalScrollIndicator={false}>
           <TouchableOpacity onPress={()=>setPage(videoDetailsReturnPage)} style={{paddingVertical:10,marginBottom:8}}>
             <Text style={{color:C.white,fontSize:18,fontWeight:"800"}} translate>‹ Back</Text>
           </TouchableOpacity>
@@ -3814,7 +3814,7 @@ function AppContent() {
       <View style={{flex:1}}>
         <View style={styles.tiktokShareHeader}><Text style={styles.shareSearchIcon} translate>⌕</Text><Text style={styles.tiktokShareTitle} translate>Send to</Text><TouchableOpacity onPress={()=>setShareModalVisible(false)}><Text style={styles.tiktokShareClose} translate>×</Text></TouchableOpacity></View>
         <TextInput style={styles.tiktokSearchInput} value={recipientQuery} onChangeText={searchMessageRecipients} placeholder="Search friends" placeholderTextColor="#888"/>
-        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}} translate>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
+        {recipientLoading?<ActivityIndicator color="#222" style={{padding:16}}/>:<ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shareFriendsRow}>{recipientResults.map(recipient=><TouchableOpacity key={recipient.id} style={styles.shareFriend} onPress={()=>sendVideoToRecipient(recipient)} disabled={messageSending}>{recipient.profileImage?<Image source={{uri:recipient.profileImage}} style={styles.shareFriendAvatar}/>:<View style={styles.shareFriendAvatarFallback}><Text style={{fontSize:26}} translate>👤</Text></View>}<Text numberOfLines={1} style={styles.shareFriendName}>{recipient.username}</Text></TouchableOpacity>)}</ScrollView>}
         <View style={styles.shareDivider}/>
         <View style={styles.shareActionRow}>
           <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph} translate>⇄</Text></View><Text style={styles.shareActionLabel} translate>Repost</Text></TouchableOpacity>
@@ -4000,7 +4000,7 @@ function AppContent() {
           <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
           <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
         </View>
-        <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:36}} showsVerticalScrollIndicator>
+        <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:36}} showsVerticalScrollIndicator>
           <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{padding:14,borderRadius:12,marginBottom:8,backgroundColor:selected==="auto"?"#3a2440":C.card,borderWidth:1,borderColor:selected==="auto"?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
             <View><Text style={{color:C.white,fontSize:15,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:C.gray,fontSize:12,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
             <Text style={{color:C.magenta,fontSize:20,fontWeight:"900"}}>{selected==="auto"?"✓":"○"}</Text>
@@ -4189,7 +4189,7 @@ function AppContent() {
           <View style={{flex:1}}><Text style={{color:C.white,fontSize:17,fontWeight:"900"}}>{isAI?"AI Help Chat":"Help Support"}</Text><Text style={{color:C.gray,fontSize:10,marginTop:3}}>{isAI?"Gen Video Live AI Assistant":"Support Team Inbox"}</Text></View><Text style={{fontSize:22}}>{isAI?"🤖":"🎧"}</Text>
         </View>
         <View style={{margin:12,padding:10,borderRadius:10,backgroundColor:C.card}}><Text style={{color:C.gray,fontSize:11,lineHeight:17}}>{isAI?"AI aapke sawalon ka jawab dega. Agar AI service temporarily unavailable ho to Help Support par human team se rabta karein.":"Aapka message secure Support Inbox mein jayega. Support Team Admin Panel se jawab de sakti hai."}</Text></View>
-        <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
+        <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{padding:14,gap:10,flexGrow:1,justifyContent:"flex-end"}} keyboardShouldPersistTaps="handled">
           {helpChatLoading?<ActivityIndicator color={C.magenta} size="large"/>:helpChatMessages.length===0?<View style={{alignItems:"center",padding:28}}><Text style={{fontSize:38}}>{isAI?"🤖":"🎧"}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:10}}>{isAI?"Ask AI Help":"Welcome to Help Support"}</Text><Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7}}>{isAI?"Apna sawal type karein ya neeche Video Report select karein.":"Apna masla ya screenshot neeche bhejein."}</Text>
             {isAI&&<View style={{width:"100%",gap:9,marginTop:18}}>
               <TouchableOpacity onPress={()=>setHelpChatDraft("")} style={{backgroundColor:C.card2,borderRadius:12,padding:13,borderWidth:1,borderColor:C.magenta}}>
@@ -4272,7 +4272,7 @@ function AppContent() {
         <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
         <Text style={{color:C.white,fontSize:19,fontWeight:"900",flex:1}}>For You</Text>
       </View>
-      <ScrollView contentContainerStyle={{padding:18,paddingBottom:42}}>
+      <ScrollView removeClippedSubviews={false} contentContainerStyle={{padding:18,paddingBottom:42}}>
         <Text style={{color:C.white,fontSize:26,fontWeight:"900",marginBottom:10}}>For You</Text>
         <Text style={{color:C.gray,fontSize:14,lineHeight:21,marginBottom:22}}>For You feed aur recommendations ke bare mein madad hasil karein. Kisi topic par tap karein; uski tafseel alag page par khulegi.</Text>
         <Text style={{color:C.white,fontSize:19,fontWeight:"900",marginBottom:12}}>Jump to a section</Text>
@@ -4301,13 +4301,13 @@ function AppContent() {
         <Text style={{color:C.white,fontSize:19,fontWeight:"900",flex:1}}>Help Center</Text>
         <TouchableOpacity onPress={()=>openHelpChat("support")}><Text style={{color:C.magenta,fontSize:12,fontWeight:"900"}}>Support</Text></TouchableOpacity>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{maxHeight:62,borderBottomWidth:1,borderBottomColor:C.card2}} contentContainerStyle={{paddingHorizontal:12,alignItems:"center",gap:9}}>
+      <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} style={{maxHeight:62,borderBottomWidth:1,borderBottomColor:C.card2}} contentContainerStyle={{paddingHorizontal:12,alignItems:"center",gap:9}}>
         {groups.map(group=><TouchableOpacity key={group.name} onPress={()=>openCategory(group.name)} style={{paddingHorizontal:16,paddingVertical:10,borderRadius:24,backgroundColor:C.card2}}><Text style={{color:C.white,fontWeight:"800",fontSize:12}}>{group.name}</Text></TouchableOpacity>)}
       </ScrollView>
-      <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:18,paddingTop:18,paddingBottom:105}}>
+      <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingHorizontal:18,paddingTop:18,paddingBottom:105}}>
         <Text style={{color:C.white,fontSize:27,fontWeight:"900",marginBottom:8}}>How can we help?</Text>
         <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:18}}>Gen Video Live ke account, videos, LIVE aur safety se mutaliq madad yahan hasil karein.</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,marginBottom:22}}>
+        <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,marginBottom:22}}>
           {[
             ["♙","Account recovery","Account"],
             ["🛡","Safety Center","Privacy & Safety"],
@@ -4406,7 +4406,7 @@ function AppContent() {
         <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:30,marginRight:14}}>‹</Text></TouchableOpacity>
         <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>{helpTopicCategory}</Text>
       </View>
-      <ScrollView contentContainerStyle={{padding:18,paddingBottom:40}}>
+      <ScrollView removeClippedSubviews={false} contentContainerStyle={{padding:18,paddingBottom:40}}>
         <Text style={{color:C.white,fontSize:25,fontWeight:"900",marginBottom:8}}>{helpTopicTitle}</Text>
         {!isTechnicalProblemArticle&&<Text style={{color:C.gray,fontSize:13,lineHeight:20,marginBottom:18}}>{isForYouArticle?forYouIntro:"Gen Video Live Help Center mein is topic ke liye madad hasil karein."}</Text>}
         {isForYouArticle?forYouArticleContent[helpTopicTitle]||null:null}
@@ -4433,7 +4433,7 @@ function AppContent() {
   function renderSafetyReportPage() {
     return (
       <KeyboardAvoidingView style={{flex:1,backgroundColor:C.bg}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={Platform.OS==="android"?(StatusBar.currentHeight||0):0}>
-      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:Platform.OS==="android"?42:30}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={styles.pageTitle} translate>Help & Support</Text>
         <Text style={styles.pageSubtitle} translate>Gen Video Live safety aur complaints center</Text>
@@ -4503,7 +4503,7 @@ function AppContent() {
   function renderAppearance() {
     const selected=APPEARANCE_THEMES[appearanceTheme]||APPEARANCE_THEMES[0];
     return (
-      <ScrollView style={[styles.pageScroll,{backgroundColor:selected.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+      <ScrollView removeClippedSubviews={false} style={[styles.pageScroll,{backgroundColor:selected.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={[styles.pageTitle,{color:C.white}]} translate>Appearance / Dark Mode</Text>
         <Text style={{color:C.gray,fontSize:13,marginBottom:14}}>Choose from 15 dark themes or the White Theme. Your choice will be saved.</Text>
@@ -4572,7 +4572,7 @@ function AppContent() {
 
   function renderBlockedUsers() {
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={styles.pageTitle} translate>Blocked Users</Text>
         <Text style={styles.pageSubtitle}>Yahan aapke block kiye hue users nazar aayenge. Unblock karne ke liye button dabayein.</Text>
@@ -4687,7 +4687,7 @@ function AppContent() {
     return (
       <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
           <Image source={require("./assets/icon.png")} style={{width:240,height:240,alignSelf:"center",marginBottom:16}} resizeMode="contain"/>
           <Text style={styles.authTitle} translate>Gen Video Live</Text>
           <Text style={styles.authSubtitle} translate>Watch • Create • Connect</Text>
@@ -4929,7 +4929,7 @@ function AppContent() {
           <Text style={styles.pageTitle} translate>Friends</Text>
           <TouchableOpacity onPress={()=>setPage("Explore")}><Text style={styles.searchIcon} translate>⌕</Text></TouchableOpacity>
         </View>
-        <ScrollView
+        <ScrollView removeClippedSubviews={false}
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
@@ -4947,7 +4947,7 @@ function AppContent() {
           scrollEventThrottle={100}
         >
           <Text style={styles.friendsSectionTitle} translate>Friends</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
+          <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.friendAvatarsRow}>
             {mutualFriends.map(friend=>(
               <TouchableOpacity key={friend.id} style={styles.friendAvatarItem} onPress={()=>openUserProfile(friend.id)}>
                 <View style={styles.friendAvatarRing}>
@@ -5009,7 +5009,7 @@ function AppContent() {
     if(selectedChat)return (
       <KeyboardAvoidingView style={styles.inboxPage} behavior={Platform.OS==="ios"?"padding":"padding"} keyboardVerticalOffset={0}>
         <View style={styles.inboxHeader}><TouchableOpacity onPress={()=>{setChatInputFocused(false);setSelectedChat(null);}}><Text style={styles.inboxBack} translate>‹</Text></TouchableOpacity><TouchableOpacity style={{flex:1}} onPress={()=>openUserProfile(selectedChat.otherUserId)}><Text style={styles.inboxTitle} numberOfLines={1}>@{selectedChat.otherUsername||"User"}</Text></TouchableOpacity><View style={{flexDirection:"row",alignItems:"center",gap:9}}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Audio call" onPress={()=>startOutgoingCall("audio")} style={styles.callHeaderButton}><Ionicons name="call-outline" size={23} color={C.magenta}/></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Video call" onPress={()=>startOutgoingCall("video")} style={styles.callHeaderButton}><Ionicons name="videocam-outline" size={24} color={C.magenta}/></TouchableOpacity><TouchableOpacity onPress={()=>openInboxConversation(selectedChat)}><Text style={styles.recipientSend} translate>↻</Text></TouchableOpacity></View></View>
-        {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
+        {conversationLoading?<ActivityIndicator color={C.magenta} style={{marginTop:24}}/>:<ScrollView removeClippedSubviews={false} ref={messageScrollRef} style={styles.messageList} contentContainerStyle={styles.messageListContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" onContentSizeChange={()=>messageScrollRef.current?.scrollToEnd({animated:true})}>
           {conversationMessages.map(message=><TouchableOpacity key={message.id} activeOpacity={1} onLongPress={String(message.senderId)===String(user.id)?()=>showMessageDeleteOptions(message):undefined} style={[styles.messageBubble,message.senderId===user.id?styles.myMessageBubble:styles.theirMessageBubble]}>
             {!message.deletedForEveryone&&<>
             {message.type==="video"&&message.post&&<TouchableOpacity style={styles.messageVideoCard} onPress={()=>{const item=allReels.find(p=>p.id===message.post.postId);if(item){addToWatchHistory(item);recordPostView(item);setPlayingPost(item);setPage("Home");}else Alert.alert("Video unavailable","Original video abhi load nahi hui.");}}>
@@ -5059,10 +5059,10 @@ function AppContent() {
         <TouchableOpacity style={styles.inboxHeaderAction} onPress={loadSocialRecords}><Text style={styles.inboxHeaderIcon} translate>•••</Text></TouchableOpacity>
       </View>
       {inboxSearchOpen&&<View style={styles.inboxSearchWrap}><TextInput value={inboxSearch} onChangeText={setInboxSearch} placeholder="Search chats..." placeholderTextColor={C.gray} style={styles.inboxSearchInput}/><TouchableOpacity onPress={()=>{setInboxSearchOpen(false);setInboxSearch("");}}><Text style={styles.inboxSearchClose} translate>✕</Text></TouchableOpacity></View>}
-      <ScrollView contentContainerStyle={styles.inboxList} showsVerticalScrollIndicator={false}>
+      <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.inboxList} showsVerticalScrollIndicator={false}>
         <View style={styles.inboxPeopleSection}>
           <View style={styles.inboxPeopleHeading}><Text style={styles.inboxSectionTitle} translate>People</Text><Text style={styles.inboxSectionHint} translate>Your friends</Text></View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.inboxPeopleRow}>
+          <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.inboxPeopleRow}>
             <TouchableOpacity style={styles.inboxPersonItem} onPress={()=>{setPage("Explore");}}>
               <View style={styles.inboxCreateCircle}><Text style={styles.inboxCreatePlus} translate>＋</Text></View><Text numberOfLines={1} style={styles.inboxPersonName} translate>Find people</Text>
             </TouchableOpacity>
@@ -5111,7 +5111,7 @@ function AppContent() {
           <View style={{height:48,flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#eee"}}>
             {["All","Videos","Photos","AI Gallery"].map(tab=><TouchableOpacity key={tab} onPress={()=>setGalleryTab(tab)} style={{flex:1,alignItems:"center",justifyContent:"center",borderBottomWidth:galleryTab===tab?2:0,borderBottomColor:"#111"}}><Text numberOfLines={1} style={{fontSize:14,fontWeight:galleryTab===tab?"900":"600",color:galleryTab===tab?"#111":"#888"}}>{tab}</Text></TouchableOpacity>)}
           </View>
-          {galleryLoading?<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator size="large" color={C.pink}/><Text style={{color:"#555",marginTop:12}} translate>Gallery load ho rahi hai...</Text></View>:<ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:8}}>
+          {galleryLoading?<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator size="large" color={C.pink}/><Text style={{color:"#555",marginTop:12}} translate>Gallery load ho rahi hai...</Text></View>:<ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingBottom:8}}>
             {galleryTab==="AI Gallery"&&!visibleAssets.length?<View style={{flex:1,alignItems:"center",justifyContent:"center",paddingTop:55}}><Text style={{fontSize:15,color:"#777",fontWeight:"700"}} translate>AI Gallery mein abhi media nahi hai</Text></View>:rows.map((row,index)=><View key={index} style={{flexDirection:"row",gap:2,marginBottom:2}}>
               {row.map(asset=>{const key=asset.id||asset.uri,selectedIndex=gallerySelectedIds.indexOf(key);return <TouchableOpacity key={key} onPress={()=>toggleGalleryAsset(asset)} style={{width:"33.05%",aspectRatio:1,backgroundColor:"#ddd"}}>
                 <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
@@ -5140,7 +5140,7 @@ function AppContent() {
               <Text style={{fontSize:12,color:"#555",fontWeight:"600"}} translate>Use layout</Text>
               <Text style={{marginLeft:"auto",fontSize:11,color:"#999"}}>{gallerySelectedIds.length}/15 selected</Text>
             </TouchableOpacity>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{height:76}} contentContainerStyle={{paddingHorizontal:14,alignItems:"center",gap:8}}>
+            <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} style={{height:76}} contentContainerStyle={{paddingHorizontal:14,alignItems:"center",gap:8}}>
               {selectedAssets.map((asset,index)=><View key={asset.id||asset.uri} style={{width:66,height:66,borderRadius:9,overflow:"hidden",backgroundColor:"#eee"}}>
                 <Image source={{uri:asset.uri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
                 <View style={{position:"absolute",left:3,bottom:3,backgroundColor:"#0009",paddingHorizontal:5,borderRadius:8}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{index+1}</Text></View>
@@ -5235,10 +5235,10 @@ function AppContent() {
                       <Text style={{color:"#fff",fontWeight:"900",fontSize:15}}>✦  ALL FILTERS</Text>
                       <TouchableOpacity onPress={()=>setShowCameraFilters(false)}><Text style={{color:"#ff4fc8",fontWeight:"900"}}>CLOSE  ⌄</Text></TouchableOpacity>
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingHorizontal:10,paddingBottom:8}}>
+                    <ScrollView removeClippedSubviews={false} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingHorizontal:10,paddingBottom:8}}>
                       {["All Filters",...cameraFilterCategories.map(c=>c.category)].map((name,index)=><TouchableOpacity key={name} onPress={()=>{if(index===0){setActiveCameraFilterCategory("Life / Daily");setCameraFilter("clear");}else{const c=cameraFilterCategories[index-1];setActiveCameraFilterCategory(c.category);setCameraFilter(c.filters[0]?.slug||"clear");}}} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:18,backgroundColor:(index===0?cameraFilter==="clear":activeCameraFilterCategory===name)? "#a800ef":"#29283d",borderWidth:1,borderColor:"#9a65c9"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:10}}>{name.toUpperCase()}</Text></TouchableOpacity>)}
                     </ScrollView>
-                    <ScrollView style={{maxHeight:250}} showsVerticalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:8,paddingHorizontal:10,paddingBottom:9}}>
+                    <ScrollView removeClippedSubviews={false} style={{maxHeight:250}} showsVerticalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:8,paddingHorizontal:10,paddingBottom:9}}>
                       {cameraFilters.filter(item=>cameraFilterCategories.find(category=>category.category===activeCameraFilterCategory)?.filters.some(filter=>filter.slug===item.slug)).map(item=><TouchableOpacity key={item.slug} activeOpacity={0.85} onPress={()=>setCameraFilter(item.slug)} style={{width:"31.5%",borderRadius:13,overflow:"hidden",borderWidth:cameraFilter===item.slug?3:1,borderColor:cameraFilter===item.slug?"#d94cff":"#69627e",backgroundColor:"#29283d"}}>
                         <View style={{height:76,backgroundColor:"#36364b",overflow:"hidden"}}>
                           <Image source={{uri:cameraFilterPortraitUri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>
@@ -5302,7 +5302,7 @@ function AppContent() {
       };
       return (
         <KeyboardAvoidingView style={{flex:1,backgroundColor:"#fff"}} behavior={Platform.OS==="ios"?"padding":undefined}>
-          <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:35}} keyboardShouldPersistTaps="handled">
+          <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingTop:12,paddingBottom:35}} keyboardShouldPersistTaps="handled">
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
               <TouchableOpacity onPress={()=>setCreateStep("gallery")}><Text style={{color:"#111",fontSize:30}} translate>‹</Text></TouchableOpacity>
               <Text style={{color:"#111",fontSize:21,fontWeight:"900"}} translate>Post</Text>
@@ -5366,7 +5366,7 @@ function AppContent() {
     };
     const action=(label,onPress,secondary=false)=><Button title={label} onPress={onPress} secondary={secondary}/>;
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
           <TouchableOpacity onPress={goBack}><Text style={{color:C.magenta,fontSize:16,fontWeight:"800"}} translate>‹ Back</Text></TouchableOpacity>
           {createStep==="gallery" ? <TouchableOpacity onPress={openSystemFileManager}><Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]} translate>Recents ⌄</Text></TouchableOpacity> : <Text style={[styles.pageTitle,{fontSize:20,marginBottom:0}]}>{pageTitle}</Text>}
@@ -6047,7 +6047,7 @@ function AppContent() {
           </TouchableOpacity>)}
         </View>
         {connectionsLoading?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:35}}/>:
-        <ScrollView contentContainerStyle={{padding:12,paddingBottom:35}}>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={{padding:12,paddingBottom:35}}>
           {connectionsUsers.length===0?<Text style={{color:C.gray,textAlign:"center",marginTop:40}}>{connectionsTab==="Discover"?"Abhi discover karne ke liye koi naya user nahi hai.":`Abhi koi ${connectionsTab.toLowerCase()} nahi hai.`}</Text>:
           connectionsUsers.map(item=><TouchableOpacity key={item.id} onPress={()=>{setSelectedProfileId(item.id);setSelectedProfileData(item);setSelectedProfileFollowerCount(0);setPage("Profile");loadPosts();}} style={{flexDirection:"row",alignItems:"center",padding:11,marginBottom:8,backgroundColor:C.card,borderRadius:13}}>
             <View style={{width:48,height:48,borderRadius:24,overflow:"hidden",backgroundColor:C.card2,alignItems:"center",justifyContent:"center",marginRight:12}}>
@@ -6082,7 +6082,7 @@ function AppContent() {
       const otherFollowing=!!following[selectedProfileId];
       const otherLikes=shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0);
       return (
-        <ScrollView style={styles.pageScroll} contentContainerStyle={{paddingBottom:24}}>
+        <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={{paddingBottom:24}}>
           <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
             <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
             <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
@@ -6134,7 +6134,7 @@ function AppContent() {
     }
 
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.profilePageContent}>
         <View style={styles.profileCoverWrap}>
           {shownProfile.coverVideoUrl ? (
             <Video source={{uri:shownProfile.coverVideoUrl}} style={styles.profileCoverImage} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>
@@ -6306,7 +6306,7 @@ function AppContent() {
   function renderEditProfile() {
     return (
       <KeyboardAvoidingView style={styles.pageScroll} behavior={Platform.OS==="ios"?"padding":undefined}>
-        <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
           <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back</Text></TouchableOpacity>
           <Text style={styles.pageTitle} translate>Edit Profile</Text>
 
@@ -6367,7 +6367,7 @@ function AppContent() {
 
     return (
       <View style={{flex:1,backgroundColor:"#fff"}}>
-        <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:18}}>
+        <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingBottom:18}}>
           <View style={{height:62,flexDirection:"row",alignItems:"center",paddingHorizontal:16,gap:12}}>
             <TouchableOpacity onPress={()=>setPage(soundReturnPage)} style={{width:34,height:42,justifyContent:"center"}}><Text style={{fontSize:34,color:"#111",lineHeight:38}} translate>‹</Text></TouchableOpacity>
             <View style={{flex:1,height:44,borderWidth:1.5,borderColor:"#999",borderRadius:13,flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8}}>
@@ -6503,7 +6503,7 @@ function AppContent() {
     const bytes=cacheBytes<1024*1024?(cacheBytes/1024).toFixed(0)+" KB":(cacheBytes/(1024*1024)).toFixed(1)+" MB";
     const toggle=(value,onPress)=> <TouchableOpacity onPress={onPress} style={[styles.storageSwitch,{backgroundColor:value?C.green:"#555"}]}><View style={[styles.storageSwitchKnob,{alignSelf:value?"flex-end":"flex-start"}]}/></TouchableOpacity>;
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={styles.pageTitle} translate>Data & Storage</Text>
         <Text style={styles.pageSubtitle} translate>Video playback aur temporary storage control karein</Text>
@@ -6601,7 +6601,7 @@ function AppContent() {
       {key:"tagMe",title:"Who can tag me?",options:["Everyone","Friends","Followers"]}
     ];
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={styles.backText} translate>‹ Back to Settings</Text></TouchableOpacity>
         <Text style={styles.pageTitle}>Privacy & Security</Text>
         {groups.map(group=>(
@@ -6637,7 +6637,7 @@ function AppContent() {
   function renderPasswordChange() {
     const fieldStyle={backgroundColor:C.card,borderWidth:1,borderColor:C.card2,borderRadius:12,padding:14,color:C.white,marginBottom:12,fontSize:14};
     return (
-      <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
+      <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={[styles.pageContent,{paddingBottom:100}]}>
         <TouchableOpacity onPress={()=>setPage("PrivacySecurity")}><Text style={styles.backText} translate>‹ Back to Privacy & Security</Text></TouchableOpacity>
         <Text style={styles.pageTitle}>Change Password</Text>
         <TextInput style={fieldStyle} value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" placeholderTextColor={C.gray} secureTextEntry autoCapitalize="none"/>
@@ -6711,7 +6711,7 @@ function AppContent() {
       </View>
       {adminSupportError? <TouchableOpacity onPress={loadAdminSupportInbox} style={{margin:12,padding:12,backgroundColor:C.card,borderRadius:10}}><Text style={{color:"#ff8a8a"}}>{adminSupportError}</Text><Text style={{color:C.magenta,marginTop:6}}>Dobara try karein</Text></TouchableOpacity>:null}
       {adminSupportLoading&&adminSupportThreads.length===0?<ActivityIndicator color={C.magenta} size="large" style={{marginTop:35}}/>:
-      <ScrollView style={{flex:1}} contentContainerStyle={{padding:12,paddingBottom:30}}>
+      <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{padding:12,paddingBottom:30}}>
         {!adminSupportLoading&&adminSupportThreads.length===0&&!adminSupportError?<Text style={{color:C.gray,textAlign:"center",marginTop:40}}>Abhi koi Support message nahi hai.</Text>:null}
         {adminSupportThreads.map(thread=><View key={thread.uid} style={{backgroundColor:C.card,borderRadius:14,padding:12,marginBottom:12}}>
           <Text style={{color:C.gold,fontSize:14,fontWeight:"900"}}>{thread.username||"User"}</Text>
@@ -6757,7 +6757,7 @@ function AppContent() {
             <Text style={{color:C.gray,fontSize:12,textAlign:"center",marginTop:7,lineHeight:18}}>Aap jo videos dekhenge, woh yahan nazar aayengi.</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{paddingHorizontal:9,paddingTop:8,paddingBottom:35}}>
+          <ScrollView removeClippedSubviews={false} contentContainerStyle={{paddingHorizontal:9,paddingTop:8,paddingBottom:35}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"flex-start",gap:3}}>
               {watchHistory.map(item=>{
                 const tileWidth=(Dimensions.get("window").width-24)/3;
@@ -6780,7 +6780,7 @@ function AppContent() {
 
   function renderSettings() {
     return (
-      <ScrollView style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
+      <ScrollView removeClippedSubviews={false} style={[styles.pageScroll,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} contentContainerStyle={[styles.pageContent,{paddingBottom:90}]}>
         <TouchableOpacity onPress={()=>setPage("Profile")}><Text style={styles.backText} translate>‹ Back to Profile</Text></TouchableOpacity>
         <Text style={styles.pageTitle} translate>Settings</Text>
 
@@ -6870,7 +6870,7 @@ function AppContent() {
           </View>}
                     {callChatVisible&&callState==="active"&&<View style={styles.callChatPanel}>
             <View style={styles.callChatHeader}><Text style={styles.callChatTitle}>Call chat</Text><TouchableOpacity onPress={()=>setCallChatVisible(false)}><Text style={styles.callChatClose}>×</Text></TouchableOpacity></View>
-            <ScrollView style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
+            <ScrollView removeClippedSubviews={false} style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
               {callChatMessages.map(item=><View key={item.id} style={[styles.callChatBubble,String(item.senderId)===String(user.id)?styles.callChatMine:styles.callChatTheirs]}><Text style={styles.callChatSender}>{String(item.senderId)===String(user.id)?"You":(item.senderUsername||"User")}</Text><Text style={styles.callChatText}>{item.text||""}</Text></View>)}
               {!callChatMessages.length&&<Text style={styles.callChatEmpty}>Call ke dauran yahan message bhejein.</Text>}
             </ScrollView>
@@ -6921,7 +6921,7 @@ function AppContent() {
                 <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
               {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
-                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
+                <ScrollView removeClippedSubviews={false} style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
                       {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
@@ -7022,7 +7022,7 @@ function AppContent() {
           </View>}
                     {callChatVisible&&callState==="active"&&<View style={styles.callChatPanel}>
             <View style={styles.callChatHeader}><Text style={styles.callChatTitle}>Call chat</Text><TouchableOpacity onPress={()=>setCallChatVisible(false)}><Text style={styles.callChatClose}>×</Text></TouchableOpacity></View>
-            <ScrollView style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
+            <ScrollView removeClippedSubviews={false} style={styles.callChatList} contentContainerStyle={{paddingVertical:5}} keyboardShouldPersistTaps="handled">
               {callChatMessages.map(item=><View key={item.id} style={[styles.callChatBubble,String(item.senderId)===String(user.id)?styles.callChatMine:styles.callChatTheirs]}><Text style={styles.callChatSender}>{String(item.senderId)===String(user.id)?"You":(item.senderUsername||"User")}</Text><Text style={styles.callChatText}>{item.text||""}</Text></View>)}
               {!callChatMessages.length&&<Text style={styles.callChatEmpty}>Call ke dauran yahan message bhejein.</Text>}
             </ScrollView>
@@ -7066,7 +7066,7 @@ function AppContent() {
                 <TouchableOpacity onPress={()=>setCommentsVisible(false)} style={styles.commentsClose}><Text style={styles.commentsCloseText} translate>×</Text></TouchableOpacity>
               </View>
               {commentsLoading ? <View style={styles.commentsLoading}><ActivityIndicator color={C.magenta}/><Text style={styles.commentsMuted} translate>Loading comments...</Text></View> : (
-                <ScrollView style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
+                <ScrollView removeClippedSubviews={false} style={styles.commentsList} contentContainerStyle={styles.commentsListContent} keyboardShouldPersistTaps="handled">
                   {comments.map(comment=>(
                     <View key={comment.id} style={styles.commentRow}>
                       {comment.profileImage ? <Image source={{uri:comment.profileImage}} style={styles.commentAvatar}/> : <View style={styles.commentAvatarFallback}><Text translate>👤</Text></View>}
