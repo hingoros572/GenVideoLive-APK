@@ -79,7 +79,7 @@ export default function WalletEngineScreen({ user, onBack }) {
         <View style={{ flex: 1 }}><Text style={s.brand}>GEN VIDEO LIVE</Text><Text style={s.heading}>My Wallet</Text></View>
         <TouchableOpacity onPress={loadWallet} style={s.headerMark}><Ionicons name="refresh" size={21} color={GOLD}/></TouchableOpacity>
       </View>
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ScrollView removeClippedSubviews={false} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.connectionRow}>
           <Ionicons name={firebaseError ? "cloud-offline-outline" : "cloud-done-outline"} size={16} color={firebaseError ? PINK : GREEN}/>
           <Text style={[s.connectionText, firebaseError && {color:PINK}]}>{firebaseError ? "Firebase connection needs setup" : hasWalletRecord ? "Connected to Firebase · Live wallet data" : "Firebase connected · Wallet record not created yet"}</Text>
