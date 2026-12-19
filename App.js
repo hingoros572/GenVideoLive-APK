@@ -4847,8 +4847,8 @@ function AppContent() {
           <ScrollView
             ref={feedScrollRef}
             style={{flex:1}}
-            // Android Fabric workaround: clip off-screen feed children to keep native child indexes in sync.
-            removeClippedSubviews={Platform.OS === "android"}
+            // Avoid Android Fabric ReactClippingViewManager child-index race during feed mounting.
+            removeClippedSubviews={false}
             pagingEnabled
             snapToInterval={reelHeight}
             snapToAlignment="start"
