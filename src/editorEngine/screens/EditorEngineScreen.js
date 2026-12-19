@@ -12,7 +12,7 @@ import { createAudioTrack, updateAudioTrack } from "../features/audio/audioEngin
 import { trimAudioTrack, splitAudioTrackAt, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
 import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
 
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get("window");
 const uid = prefix => prefix + "_" + Date.now() + "_" + Math.floor(Math.random()*10000);
 const EFFECT_LABELS = {grayscale:"Grayscale",sepia:"Sepia",vignette:"Vignette",invert:"Invert",brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",warm:"Warm",cool:"Cool"};
 const ANIMATION_LABELS = {fadeIn:"Fade In",fadeOut:"Fade Out",zoomIn:"Zoom In",zoomOut:"Zoom Out",slideLeft:"Slide Left",slideRight:"Slide Right",bounce:"Bounce",shake:"Shake",rotate:"Rotate",pulse:"Pulse"};
@@ -33,7 +33,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
   const [playing, setPlaying] = useState(false);
   const videoPlayer = useRef(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const [settingsTab, setSettingsTab] = useState("adjust");
+  const [settingsTab, setSettingsTab] = useState("legacy");
   const [adjustMode, setAdjustMode] = useState("smart");
   const [selectedAdjustment, setSelectedAdjustment] = useState("brightness");
   const [exportResolution, setExportResolution] = useState("1080p");
@@ -186,10 +186,11 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
     dispatch({ type:"SET_TOOL", tool:tool.id, firstSubTool:tool.actions[0]?.id });
     if (tool.id === "adjust") { setSettingsTab("adjust"); setSelectedAdjustment("brightness"); setSettingsVisible(true); }
     else if (tool.id === "filters") { setSettingsTab("filters"); setSettingsVisible(true); }
-    else setSettingsVisible(false);
+    else { setSettingsTab("legacy"); setSettingsVisible(false); }
   };
 
   const handleSubTool = async action => {
+    setSettingsTab("legacy");
     dispatch({ type:"SET_SUB_TOOL", subTool:action.id });
     const clip = state.clips.find(c => c.id === state.selectedClipId) || state.clips[0];
     const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
@@ -435,7 +436,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
           {settingsTab === "filters" && <View style={styles.filterPanel}><Text style={styles.panelHint}>Choose a filter and adjust its strength</Text><View style={styles.filterGrid}>{[["none","Original"],["grayscale","Mono"],["sepia","Sepia"],["vignette","Vignette"],["warm","Warm"],["cool","Cool"],["invert","Invert"],["brightness","Bright"],["contrast","Contrast"],["saturation","Vivid"]].map(([id,label])=><TouchableOpacity key={id} onPress={()=>activeClip&&updateClipSetting("videoEffect",id==="none"?null:{id,intensity:activeClip.videoEffect?.intensity??75})} style={[styles.filterChip,((activeClip?.videoEffect?.id||"none")===id)&&styles.filterChipActive]}><Text style={[styles.filterChipText,((activeClip?.videoEffect?.id||"none")===id)&&styles.filterChipTextActive]}>{label}</Text></TouchableOpacity>)}</View><View style={styles.filterStrengthRow}><Text style={styles.customAdjustName}>Strength</Text><Text style={styles.customAdjustNumber}>{activeClip?.videoEffect?.intensity ?? 75}%</Text></View><AdjustmentSlider value={Number(activeClip?.videoEffect?.intensity ?? 75)-50} onChange={value=>activeClip&&updateClipSetting("videoEffect",{...(activeClip.videoEffect||{id:"sepia"}),intensity:Math.max(0,Math.min(100,value+50))})}/></View>}
           {settingsTab === "presets" && <View style={styles.filterPanel}><Text style={styles.panelHint}>Apply a complete light and color look</Text><View style={styles.filterGrid}>{[["natural","Natural"],["cinematic","Cinematic"],["vivid","Vivid"],["warm","Warm"],["cool","Cool"],["mono","B&W"]].map(([id,label])=><TouchableOpacity key={id} style={styles.filterChip} onPress={()=>{if(!activeClip)return;const presets={natural:{},cinematic:{contrast:18,saturation:-8,temperature:-12,highlights:-18,shadows:12},vivid:{contrast:12,saturation:28,sharpness:18},warm:{temperature:30,tint:8,saturation:10},cool:{temperature:-28,tint:-6,contrast:8},mono:{contrast:12,saturation:-100}};const effect=id==="mono"?{id:"grayscale",intensity:100}:null;updateClipSetting("colorAdjustments",presets[id]);updateClipSetting("videoEffect",effect);}}><Text style={styles.filterChipText}>{label}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.resetAllButton} onPress={()=>{if(activeClip){updateClipSetting("colorAdjustments",{});updateClipSetting("videoEffect",null);}}}><Text style={styles.resetAllText}>Reset all adjustments</Text></TouchableOpacity></View>}
           {settingsTab === "quality" && <View style={styles.qualityPanel}><Text style={styles.panelHint}>Export resolution</Text><View style={styles.qualityOptions}>{[["720p","HD 720p"],["1080p","Full HD 1080p"],["4k","4K UHD"]].map(([id,label])=><TouchableOpacity key={id} onPress={()=>setExportResolution(id)} style={[styles.qualityOption,exportResolution===id&&styles.qualityOptionActive]}><Text style={[styles.qualityOptionText,exportResolution===id&&styles.qualityOptionTextActive]}>{label}</Text></TouchableOpacity>)}</View></View>}
-          {state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
+          {settingsTab !== "legacy" ? null : state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
             <View style={styles.settingRow}>
               <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
@@ -574,7 +575,7 @@ const styles = StyleSheet.create({
   adjustModeText:{fontSize:12,color:"#9696a9",fontWeight:"700"},
   adjustModeTextActive:{color:"#fff"},
   smartAdjustRail:{height:112,flexDirection:"row",justifyContent:"space-around",alignItems:"center"},
-  smartAdjustItem:{width:SW/5-4,alignItems:"center",justifyContent:"center"},
+  smartAdjustItem:{width:SCREEN_WIDTH/5-4,alignItems:"center",justifyContent:"center"},
   smartAdjustIcon:{width:48,height:48,borderRadius:24,borderWidth:1,borderColor:"#414157",alignItems:"center",justifyContent:"center"},
   smartAdjustIconActive:{borderColor:"#00cce8",backgroundColor:"#092b36"},
   smartAdjustGlyph:{color:"#fff",fontSize:25},
