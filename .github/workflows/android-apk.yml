@@ -49,7 +49,21 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace --info --max-workers=2
+          # Maven Central can temporarily return HTTP 429. Retry the same build
+          # while keeping Gradle's downloaded dependency cache between attempts.
+          for attempt in 1 2 3 4 5; do
+            echo "Gradle build attempt ${attempt}/5"
+            if ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Gradle build failed after 5 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Build failed; waiting ${delay}s before retry."
+            sleep "$delay"
+          done
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
