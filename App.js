@@ -6785,19 +6785,33 @@ function AppContent() {
     );
   }
 
-  if(sessionLoading) return (
-    <View style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
+  // Keep the same native root containers during splash -> language -> login -> app.
+  // Replacing the root View type during authentication can race Fabric's Android
+  // child-mount batches and trigger addViewAt(index=1, count=0) on some devices.
+  const renderStableRoot = (content) => (
+    <GestureHandlerRootView collapsable={false} style={{flex:1}}>
+      <SafeAreaView collapsable={false} style={styles.app} edges={["bottom"]}>
+        {content}
+      </SafeAreaView>
+    </GestureHandlerRootView>
+  );
+
+  if(sessionLoading) return renderStableRoot(
+    <View collapsable={false} style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
       <StatusBar backgroundColor="#000000" barStyle="light-content"/>
       <Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/>
     </View>
   );
 
-  if(!languageReady) return (
-    <View style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}><StatusBar backgroundColor="#000000" barStyle="light-content"/><Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/></View>
+  if(!languageReady) return renderStableRoot(
+    <View collapsable={false} style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
+      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
+      <Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/>
+    </View>
   );
 
-  if(!user&&!languageSetupDone) return renderLanguageSelection(true);
-  if(!user) return renderLogin();
+  if(!user&&!languageSetupDone) return renderStableRoot(renderLanguageSelection(true));
+  if(!user) return renderStableRoot(renderLogin());
 
   if(playingPost) return (
     <SafeAreaView style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} edges={["bottom"]}>
