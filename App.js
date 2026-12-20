@@ -4683,144 +4683,89 @@ function AppContent() {
       setRecoveryConfirmPassword("");
       setAuthPage("recover");
     };
-
+    const isSignup=authPage==="signup";
+    const isRecovery=authPage==="recover";
+    const isProviderUsername=authPage==="providerUsername";
+    const isWelcome=authPage==="welcome";
+    const heading=isRecovery?"Recover Account":isProviderUsername?"Choose Username":isSignup?"Create Account":"Login";
+    const cyan="#00d9e8";
+    const field=(icon,placeholder,value,onChange,props={})=>(
+      <View style={authDesign.fieldRow}>
+        <Ionicons name={icon} size={17} color="#d7e7ee" style={{marginRight:9}}/>
+        <TextInput
+          style={authDesign.fieldInput}
+          placeholder={placeholder}
+          placeholderTextColor="#aeb3c3"
+          value={value}
+          onChangeText={onChange}
+          selectionColor={cyan}
+          {...props}
+        />
+      </View>
+    );
     return (
-      <KeyboardAvoidingView collapsable={false} style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
-        <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
-          <Image source={require("./assets/icon.png")} style={{width:240,height:240,alignSelf:"center",marginBottom:16}} resizeMode="contain"/>
-          <Text style={styles.authTitle} translate>Gen Video Live</Text>
-          <Text style={styles.authSubtitle} translate>Watch • Create • Connect</Text>
-
-          {authPage==="welcome" ? (
-            <View style={styles.authCard}>
-              <Text style={styles.sectionTitle} translate>Welcome</Text>
-              <Button title="Login" onPress={goToLogin}/>
-              <Button title="Sign Up" secondary onPress={goToSignup}/>
-              <Button title="Recover Account" secondary onPress={goToRecovery}/>
-            </View>
-          ) : authPage==="providerUsername" ? (
-            <View style={styles.authCard}>
-              <Text style={styles.sectionTitle}>Choose Your Username</Text>
-              <Text style={{color:C.gray,textAlign:"center",marginBottom:14}}>Google account connect ho gaya. Ab Gen Video Live ke liye apna username banayein.</Text>
-              <TextInput style={styles.input} placeholder="Apna username likhein" placeholderTextColor={C.gray} value={providerUsername} onChangeText={setProviderUsername} autoCapitalize="none" autoCorrect={false}/>
-              <Button title={loading?"Please wait...":"Continue"} onPress={completeGoogleUsername} disabled={loading}/>
-              <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}} style={{marginTop:18}}><Text style={styles.switchText}>Back</Text></TouchableOpacity>
-            </View>
-          ) : authPage==="recover" ? (
-            <View style={styles.authCard}>
-              <Text style={styles.sectionTitle} translate>Recover Account</Text>
-              <Text style={{color:C.gray,fontSize:13,lineHeight:19,marginBottom:14}} translate>
-                Apna registered email address enter karein. Firebase isi email par secure password reset link bhejega. Link khol kar naya password set karein, phir yahan Login karein.
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Registered email address"
-                placeholderTextColor={C.gray}
-                value={recoveryEmail}
-                onChangeText={setRecoveryEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Button
-                title={loading?"Please wait...":"Send Password Reset Link"}
-                onPress={sendPasswordResetLink}
-                disabled={loading}
-              />
-              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
-              <TouchableOpacity onPress={goToLogin} style={{marginTop:20}}>
-                <Text style={styles.switchText} translate>Back to Login</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
-                <Text style={styles.switchText} translate>Back</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.authCard}>
-              <Text style={styles.sectionTitle}>{authPage==="signup"?"Create Account":"Welcome Back"}</Text>
-
-              {authPage==="signup"&&(
-                <TextInput
-                  style={styles.input}
-                  placeholder="Username"
-                  placeholderTextColor={C.gray}
-                  value={signupUsername}
-                  onChangeText={setSignupUsername}
-                  autoCapitalize="none"
-                />
-              )}
-
-              <Text style={{color:C.gray,textAlign:"center",marginVertical:10,fontSize:12}}>CONTINUE WITH EMAIL</Text>
-
-              <TextInput
-                style={styles.input}
-                placeholder="Email address"
-                placeholderTextColor={C.gray}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-
-              <TextInput
-                style={styles.input}
-                placeholder="Password (6+ characters)"
-                placeholderTextColor={C.gray}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-
-              <Button
-                title={loading?"Please wait...":authPage==="signup"?"Sign Up with Email":"Login with Email"}
-                onPress={authenticate}
-                disabled={loading}
-              />
-
-              {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
-
-              <TouchableOpacity onPress={authPage==="signup"?goToLogin:goToSignup} style={{marginTop:22}}>
-                <Text style={styles.switchText}>
-                  {authPage==="signup"?"Already have an account? Login":"New here? Create an account"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}>
-                <Text style={styles.switchText} translate>Forgot Password? Recover Account</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={()=>setAuthPage("welcome")} style={{marginTop:14}}>
-                <Text style={styles.switchText} translate>Back</Text>
-              </TouchableOpacity>
-              <View style={{flexDirection:"row",justifyContent:"center",alignItems:"center",gap:38,marginTop:22,marginBottom:8}}>
-                <TouchableOpacity
-                  onPress={signInWithGoogle}
-                  disabled={loading}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continue with Google"
-                  style={{alignItems:"center",justifyContent:"center",opacity:loading?0.5:1}}
-                >
-                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#111111",alignItems:"center",justifyContent:"center"}}>
-                    <Ionicons name="logo-google" size={27} color="#4285F4"/>
-                  </View>
-                  <Text style={{color:C.gray,fontSize:11,fontWeight:"700",marginTop:6}}>Google</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={signInWithFacebook}
-                  disabled={loading}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continue with Facebook"
-                  style={{alignItems:"center",justifyContent:"center",opacity:loading?0.5:1}}
-                >
-                  <View style={{width:54,height:54,borderRadius:27,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"}}>
-                    <Ionicons name="logo-facebook" size={29} color="#1877F2"/>
-                  </View>
-                  <Text style={{color:C.gray,fontSize:11,fontWeight:"700",marginTop:6}}>Facebook</Text>
-                </TouchableOpacity>
+      <KeyboardAvoidingView collapsable={false} style={authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+        <StatusBar backgroundColor="#000000" barStyle="light-content"/>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={authDesign.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+          <View style={authDesign.brand}>
+            <Image source={require("./assets/icon.png")} style={authDesign.logo} resizeMode="contain"/>
+            <Text style={authDesign.brandTitle}>GEN VIDEO LIVE</Text>
+            <Text style={authDesign.brandTagline}>WATCH • CREATE • CONNECT</Text>
+          </View>
+          <View style={authDesign.panel}>
+            <View pointerEvents="none" style={authDesign.cyanSlant}/>
+            <View style={authDesign.panelContent}>
+              <View style={authDesign.formColumn}>
+                <Text style={authDesign.formTitle}>{heading}</Text>
+                {isWelcome ? (
+                  <>
+                    <Text style={authDesign.helper}>Welcome to Gen Video Live</Text>
+                    <TouchableOpacity style={authDesign.cyanButton} onPress={goToLogin}><Text style={authDesign.cyanButtonText}>Login</Text></TouchableOpacity>
+                    <TouchableOpacity style={authDesign.outlineButton} onPress={goToSignup}><Text style={authDesign.outlineButtonText}>Sign Up</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}><Text style={authDesign.linkText}>Recover Account</Text></TouchableOpacity>
+                  </>
+                ) : isProviderUsername ? (
+                  <>
+                    <Text style={authDesign.helper}>Google account connect ho gaya. Apna username banayein.</Text>
+                    {field("person-outline","Username",providerUsername,setProviderUsername,{autoCapitalize:"none",autoCorrect:false})}
+                    <TouchableOpacity style={authDesign.cyanButton} onPress={completeGoogleUsername} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Continue"}</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}}><Text style={authDesign.linkText}>Back</Text></TouchableOpacity>
+                  </>
+                ) : isRecovery ? (
+                  <>
+                    <Text style={authDesign.helper}>Registered email address enter karein. Password reset link email par bheja jayega.</Text>
+                    {field("mail-outline","Email address",recoveryEmail,setRecoveryEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false})}
+                    <TouchableOpacity style={authDesign.cyanButton} onPress={sendPasswordResetLink} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Send Reset Link"}</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={goToLogin}><Text style={authDesign.linkText}>Back to Login</Text></TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    {isSignup&&field("person-outline","Username",signupUsername,setSignupUsername,{autoCapitalize:"none",autoCorrect:false})}
+                    <Text style={authDesign.emailLabel}>CONTINUE WITH EMAIL</Text>
+                    {field("mail-outline","Email address",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
+                    {field("lock-closed-outline","Password",password,setPassword,{secureTextEntry:true,textContentType:isSignup?"newPassword":"password"})}
+                    <TouchableOpacity style={authDesign.cyanButton} onPress={authenticate} disabled={loading}>
+                      <Text style={authDesign.cyanButtonText}>{loading?"Please wait...":isSignup?"Sign Up":"Login"}</Text>
+                    </TouchableOpacity>
+                    {loading&&<ActivityIndicator color={cyan} style={{marginTop:10}}/>}
+                    <TouchableOpacity onPress={isSignup?goToLogin:goToSignup} style={{marginTop:17}}>
+                      <Text style={authDesign.linkText}>{isSignup?"Already have an account? Login":"Don't have an account? Sign Up"}</Text>
+                    </TouchableOpacity>
+                    {!isSignup&&<TouchableOpacity onPress={goToRecovery} style={{marginTop:12}}><Text style={authDesign.linkText}>Forgot Password?</Text></TouchableOpacity>}
+                    <View style={authDesign.socialDivider}><View style={authDesign.dividerLine}/><Text style={authDesign.orText}>OR</Text><View style={authDesign.dividerLine}/></View>
+                    <View style={authDesign.socialRow}>
+                      <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.socialButton}><Ionicons name="logo-google" size={21} color="#4285F4"/><Text style={authDesign.socialText}>Google</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.socialButton}><Ionicons name="logo-facebook" size={22} color="#1877F2"/><Text style={authDesign.socialText}>Facebook</Text></TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </View>
+              <View pointerEvents="none" style={authDesign.welcomeSide}>
+                <Text style={authDesign.welcomeSideText}>{isSignup?"JOIN US!":isRecovery?"ACCOUNT":"WELCOME BACK!"}</Text>
               </View>
             </View>
-          )}
-
-          <Text style={styles.smallMuted} translate>Urdu • English</Text>
+          </View>
+          <Text style={authDesign.footer}>Urdu • English</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -7150,6 +7095,38 @@ const createStyles=()=>StyleSheet.create({
   introWord:{color:"#ffffff",fontSize:34,fontWeight:"900",letterSpacing:7,marginTop:2,textShadowColor:"#258dff",textShadowRadius:16},
   screen:{flex:1,backgroundColor:C.bg},
   authScreen:{flex:1,backgroundColor:"#000000"},
+  authDesign:{
+    screen:{flex:1,backgroundColor:"#000000"},
+    scrollContent:{flexGrow:1,justifyContent:"center",paddingHorizontal:18,paddingTop:18,paddingBottom:28},
+    brand:{alignItems:"center",marginBottom:17},
+    logo:{width:58,height:58,marginBottom:5},
+    brandTitle:{color:"#ffffff",fontSize:20,fontWeight:"900",letterSpacing:1.5},
+    brandTagline:{color:"#00d9e8",fontSize:10,fontWeight:"800",letterSpacing:2,marginTop:4},
+    panel:{width:"100%",minHeight:470,borderWidth:2,borderColor:"#00d9e8",borderRadius:4,overflow:"hidden",backgroundColor:"#19182c",shadowColor:"#00d9e8",shadowOpacity:0.55,shadowRadius:14,elevation:8},
+    cyanSlant:{position:"absolute",top:-110,right:-115,width:245,height:690,backgroundColor:"#00bfcf",transform:[{rotate:"-28deg"}],opacity:0.95},
+    panelContent:{flex:1,minHeight:466,flexDirection:"row",paddingVertical:24,paddingLeft:20,paddingRight:10},
+    formColumn:{width:"76%",zIndex:2,justifyContent:"center"},
+    formTitle:{color:"#ffffff",fontSize:24,fontWeight:"900",marginBottom:20},
+    helper:{color:"#c1c4d1",fontSize:12,lineHeight:18,marginBottom:15},
+    emailLabel:{color:"#00d9e8",fontSize:9,fontWeight:"900",letterSpacing:1.2,marginBottom:8,marginTop:2},
+    fieldRow:{height:47,flexDirection:"row",alignItems:"center",borderBottomWidth:1.5,borderBottomColor:"#a8a8b6",marginBottom:14,paddingHorizontal:2},
+    fieldInput:{flex:1,color:"#ffffff",fontSize:13,paddingVertical:8},
+    cyanButton:{height:43,borderRadius:24,backgroundColor:"#00c7d8",borderWidth:1,borderColor:"#61f5ff",alignItems:"center",justifyContent:"center",marginTop:9,shadowColor:"#00d9e8",shadowOpacity:0.4,shadowRadius:7,elevation:4},
+    cyanButtonText:{color:"#ffffff",fontSize:13,fontWeight:"900",letterSpacing:0.3},
+    outlineButton:{height:42,borderRadius:22,borderWidth:1,borderColor:"#00d9e8",alignItems:"center",justifyContent:"center",marginTop:12,backgroundColor:"rgba(0,0,0,0.22)"},
+    outlineButtonText:{color:"#ffffff",fontWeight:"800",fontSize:13},
+    linkText:{color:"#00e6f2",fontSize:10,fontWeight:"800",textAlign:"center",marginTop:12},
+    socialDivider:{flexDirection:"row",alignItems:"center",gap:8,marginTop:16},
+    dividerLine:{height:1,flex:1,backgroundColor:"rgba(255,255,255,0.35)"},
+    orText:{color:"#c6c6d0",fontSize:9,fontWeight:"800"},
+    socialRow:{flexDirection:"row",gap:9,marginTop:11},
+    socialButton:{flex:1,minHeight:37,borderRadius:9,backgroundColor:"rgba(255,255,255,0.95)",flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6},
+    socialText:{color:"#202033",fontSize:10,fontWeight:"900"},
+    welcomeSide:{position:"absolute",right:0,top:0,bottom:0,width:"27%",justifyContent:"center",alignItems:"center",paddingHorizontal:2},
+    welcomeSideText:{color:"#ffffff",fontSize:14,fontWeight:"900",textAlign:"center",lineHeight:19,textShadowColor:"#006a75",textShadowRadius:5},
+    footer:{color:"#9292a3",fontSize:10,textAlign:"center",marginTop:14}
+  },
+
   authContent:{flexGrow:1,justifyContent:"center",padding:22,paddingBottom:42,backgroundColor:"#000000"},
   crown:{fontSize:54,textAlign:"center",marginBottom:8},
   authTitle:{color:C.white,fontSize:30,fontWeight:"900",textAlign:"center"},
