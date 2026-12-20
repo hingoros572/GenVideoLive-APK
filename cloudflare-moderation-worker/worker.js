@@ -498,7 +498,7 @@ async function recordSecurityIncident(env, incident) {
 }
 
 function securityAdminPage(apiKey) {
-  return \`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Security Center</title><style>
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Security Center</title><style>
   body{font-family:Arial;background:#10101a;color:#fff;padding:14px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input{background:#25253a;color:#fff}button{background:#ff315f;color:#fff;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:10px 0;border-radius:12px}small{color:#aaa}.muted{background:#44445a}#status{color:#e7b94b}.open{color:#ff9a70}.done{color:#38d996}
   </style></head><body><h2>Gen Video Live — Security Center</h2><p>Suspicious request floods aur temporary restrictions ki monitoring.</p>
   <section id="login"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Admin Login</button></section>
@@ -508,7 +508,7 @@ function securityAdminPage(apiKey) {
   async function call(path,data){const r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
   async function load(){try{$("status").textContent="Security incidents load ho rahe hain...";const d=await call("/admin/security/events");$("items").replaceChildren();$("status").textContent=d.items.length+" incident(s)";for(const x of d.items){const c=document.createElement("div");c.className="card";const h=document.createElement("h3");h.textContent="Request flood — "+(x.route||"API");c.append(h);const p=document.createElement("p");p.textContent="IP: "+(x.ip||"unknown")+" | Requests: "+(x.count||0);c.append(p);const s=document.createElement("small");s.textContent="Time: "+new Date(x.createdAt||0).toLocaleString()+" | Status: "+(x.status||"open");s.className=x.status==="resolved"?"done":"open";c.append(s);const b=document.createElement("button");b.textContent=x.status==="resolved"?"Reviewed":"Mark Reviewed";b.disabled=x.status==="resolved";b.onclick=async()=>{try{b.disabled=true;await call("/admin/security/resolve",{id:x.id});await load()}catch(e){b.disabled=false;alert(e.message)}};c.append(b);$("items").append(c)}}catch(e){$("status").textContent=e.message}}
   $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};
-  </script></body></html>\`;
+  </script></body></html>`;
 }
 
 export class SecurityGate {
