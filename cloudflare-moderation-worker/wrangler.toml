@@ -13,3 +13,11 @@ required = ["FIREBASE_API_KEY", "FIREBASE_SERVICE_ACCOUNT_JSON", "ADMIN_UID", "S
 
 [ai]
 binding = "AI"
+
+[[durable_objects.bindings]]
+name = "SECURITY_GATE"
+class_name = "SecurityGate"
+
+[[migrations]]
+tag = "security-gate-v1"
+new_sqlite_classes = ["SecurityGate"]
