@@ -7220,7 +7220,7 @@ const createStyles=()=>StyleSheet.create({
   discAvatar:{width:25,height:25,borderRadius:13},
   emptyFeed:{alignItems:"center",justifyContent:"center",padding:25,backgroundColor:C.bg},
   emptyText:{color:C.gray,textAlign:"center",marginTop:15,fontSize:14},
-  bottomNav:{height:Platform.OS==="android"?88:76,paddingBottom:Platform.OS==="android"?12:8,marginHorizontal:16,marginBottom:Platform.OS==="android"?7:10,backgroundColor:"rgba(37,32,36,0.96)",borderWidth:1.5,borderColor:"rgba(194,255,229,0.38)",borderRadius:42,flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:5,shadowColor:"#72ffc6",shadowOpacity:0.3,shadowRadius:13,elevation:12},
+  bottomNav:{height:Platform.OS==="android"?76:70,paddingBottom:Platform.OS==="android"?6:5,marginHorizontal:24,marginBottom:Platform.OS==="android"?7:10,backgroundColor:"rgba(37,32,36,0.96)",borderWidth:1.5,borderColor:"rgba(194,255,229,0.38)",borderRadius:38,flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:8,shadowColor:"#72ffc6",shadowOpacity:0.3,shadowRadius:10,elevation:10},
   navItem:{alignItems:"center",justifyContent:"center",flex:1,height:"100%",borderRadius:34,position:"relative"},
   navItemActive:{transform:[{translateY:-4}]},
   navActiveGlow:{position:"absolute",width:62,height:62,borderRadius:31,backgroundColor:"rgba(74,255,190,0.13)",borderWidth:1,borderColor:"rgba(119,255,211,0.35)",shadowColor:"#68ffc5",shadowOpacity:0.95,shadowRadius:17,elevation:12,top:0},
