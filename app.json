@@ -5,7 +5,7 @@
     "version": "1.0.01",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": false,
+    "newArchEnabled": true,
     "android": {
       "package": "com.genvideolive.app",
       "googleServicesFile": "./google-services.json",
