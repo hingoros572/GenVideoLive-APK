@@ -426,7 +426,7 @@ async function requireAdmin(request,env) {
 function adminPage(apiKey) {
  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Admin</title><style>
  body{font-family:Arial;background:#10101a;color:white;padding:16px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.support-link{display:block;text-align:center;text-decoration:none;background:#e7b94b;color:#10101a;font-weight:bold;padding:14px;border-radius:9px;margin:12px 0}.card{background:#1c1c2b;padding:12px;margin:12px 0;border-radius:12px}video{width:100%;max-height:350px;background:black}.actions{display:flex;gap:8px}.actions button{flex:1}.muted{background:#44445a}#status{color:#e7b94b}</style></head><body>
- <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+ <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><a class="support-link" href="/admin/security">Security Center — Threat Monitoring</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
  <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
  $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
@@ -456,8 +456,115 @@ function supportAdminPage(apiKey) {
  </script></body></html>`;
 }
 
+
+const SECURITY_LIMITS = {
+  "/moderate": { limit: 5, windowMs: 60000 },
+  "/help/chat": { limit: 12, windowMs: 60000 },
+  "/help/history": { limit: 40, windowMs: 60000 },
+  "/push/send": { limit: 30, windowMs: 60000 },
+  "/zego/token": { limit: 20, windowMs: 60000 },
+  "/admin/queue": { limit: 30, windowMs: 60000 },
+  "/admin/review": { limit: 20, windowMs: 60000 },
+  "/admin/support/threads": { limit: 20, windowMs: 60000 },
+  "/admin/support/reply": { limit: 20, windowMs: 60000 }
+};
+
+function securityPolicy(pathname) {
+  return SECURITY_LIMITS[pathname] || { limit: 60, windowMs: 60000 };
+}
+
+function securityClientKey(request, pathname) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const agent = (request.headers.get("User-Agent") || "unknown").slice(0, 160);
+  return ip + "|" + agent + "|" + pathname;
+}
+
+async function recordSecurityIncident(env, incident) {
+  try {
+    await firebaseRequest(env, "securityIncidents", "POST", {
+      type: "rate_limit",
+      status: "open",
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      ip: incident.ip,
+      route: incident.route,
+      count: incident.count,
+      windowMs: incident.windowMs,
+      userAgent: incident.userAgent
+    });
+  } catch {
+    // Rate limiting remains enforced by the Durable Object if incident logging fails.
+  }
+}
+
+function securityAdminPage(apiKey) {
+  return \`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Security Center</title><style>
+  body{font-family:Arial;background:#10101a;color:#fff;padding:14px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input{background:#25253a;color:#fff}button{background:#ff315f;color:#fff;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:10px 0;border-radius:12px}small{color:#aaa}.muted{background:#44445a}#status{color:#e7b94b}.open{color:#ff9a70}.done{color:#38d996}
+  </style></head><body><h2>Gen Video Live — Security Center</h2><p>Suspicious request floods aur temporary restrictions ki monitoring.</p>
+  <section id="login"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Admin Login</button></section>
+  <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh Incidents</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
+  <script>const KEY=\${JSON.stringify(apiKey)};let token="";const $=id=>document.getElementById(id);
+  $("loginBtn").onclick=async()=>{try{const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});const d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
+  async function call(path,data){const r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+  async function load(){try{$("status").textContent="Security incidents load ho rahe hain...";const d=await call("/admin/security/events");$("items").replaceChildren();$("status").textContent=d.items.length+" incident(s)";for(const x of d.items){const c=document.createElement("div");c.className="card";const h=document.createElement("h3");h.textContent="Request flood — "+(x.route||"API");c.append(h);const p=document.createElement("p");p.textContent="IP: "+(x.ip||"unknown")+" | Requests: "+(x.count||0);c.append(p);const s=document.createElement("small");s.textContent="Time: "+new Date(x.createdAt||0).toLocaleString()+" | Status: "+(x.status||"open");s.className=x.status==="resolved"?"done":"open";c.append(s);const b=document.createElement("button");b.textContent=x.status==="resolved"?"Reviewed":"Mark Reviewed";b.disabled=x.status==="resolved";b.onclick=async()=>{try{b.disabled=true;await call("/admin/security/resolve",{id:x.id});await load()}catch(e){b.disabled=false;alert(e.message)}};c.append(b);$("items").append(c)}}catch(e){$("status").textContent=e.message}}
+  $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};
+  </script></body></html>\`;
+}
+
+export class SecurityGate {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    const input = await request.json();
+    const now = Date.now();
+    const key = String(input.key || "unknown").slice(0, 400);
+    const limit = Math.max(1, Math.min(1000, Number(input.limit) || 60));
+    const windowMs = Math.max(1000, Math.min(3600000, Number(input.windowMs) || 60000));
+    const storageKey = "rate:" + key;
+    const current = await this.state.storage.get(storageKey) || {
+      timestamps: [], blockedUntil: 0, strikes: 0
+    };
+    if (current.blockedUntil > now) {
+      return Response.json({
+        allowed: false,
+        retryAfter: Math.max(1, Math.ceil((current.blockedUntil - now) / 1000)),
+        count: current.timestamps.length
+      });
+    }
+    const timestamps = (current.timestamps || []).filter(t => now - t < windowMs);
+    timestamps.push(now);
+    if (timestamps.length > limit) {
+      const strikes = Math.min(5, (current.strikes || 0) + 1);
+      const duration = strikes >= 3 ? 5 * 60 * 1000 : 60 * 1000;
+      const blockedUntil = now + duration;
+      await this.state.storage.put(storageKey, {
+        timestamps: timestamps.slice(-limit - 1),
+        blockedUntil,
+        strikes,
+        lastViolationAt: now
+      }, { expirationTtl: 3600 });
+      return Response.json({
+        allowed: false,
+        retryAfter: Math.ceil(duration / 1000),
+        count: timestamps.length,
+        blockedUntil,
+        newIncident: true
+      });
+    }
+    await this.state.storage.put(storageKey, {
+      timestamps,
+      blockedUntil: 0,
+      strikes: current.strikes || 0,
+      lastViolationAt: current.lastViolationAt || 0
+    }, { expirationTtl: 3600 });
+    return Response.json({ allowed: true, count: timestamps.length });
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
@@ -466,6 +573,45 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    // Rate-limit API traffic in a Durable Object shared across Worker isolates.
+    const publicPage = request.method === "GET" &&
+      ["/health", "/admin", "/admin/support", "/admin/security"].includes(url.pathname);
+    if (!publicPage && env.SECURITY_GATE && request.method !== "OPTIONS") {
+      const policy = securityPolicy(url.pathname);
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const userAgent = (request.headers.get("User-Agent") || "unknown").slice(0, 160);
+      const gateId = env.SECURITY_GATE.idFromName(securityClientKey(request, url.pathname));
+      const gate = env.SECURITY_GATE.get(gateId);
+      try {
+        const decisionResponse = await gate.fetch("https://security-gate/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: securityClientKey(request, url.pathname),
+            limit: policy.limit,
+            windowMs: policy.windowMs
+          })
+        });
+        const decision = await decisionResponse.json();
+        if (!decision.allowed) {
+          if (decision.newIncident) {
+            ctx.waitUntil(recordSecurityIncident(env, {
+              ip, route: url.pathname, count: decision.count,
+              windowMs: policy.windowMs, userAgent
+            }));
+          }
+          return json({
+            error: "Security protection ne bohat zyada requests ko temporary rok diya hai. Kuch dair baad dobara koshish karein.",
+            code: "TEMPORARY_RATE_LIMIT",
+            retryAfter: decision.retryAfter
+          }, 429);
+        }
+      } catch (error) {
+        // Fail open on protection infrastructure errors to avoid locking out all genuine users.
+        // The API's existing Firebase authentication and authorization still apply.
+      }
+    }
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json({
@@ -735,6 +881,30 @@ export default {
     }
     if(request.method==="GET" && url.pathname==="/admin/support") {
       return new Response(supportAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+
+
+    if(request.method==="GET" && url.pathname==="/admin/security") {
+      return new Response(securityAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+    if(request.method==="GET" && url.pathname==="/admin/security/events") {
+      try {
+        await requireAdmin(request,env);
+        const data=await firebaseRequest(env,"securityIncidents","GET");
+        const items=Object.entries(data||{}).map(([id,item])=>({id,...item}))
+          .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,100);
+        return json({ok:true,items});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/security/resolve") {
+      try {
+        await requireAdmin(request,env);
+        const body=await request.json();
+        const id=String(body.id||"");
+        if(!/^[A-Za-z0-9_-]{5,100}$/.test(id)) return json({error:"Incident ID valid nahi."},400);
+        await firebaseRequest(env,"securityIncidents/"+id,"PATCH",{status:"resolved",resolvedAt:Date.now()});
+        return json({ok:true});
+      } catch(e) { return json({error:safeMessage(e)},401); }
     }
 
     if(request.method==="GET" && url.pathname==="/admin") return new Response(adminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
