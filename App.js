@@ -79,6 +79,25 @@ function getVideoAudioMp3Url(videoUrl) {
   return audioOnlyUrl.replace(/\.(mp4|mov|webm|mkv|avi|m4v)(?=([?#]|$))/i,".mp3");
 }
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
+
+// Network requests must never leave the login button spinning forever on a weak mobile connection.
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      ...(controller ? { signal: controller.signal } : {})
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("Server se waqt par jawab nahi mila. Internet connection check karke dobara Login karein.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 // Existing accounts without a saved username timestamp use the project policy start date: 20 Nov 2026 (Pakistan time).
 const LEGACY_USERNAME_BASELINE = 1795114800000;
 
@@ -1302,6 +1321,13 @@ function AppContent() {
   // Keep the branded launch screen visible for at least two seconds.
   useEffect(()=>{
     let active=true;
+    // Safety watchdog: a stalled storage/Firebase request must not trap the app on its splash screen.
+    const sessionWatchdog=setTimeout(()=>{
+      if(active){
+        console.log("SESSION RESTORE WATCHDOG: releasing launch screen");
+        setSessionLoading(false);
+      }
+    },10000);
     async function restoreSession(){
       const startedAt=Date.now();
       try {
@@ -1330,7 +1356,7 @@ function AppContent() {
               }
             }
           } else if(saved?.refreshToken) {
-            const response=await fetch(
+            const response=await fetchWithTimeout(
               `https://securetoken.googleapis.com/v1/token?key=${API_KEY}`,
               {
                 method:"POST",
@@ -1365,11 +1391,12 @@ function AppContent() {
       } finally {
         const remaining=2000-(Date.now()-startedAt);
         if(remaining>0) await new Promise(resolve=>setTimeout(resolve,remaining));
+        clearTimeout(sessionWatchdog);
         if(active) setSessionLoading(false);
       }
     }
     restoreSession();
-    return ()=>{active=false;};
+    return ()=>{active=false;clearTimeout(sessionWatchdog);};
   },[]);
 
   // Send Firebase's secure password-reset email. The link contains Firebase's one-time action code.
@@ -1424,7 +1451,7 @@ function AppContent() {
 
     try {
       const endpoint = isSignup?"signUp":"signInWithPassword";
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         `https://identitytoolkit.googleapis.com/v1/accounts:${endpoint}?key=${API_KEY}`,
         {
           method:"POST",
@@ -1460,7 +1487,7 @@ function AppContent() {
 
       if(isSignup) {
         finalUsername = signupUsername.trim();
-        const updateResponse = await fetch(
+        const updateResponse = await fetchWithTimeout(
           `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,
           {
             method:"POST",
@@ -1477,7 +1504,7 @@ function AppContent() {
           throw new Error(updateData.error?.message||"Username save nahi hua.");
 
         const initialUsernameSetAt=Date.now();
-        const initialProfileResponse=await fetch(
+        const initialProfileResponse=await fetchWithTimeout(
           `${DATABASE_URL}/users/${data.localId}.json?auth=${encodeURIComponent(updateData.idToken||data.idToken)}`,
           {
             method:"PATCH",
