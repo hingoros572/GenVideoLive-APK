@@ -483,42 +483,29 @@ function Button({ title, onPress, secondary, disabled, style }) {
 }
 
 function NavItem({ icon, label, active, onPress }) {
-  const iconColor = active ? C.white : "#d8d8e2";
+  const iconColor = active ? "#8effd2" : "#f2eef1";
   return (
-    <TouchableOpacity style={styles.navItem} onPress={onPress} activeOpacity={0.75}>
+    <TouchableOpacity style={[styles.navItem,active&&styles.navItemActive]} onPress={onPress} activeOpacity={0.82}>
+      {active&&<View pointerEvents="none" style={styles.navActiveGlow}/>}
       {icon === "create" ? (
         <View style={styles.createNavIcon}>
           <View style={styles.createNavBlue}/>
           <View style={styles.createNavPink}/>
-          <View style={styles.createNavWhite}>
-            <Text style={styles.createNavPlus} translate>+</Text>
-          </View>
+          <View style={styles.createNavWhite}><Text style={styles.createNavPlus} translate>+</Text></View>
         </View>
       ) : icon === "home" ? (
-        <View style={styles.navHomeIcon}>
-          <View style={[styles.navHomeRoof,{borderColor:iconColor}]}/>
-          <View style={[styles.navHomeBody,{borderColor:iconColor}]}>
-            <View style={[styles.navHomeDoor,{backgroundColor:active?C.pink:iconColor}]}/>
-          </View>
-        </View>
-      ) : icon === "friends" ? (
-        <View style={styles.navPeopleIcon}>
-          <View style={[styles.navPersonHead,{backgroundColor:iconColor,left:7}]}/>
-          <View style={[styles.navPersonHeadSmall,{backgroundColor:iconColor,right:3}]}/>
-          <View style={[styles.navPersonBody,{backgroundColor:iconColor,left:1}]}/>
-          <View style={[styles.navPersonBodySmall,{backgroundColor:iconColor,right:0}]}/>
-        </View>
+        <Ionicons name="home-outline" size={27} color={iconColor}/>
+      ) : icon === "search" ? (
+        <Ionicons name="search-outline" size={28} color={iconColor}/>
       ) : icon === "inbox" ? (
-        <View style={[styles.navInboxIcon,{borderColor:iconColor}]}>
-          <View style={[styles.navInboxFlap,{borderColor:iconColor}]}/>
-        </View>
+        <View style={[styles.navInboxIcon,{borderColor:iconColor}]}><View style={[styles.navInboxFlap,{borderColor:iconColor}]}/></View>
       ) : (
         <View style={styles.navProfileIcon}>
           <View style={[styles.navProfileHead,{borderColor:iconColor}]}/>
           <View style={[styles.navProfileShoulders,{borderColor:iconColor}]}/>
         </View>
       )}
-      <Text style={[styles.navLabel,{color:active?C.pink:C.gray}]}>{translateUI(label)}</Text>
+      <Text style={[styles.navLabel,{color:active?"#a1ffdc":"#e4dfe5"}]}>{translateUI(label)}</Text>
     </TouchableOpacity>
   );
 }
@@ -7062,8 +7049,8 @@ function AppContent() {
       {page!=="Live"&&page!=="EditProfile"&&page!=="Sound"&&page!=="MusicLibrary"&&page!=="Settings"&&page!=="Appearance"&&page!=="DataStorage"&&page!=="HelpSupport"&&page!=="VideoDetails"&&!(page==="Inbox"&&selectedChat&&chatInputFocused)&&!(page==="Create"&&(createStep==="gallery"||createStep==="camera"||createStep==="selected"||createStep==="editor"))&&(
         <View style={styles.bottomNav}>
           <NavItem icon="home" label="Home" active={page==="Home"} onPress={()=>setPage("Home")}/>
-          <NavItem icon="friends" label="Friends" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
-          <NavItem icon="create" label="Create+" active={page==="Create"} onPress={()=>{setCreateStep("camera");setPage("Create");}}/>
+          <NavItem icon="search" label="Search" active={page==="Explore"} onPress={()=>setPage("Explore")}/>
+          <NavItem icon="create" label="Create" active={page==="Create"} onPress={()=>{setCreateStep("camera");setPage("Create");}}/>
           <NavItem icon="inbox" label="Inbox" active={page==="Inbox"} onPress={()=>{setPage("Inbox");loadSocialRecords();}}/>
           <NavItem
             icon="profile"
@@ -7206,7 +7193,11 @@ const createStyles=()=>StyleSheet.create({
   discAvatar:{width:25,height:25,borderRadius:13},
   emptyFeed:{alignItems:"center",justifyContent:"center",padding:25,backgroundColor:C.bg},
   emptyText:{color:C.gray,textAlign:"center",marginTop:15,fontSize:14},
-  bottomNav:{height:Platform.OS==="android"?90:66,paddingBottom:Platform.OS==="android"?24:0,backgroundColor:"#151522",borderTopWidth:1,borderTopColor:"#2b293b",flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:2},
+  bottomNav:{height:Platform.OS==="android"?88:76,paddingBottom:Platform.OS==="android"?12:8,marginHorizontal:16,marginBottom:Platform.OS==="android"?7:10,backgroundColor:"rgba(37,32,36,0.96)",borderWidth:1.5,borderColor:"rgba(194,255,229,0.38)",borderRadius:42,flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:5,shadowColor:"#72ffc6",shadowOpacity:0.3,shadowRadius:13,elevation:12},
+  navItem:{alignItems:"center",justifyContent:"center",flex:1,height:"100%",borderRadius:34,position:"relative"},
+  navItemActive:{transform:[{translateY:-4}]},
+  navActiveGlow:{position:"absolute",width:62,height:62,borderRadius:31,backgroundColor:"rgba(74,255,190,0.13)",borderWidth:1,borderColor:"rgba(119,255,211,0.35)",shadowColor:"#68ffc5",shadowOpacity:0.95,shadowRadius:17,elevation:12,top:0},
+
   navItem:{alignItems:"center",justifyContent:"center",flex:1},
   navLabel:{fontSize:9,marginTop:5,fontWeight:"700"},
   navHomeIcon:{width:27,height:25,alignItems:"center",justifyContent:"flex-end"},
