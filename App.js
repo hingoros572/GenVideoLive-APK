@@ -4855,7 +4855,7 @@ function AppContent() {
             decelerationRate="fast"
             disableIntervalMomentum
             showsVerticalScrollIndicator={false}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
+            refreshControl={Platform.OS === "android" ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
             onMomentumScrollEnd={event=>{
               const index=Math.round(event.nativeEvent.contentOffset.y/reelHeight);
               setActiveReelIndex(Math.max(0,Math.min(index,visibleReels.length-1)));
@@ -4932,7 +4932,7 @@ function AppContent() {
         <ScrollView removeClippedSubviews={false}
           style={styles.pageScroll}
           contentContainerStyle={styles.friendsContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
+          refreshControl={Platform.OS === "android" ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
           onScroll={event=>{
             const y=event.nativeEvent.contentOffset.y;
             const center=y+event.nativeEvent.layoutMeasurement.height*0.52;
