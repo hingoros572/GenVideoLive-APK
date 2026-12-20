@@ -2,14 +2,14 @@
   "expo": {
     "name": "Gen Video Live",
     "slug": "gen-video-live",
-    "version": "1.0.0",
+    "version": "1.0.01",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "android": {
       "package": "com.genvideolive.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 1,
+      "versionCode": 2,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
