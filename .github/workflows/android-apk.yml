@@ -44,6 +44,8 @@ jobs:
         run: |
           echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> android/gradle.properties
           echo 'org.gradle.workers.max=2' >> android/gradle.properties
+          # Reanimated 4 and Worklets require React Native New Architecture.
+          echo 'newArchEnabled=true' >> android/gradle.properties
 
       - name: Build installable Release APK and Play Store AAB
         working-directory: android
