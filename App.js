@@ -6923,8 +6923,8 @@ function AppContent() {
   );
 
   return (
-    <GestureHandlerRootView style={{flex:1}}>
-    <SafeAreaView style={styles.app} edges={["bottom"]}>
+    <GestureHandlerRootView collapsable={false} style={{flex:1}}>
+    <SafeAreaView collapsable={false} style={styles.app} edges={["bottom"]}>
       <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
