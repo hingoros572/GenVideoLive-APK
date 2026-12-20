@@ -640,7 +640,7 @@ function ReelCard({
   }
 
   return (
-    <View style={[styles.reelPage,{height,backgroundColor:reel.background||"#21172d"}]}>
+    <View collapsable={false} style={[styles.reelPage,{height,backgroundColor:reel.background||"#21172d"}]}>
       {reel.videoUrl ? (
         <Video
           source={{uri:cachedVideoUri||reel.videoUrl}}
@@ -4655,7 +4655,7 @@ function AppContent() {
 
   function renderHeader() {
     return (
-      <View style={[styles.header,styles.headerOverlay]}>
+      <View collapsable={false} style={[styles.header,styles.headerOverlay]}>
         <TouchableOpacity onPress={()=>openLive("Home")} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
           {["Following","For You"].map(tab=>(
@@ -4685,7 +4685,7 @@ function AppContent() {
     };
 
     return (
-      <KeyboardAvoidingView style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+      <KeyboardAvoidingView collapsable={false} style={styles.authScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
         <ScrollView removeClippedSubviews={false} contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={true}>
           <Image source={require("./assets/icon.png")} style={{width:240,height:240,alignSelf:"center",marginBottom:16}} resizeMode="contain"/>
@@ -4827,7 +4827,7 @@ function AppContent() {
   }
   function renderHome() {
     return (
-      <View style={styles.screen}>
+      <View collapsable={false} style={styles.screen}>
         {renderHeader()}
 
         {feedTab==="Live" ? (
@@ -4836,6 +4836,7 @@ function AppContent() {
           </View>
         ) : (
           <View
+            collapsable={false}
             style={styles.reelScroll}
             onLayout={event=>{
               const height=event.nativeEvent.layout.height;
