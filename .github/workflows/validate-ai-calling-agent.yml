@@ -1,0 +1,25 @@
+name: Validate AI Calling Agent app and backend
+
+on:
+  push:
+    branches:
+      - feature/share-repost-inbox
+    paths:
+      - "App.js"
+      - "cloudflare-moderation-worker/**"
+      - ".github/workflows/validate-ai-calling-agent.yml"
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --no-save esbuild@0.25.0
+      - name: Parse React Native App.js
+        run: npx esbuild App.js --loader:.js=jsx --outfile=/tmp/gen-video-live-app-check.js
+      - name: Parse Cloudflare Worker
+        run: npx esbuild cloudflare-moderation-worker/worker.js --format=esm --outfile=/tmp/gen-video-live-worker-check.mjs
