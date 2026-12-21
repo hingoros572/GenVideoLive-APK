@@ -75,7 +75,7 @@ async function getViewerSubtitleSegments(postKey, sourceSegments, targetLanguage
 // Cloudinary se uploaded video ka audio-only MP3 delivery URL banayein.
 function getVideoAudioMp3Url(videoUrl) {
   if(!videoUrl || typeof videoUrl!=="string" || !videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) return "";
-  const audioOnlyUrl=videoUrl.replace("/video/upload/","/video/upload/vc_none/");
+  const audioOnlyUrl=videoUrl.replace("/video/upload/","/video/upload/f_mp3/");
   return audioOnlyUrl.replace(/\.(mp4|mov|webm|mkv|avi|m4v)(?=([?#]|$))/i,".mp3");
 }
 const SESSION_STORAGE_KEY = "genVideoLive.session.v1";
