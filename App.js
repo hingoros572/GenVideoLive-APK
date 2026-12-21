@@ -4962,7 +4962,7 @@ function AppContent() {
               ):(
                 <View key={reel.id} style={{height:reelHeight,backgroundColor:"#000"}}/>
               );
-            })}}
+            })}
 
             {visibleReels.length===0&&(
               <View style={[styles.emptyFeed,{height:reelHeight}]}>
@@ -7351,7 +7351,7 @@ const createStyles=()=>StyleSheet.create({
   navPersonHeadSmall:{position:"absolute",top:4,width:7,height:7,borderRadius:4,opacity:0.8},
   navPersonBody:{position:"absolute",bottom:0,width:18,height:12,borderTopLeftRadius:10,borderTopRightRadius:10},
   navPersonBodySmall:{position:"absolute",bottom:0,width:12,height:9,borderTopLeftRadius:8,borderTopRightRadius:8,opacity:0.8},
-  navInboxIcon:{width:22,height:19,borderWidth:2},borderRadius:5,alignItems:"center",justifyContent:"center",overflow:"hidden"},
+  navInboxIcon:{width:22,height:19,borderWidth:2,borderRadius:5,alignItems:"center",justifyContent:"center",overflow:"hidden"},
   navInboxFlap:{position:"absolute",top:-7,width:15,height:15,borderLeftWidth:2,borderBottomWidth:2,transform:[{rotate:-45}]},
   navProfileIcon:{width:24,height:24,alignItems:"center",justifyContent:"flex-end"},
   navProfileHead:{position:"absolute",top:0,width:10,height:10,borderRadius:6,borderWidth:2.2},
