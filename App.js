@@ -348,17 +348,20 @@ async function flushUITranslationQueue() {
     groups.get(item.targetLangCode).push(item);
   });
   for(const [targetLangCode,items] of groups.entries()) {
-    try {
-      const result=await onTranslateTask({input:items.map(item=>item.text),targetLangCode,requiresWifi:false});
-      const values=Array.isArray(result?.translatedTexts)?result.translatedTexts:[];
-      items.forEach((item,index)=>{
-        const translated=String(values[index]||item.text);
-        UI_TRANSLATION_CACHE.set(item.key,translated);
+    for(const item of items) {
+      try {
+        // expo-translate-text expects one plain string for input, not an array.
+        const result=await onTranslateTask({input:String(item.text||""),targetLangCode,requiresWifi:false});
+        const raw=result?.translatedTexts;
+        const translated=typeof raw==="string"?raw:(Array.isArray(raw)?String(raw[0]||""):item.text);
+        const safeTranslated=String(translated||item.text);
+        UI_TRANSLATION_CACHE.set(item.key,safeTranslated);
         UI_TRANSLATION_PENDING.delete(item.key);
-        item.resolveTask(translated);
-      });
-    } catch(error) {
-      items.forEach(item=>{UI_TRANSLATION_PENDING.delete(item.key);item.rejectTask(error);});
+        item.resolveTask(safeTranslated);
+      } catch(error) {
+        UI_TRANSLATION_PENDING.delete(item.key);
+        item.rejectTask(error);
+      }
     }
   }
   if(UI_TRANSLATION_QUEUE.length&&!UI_TRANSLATION_FLUSH_TIMER) UI_TRANSLATION_FLUSH_TIMER=setTimeout(flushUITranslationQueue,90);
