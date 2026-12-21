@@ -4947,7 +4947,7 @@ function AppContent() {
             ref={feedScrollRef}
             style={{flex:1}}
             // Android Fabric workaround: keep native child indexes synchronized while mounting the Home feed.
-            removeClippedSubviews={Platform.OS === "android"}
+            removeClippedSubviews={false}
             pagingEnabled
             snapToInterval={reelHeight}
             snapToAlignment="start"
