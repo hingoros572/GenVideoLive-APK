@@ -13,6 +13,15 @@ function Btn({title,onPress,color=PINK,disabled=false}) {
 }
 function encodeMessage(value) { return new TextEncoder().encode(JSON.stringify(value)); }
 function decodeMessage(value) { try { return JSON.parse(new TextDecoder().decode(value)); } catch (_) { return null; } }
+async function readLiveApiJson(response,fallback) {
+  const raw=await response.text();
+  if(!raw.trim()) return {};
+  try { return JSON.parse(raw); }
+  catch (_) {
+    const detail=raw.replace(/\\s+/g," ").trim().slice(0,180);
+    throw new Error(fallback+" (HTTP "+response.status+"): "+(detail||"Server ne JSON ke bajaye invalid response bheja."));
+  }
+}
 
 function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave}) {
   const tracks=useTracks([Track.Source.Camera]);
@@ -59,7 +68,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
 
   const callGuestControl=useCallback(async(action,identity,trackSid)=> {
     const response=await fetch(API+"/api/live/guest-control",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName,identity,action,trackSid})});
-    const data=await response.json();
+    const data=await readLiveApiJson(response,"Guest control response invalid hai.");
     if(!response.ok) throw new Error(data.error||"Guest control apply nahi hua.");
     return data;
   },[active?.roomName,headers]);
@@ -218,13 +227,13 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
   const [liveGoalOn,setLiveGoalOn]=useState(true);
   const errorText=(value,fallback)=>{if(typeof value==="string"&&value.trim())return value;if(value&&typeof value==="object")return String(value.message||value.error_description||value.error||value.details||value.code||fallback);return fallback;};
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
-  const loadSessions=useCallback(async()=>{if(!user?.token)return;setRefreshing(true);try{const r=await fetch(API+"/api/live/list",{headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Live list nahi hui.");setSessions((d.sessions||[]).filter(x=>x.ownerId!==user.id));}catch(e){Alert.alert("Live",e.message||"Live list nahi hui.");}finally{setRefreshing(false);}},[headers,user?.token,user?.id]);
+  const loadSessions=useCallback(async()=>{if(!user?.token)return;setRefreshing(true);try{const r=await fetch(API+"/api/live/list",{headers});const d=await readLiveApiJson(r,"Live list ka server response invalid hai.");if(!r.ok)throw new Error(errorText(d.error||d.message,"Live list nahi hui."));setSessions((d.sessions||[]).filter(x=>x.ownerId!==user.id));}catch(e){Alert.alert("Live",e.message||"Live list nahi hui.");}finally{setRefreshing(false);}},[headers,user?.token,user?.id]);
   useEffect(()=>{if(embedded)return;loadSessions();const timer=setInterval(loadSessions,10000);return()=>clearInterval(timer);},[loadSessions,embedded]);
-  const token=async(nextRole,roomName)=>{const r=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role:nextRole,roomName,displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||""})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live token nahi mila."));return d;};
+  const token=async(nextRole,roomName)=>{const r=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role:nextRole,roomName,displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||""})});const d=await readLiveApiJson(r,"LIVE token server response invalid hai.");if(!r.ok)throw new Error(errorText(d.error||d.message,"Live token nahi mila."));return d;};
   const start=async()=>{if(!user?.token||!user?.id){const message="Live ke liye login karein.";setStartError(message);if(!embedded)Alert.alert("Login required",message);return;}setLoading(true);setStartError("");try{const id=String(user.id).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,18)||"creator";const d=await token("host","gvl_"+id+"_"+Date.now());if(!d?.serverUrl||!d?.token)throw new Error(errorText(d?.error||d?.message,"Live server se valid connection details nahi mile."));setRole("host");setActive({...d,ownerName:username||"Creator",profileImage:profileImage||""});setConnected(false);}catch(e){const message=errorText(e?.message||e,"Live start nahi hui.");setStartError(message);if(!embedded)Alert.alert("Go Live",message);}finally{setLoading(false);}};
   useEffect(()=>{if(embedded&&autoStart&&!autoStartedRef.current){autoStartedRef.current=true;setStartError("");}},[embedded,autoStart]);
   const join=async(item)=>{setJoining(true);try{const d=await token("viewer",item.roomName);setRole("viewer");setActive({...d,ownerName:item.ownerName||"Creator",profileImage:item.profileImage||""});setConnected(false);}catch(e){Alert.alert("Join Live",e.message||"Live join nahi hui.");loadSessions();}finally{setJoining(false);}};
-  const end=async()=>{if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});const d=await r.json();if(!r.ok)throw new Error(errorText(d.error||d.message,"Live end nahi hui."));setActive(null);setRole(null);setConnected(false);if(embedded){onBack?.();return;}loadSessions();}catch(e){Alert.alert("End Live",errorText(e?.message||e,"Live end nahi hui."));}};
+  const end=async()=>{if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});const d=await readLiveApiJson(r,"LIVE end server response invalid hai.");if(!r.ok)throw new Error(errorText(d.error||d.message,"Live end nahi hui."));setActive(null);setRole(null);setConnected(false);if(embedded){onBack?.();return;}loadSessions();}catch(e){Alert.alert("End Live",errorText(e?.message||e,"Live end nahi hui."));}};
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
   if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
   if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
