@@ -3353,7 +3353,7 @@ function AppContent() {
           const transcriptResponse=await fetch(AI_TRANSCRIBE_API_URL,{
             method:"POST",
             headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({url:cloudData.secure_url})
+            body:JSON.stringify({url:getVideoAudioMp3Url(cloudData.secure_url)||cloudData.secure_url})
           });
           const transcriptData=await transcriptResponse.json().catch(()=>({}));
           if(!transcriptResponse.ok || !Array.isArray(transcriptData.segments)) {
