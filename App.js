@@ -1027,6 +1027,14 @@ function AppContent() {
   const [adminSupportError,setAdminSupportError] = useState("");
   const [adminSupportReplies,setAdminSupportReplies] = useState({});
   const [adminSupportSending,setAdminSupportSending] = useState({});
+  const [aiCallConfig,setAiCallConfig] = useState(null);
+  const [aiCallHistory,setAiCallHistory] = useState([]);
+  const [aiCallChannel,setAiCallChannel] = useState("in_app");
+  const [aiCallPhone,setAiCallPhone] = useState("");
+  const [aiCallPhoneConsent,setAiCallPhoneConsent] = useState(false);
+  const [aiCallLoading,setAiCallLoading] = useState(false);
+  const [aiCallRequesting,setAiCallRequesting] = useState(false);
+  const [aiCallError,setAiCallError] = useState("");
   const [page,setPage] = useState("Home");
   const [liveReturnPage,setLiveReturnPage] = useState("Home");
   const [musicLibraryReturnPage,setMusicLibraryReturnPage] = useState("Create");
@@ -4100,6 +4108,48 @@ function AppContent() {
 
   function helpChatPath(type) { return type==="ai"?"aiHelpChat":"helpSupportChat"; }
 
+  async function openAICallingAgent() {
+    if(!user?.id||!user?.token) return Alert.alert("Login required","AI Calling Agent use karne ke liye login karein.");
+    setPage("AICallingAgent");
+    setAiCallLoading(true);
+    setAiCallError("");
+    try {
+      const [configResponse,historyResponse]=await Promise.all([
+        fetch(`${HELP_CHAT_API_URL}/ai-agent/config`,{headers:{"Authorization":`Bearer ${user.token}`}}),
+        fetch(`${HELP_CHAT_API_URL}/ai-agent/history`,{headers:{"Authorization":`Bearer ${user.token}`}})
+      ]);
+      const config=await configResponse.json();
+      const history=await historyResponse.json();
+      if(!configResponse.ok) throw new Error(config?.error||"AI Calling Agent settings load nahi huin.");
+      if(!historyResponse.ok) throw new Error(history?.error||"Call request history load nahi hui.");
+      setAiCallConfig(config);
+      setAiCallHistory(Array.isArray(history.items)?history.items:[]);
+    } catch(error) {
+      setAiCallError(error?.message||"AI Calling Agent service available nahi.");
+    } finally { setAiCallLoading(false); }
+  }
+
+  async function submitAICallRequest() {
+    if(aiCallRequesting||!user?.token)return;
+    if(aiCallChannel==="phone"&&(!aiCallPhoneConsent||!/^\\+[1-9]\\d{7,14}$/.test(aiCallPhone.trim()))) {
+      return Alert.alert("Phone consent","International format mein phone number likhein (misal: +923001234567) aur call consent confirm karein.");
+    }
+    setAiCallRequesting(true);
+    try {
+      const response=await fetch(`${HELP_CHAT_API_URL}/ai-agent/request`,{
+        method:"POST",
+        headers:{"Authorization":`Bearer ${user.token}`,"Content-Type":"application/json"},
+        body:JSON.stringify({channel:aiCallChannel,phone:aiCallChannel==="phone"?aiCallPhone.trim():"",phoneConsent:aiCallPhoneConsent,transcriptConsent:false})
+      });
+      const result=await response.json();
+      if(!response.ok)throw new Error(result?.error||"Request send nahi hui.");
+      Alert.alert("Request saved",result.message||"Aapki request Support Inbox mein save ho gayi hai. Abhi koi call connect nahi hui.");
+      await openAICallingAgent();
+    } catch(error) {
+      Alert.alert("AI Calling Agent",error?.message||"Request send nahi hui.");
+    } finally { setAiCallRequesting(false); }
+  }
+
   async function openHelpChat(type) {
     if(!user?.id||!user?.token)return Alert.alert("Login required","Chat use karne ke liye login karein.");
     setHelpChatType(type);setHelpChatMessages([]);setHelpChatDraft("");setHelpChatImageDraft(null);setHelpChatLoading(true);setPage("HelpSupportChat");
@@ -4192,6 +4242,53 @@ function AppContent() {
     } finally {
       setHelpChatSending(false);
     }
+  }
+
+  function renderAICallingAgent() {
+    const config=aiCallConfig||{};
+    const accessText=!config.enabled?"AI Calling Agent abhi admin ne enable nahi kiya.":!config.allowed?"Aapke account ko abhi access nahi mila.":Number(config.remainingSeconds||0)<=0?"Aapka daily usage limit khatam ho gaya hai.":"Aap access ke liye request bhej sakte hain.";
+    return <View style={{flex:1,backgroundColor:C.bg}}>
+      <View style={{height:60,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
+        <TouchableOpacity onPress={()=>setPage("HelpSupport")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
+        <View style={{flex:1}}><Text style={{color:C.white,fontSize:18,fontWeight:"900"}}>AI Calling Agent</Text><Text style={{color:C.gray,fontSize:10,marginTop:2}}>Voice support • Live captions • Translation</Text></View>
+        <Text style={{fontSize:22}}>☎️</Text>
+      </View>
+      <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{padding:16,paddingBottom:35}}>
+        <View style={{backgroundColor:C.card,borderRadius:16,padding:15,borderWidth:1,borderColor:C.card2}}>
+          <Text style={{color:C.white,fontSize:17,fontWeight:"900"}}>Gen Video Live Voice Assistant</Text>
+          <Text style={{color:C.gray,fontSize:12,lineHeight:19,marginTop:7}}>In-app voice support aur baad mein external mobile-number calls. Admin access aur daily minutes control karega.</Text>
+          {aiCallLoading?<ActivityIndicator color={C.magenta} style={{marginTop:18}}/>:<>
+            <View style={{marginTop:14,padding:11,borderRadius:10,backgroundColor:C.card2}}>
+              <Text style={{color:C.gold,fontWeight:"900",fontSize:12}}>SERVICE STATUS</Text>
+              <Text style={{color:config.enabled?C.green:C.gray,fontWeight:"800",marginTop:5}}>{config.enabled?"Admin ne service enable ki hai":"Service abhi disabled hai"}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>{accessText}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Daily limit: {Number(config.dailyMinutes||0)} min • Remaining: {Math.floor(Number(config.remainingSeconds||0)/60)} min</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Calling provider: {config.providerConnected?"Configured":"Not connected yet"}</Text>
+              <Text style={{color:C.gray,fontSize:11,marginTop:5}}>Provider-verified languages: {Array.isArray(config.languages)&&config.languages.length?config.languages.join(", "):"Pending confirmation"}</Text>
+            </View>
+            <Text style={{color:C.white,fontWeight:"900",marginTop:18,marginBottom:8}}>Call type</Text>
+            <View style={{flexDirection:"row",gap:8}}>
+              <TouchableOpacity onPress={()=>setAiCallChannel("in_app")} style={{flex:1,padding:12,borderRadius:11,backgroundColor:aiCallChannel==="in_app"?C.pink:C.card2,alignItems:"center"}}><Text style={{color:C.white,fontWeight:"900"}}>In-app voice</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>{setAiCallChannel("phone");setAiCallPhoneConsent(false);}} style={{flex:1,padding:12,borderRadius:11,backgroundColor:aiCallChannel==="phone"?C.pink:C.card2,alignItems:"center"}}><Text style={{color:C.white,fontWeight:"900"}}>Mobile number</Text></TouchableOpacity>
+            </View>
+            {aiCallChannel==="phone"&&<>
+              <TextInput value={aiCallPhone} onChangeText={value=>{setAiCallPhone(value);setAiCallPhoneConsent(false);}} keyboardType="phone-pad" placeholder="+923001234567" placeholderTextColor={C.gray} style={{marginTop:12,backgroundColor:C.card2,borderRadius:10,padding:12,color:C.white}}/>
+              <TouchableOpacity onPress={()=>setAiCallPhoneConsent(value=>!value)} style={{flexDirection:"row",alignItems:"center",marginTop:10,gap:9}}>
+                <Text style={{color:aiCallPhoneConsent?C.green:C.gray,fontSize:20}}>{aiCallPhoneConsent?"☑":"□"}</Text>
+                <Text style={{color:C.gray,fontSize:11,flex:1}}>Main is number par AI call request aur phone number ko is maqsad ke liye process karne ki ijazat deta/deti hoon.</Text>
+              </TouchableOpacity>
+            </>}
+            <TouchableOpacity disabled={aiCallRequesting||aiCallLoading} onPress={submitAICallRequest} style={{marginTop:16,backgroundColor:C.pink,borderRadius:12,padding:14,alignItems:"center",opacity:aiCallRequesting?0.6:1}}>
+              {aiCallRequesting?<ActivityIndicator color="#fff"/>:<Text style={{color:C.white,fontWeight:"900"}}>Send access / setup request</Text>}
+            </TouchableOpacity>
+            <Text style={{color:C.gray,fontSize:10,lineHeight:16,marginTop:10}}>Note: Yeh request hai, live call nahi. ZEGOCLOUD AI Agent aur phone-network provider ki real connection aur testing mukammal hone ke baad hi call start hogi. Live captions, translation aur interruption handling provider connect hone par activate honge.</Text>
+          </>}
+        </View>
+        {!!aiCallError&&<TouchableOpacity onPress={openAICallingAgent} style={{marginTop:12,padding:12,backgroundColor:C.card,borderRadius:10}}><Text style={{color:"#ff8a8a"}}>{aiCallError}</Text><Text style={{color:C.magenta,marginTop:5}}>Retry</Text></TouchableOpacity>}
+        <Text style={{color:C.white,fontWeight:"900",fontSize:16,marginTop:22,marginBottom:10}}>Request history</Text>
+        {aiCallHistory.length?aiCallHistory.map(item=><View key={item.id} style={{backgroundColor:C.card,borderRadius:11,padding:12,marginBottom:8}}><Text style={{color:C.white,fontWeight:"800"}}>{item.channel==="phone"?"Mobile number call":"In-app voice call"} request</Text><Text style={{color:C.gold,fontSize:11,marginTop:4}}>Status: {item.status||"Pending"}</Text><Text style={{color:C.gray,fontSize:10,marginTop:4}}>{item.createdAt?new Date(item.createdAt).toLocaleString():""}</Text></View>):<Text style={{color:C.gray,fontSize:12}}>Abhi koi request nahi.</Text>}
+      </ScrollView>
+    </View>;
   }
 
   function renderHelpChat() {
@@ -4328,8 +4425,9 @@ function AppContent() {
             ["▶","Video Report","Posts"],
             ["◷","Support history","Other"],
             ["🤖","AI Help Chat","Other"],
+            ["☎","AI Calling Agent","Other"],
             ["✨","For You Guide","For You"]
-          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>title==="AI Help Chat"?openHelpChat("ai"):category==="For You"?openForYouHelp():openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
+          ].map(([icon,title,category])=><TouchableOpacity key={title} onPress={()=>title==="AI Help Chat"?openHelpChat("ai"):title==="AI Calling Agent"?openAICallingAgent():category==="For You"?openForYouHelp():openHelpTopic(category,title)} style={{width:148,minHeight:112,padding:15,borderRadius:16,backgroundColor:C.card,borderWidth:1,borderColor:C.card2}}>
             <Text style={{fontSize:24,color:C.magenta}}>{icon}</Text><Text style={{color:C.white,fontWeight:"900",fontSize:14,marginTop:12}}>{title}</Text>
           </TouchableOpacity>)}
         </ScrollView>
@@ -6667,6 +6765,7 @@ function AppContent() {
       <View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}>
         <TouchableOpacity onPress={()=>setPage("Settings")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity>
         <Text style={{color:C.white,fontSize:18,fontWeight:"900",flex:1}}>Support Inbox</Text>
+        <TouchableOpacity onPress={()=>setPage("AdminAICalls")} style={{paddingHorizontal:10,paddingVertical:8,backgroundColor:C.pink,borderRadius:9}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>AI CALLS</Text></TouchableOpacity>
         <TouchableOpacity onPress={loadAdminSupportInbox} style={{padding:8}}><Text style={{color:C.magenta,fontWeight:"800"}}>Refresh</Text></TouchableOpacity>
       </View>
       {adminSupportError? <TouchableOpacity onPress={loadAdminSupportInbox} style={{margin:12,padding:12,backgroundColor:C.card,borderRadius:10}}><Text style={{color:"#ff8a8a"}}>{adminSupportError}</Text><Text style={{color:C.magenta,marginTop:6}}>Dobara try karein</Text></TouchableOpacity>:null}
@@ -6956,6 +7055,7 @@ function AppContent() {
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
       {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
+      {page==="AdminAICalls"&&<View style={{flex:1,backgroundColor:C.bg}}><View style={{height:58,paddingHorizontal:15,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.card2}}><TouchableOpacity onPress={()=>setPage("AdminSupportInbox")}><Text style={{color:C.magenta,fontSize:29,marginRight:14}}>‹</Text></TouchableOpacity><Text style={{color:C.white,fontSize:17,fontWeight:"900",flex:1}}>AI Calling Agent</Text></View><WebView source={{uri:"https://gen-video-live-moderation.sijawalk333.workers.dev/admin/ai-calls"}} style={{flex:1,backgroundColor:C.bg}} javaScriptEnabled domStorageEnabled startInLoadingState renderLoading={()=> <ActivityIndicator color={C.magenta} size="large" style={{marginTop:30}}/>} onError={()=>RNAlert.alert("AI Calling Agent","Admin controls load nahi huay. Internet check karein.")}/></View>}
       {page==="PrivacySecurity"&&renderPrivacySecurity()}
       {page==="PasswordChange"&&renderPasswordChange()}
       {page==="Appearance"&&renderAppearance()}
@@ -6965,6 +7065,7 @@ function AppContent() {
       {page==="ForYouHelp"&&renderForYouHelp()}
       {page==="HelpTopic"&&renderHelpTopic()}
       {page==="SafetyEngine"&&renderSafetyReportPage()}
+      {page==="AICallingAgent"&&renderAICallingAgent()}
       {page==="HelpSupportChat"&&renderHelpChat()}
       {page==="VideoDetails"&&renderVideoDetails()}
 
