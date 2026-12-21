@@ -7362,7 +7362,7 @@ const createStyles=()=>StyleSheet.create({
   createNavWhite:{width:30,height:22,borderRadius:7,backgroundColor:"#ffffff",alignItems:"center",justifyContent:"center"},
   createNavPlus:{fontSize:22,lineHeight:24,color:"#111111",fontWeight:"500",marginTop:-2},
   pageScroll:{flex:1,backgroundColor:C.bg},
-  pageContent:{padding:16,paddingBottom:Platform.OS==="android"?90:45},
+  pageContent:{padding:16,paddingBottom:(Platform.OS==="android"?90:45)},
   pageTitle:{color:C.white,fontSize:26,fontWeight:"900",marginBottom:7},
   pageSubtitle:{color:C.gray,marginBottom:18},
   card:{backgroundColor:C.card,borderRadius:18,padding:16,marginTop:14,borderWidth:1,borderColor:"#302d43"},
