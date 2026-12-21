@@ -22,6 +22,10 @@ const AUDIO_CATEGORIES =
 const RISK_KEY =
   /(sexual_activity|sexual_display|erotica|violence|gore|weapon|offensive|self.?harm|recreational.?drug|hate|insult|discriminatory)/i;
 
+function pakistanDateKey() {
+  return new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0,10);
+}
+
 function safeMessage(error) {
   return error?.message || "Moderation service error.";
 }
@@ -402,6 +406,16 @@ async function firebaseRequest(env,path,method,value) {
   if(!response.ok) throw new Error(data?.error||"Firebase Admin database request fail hui.");
   return data;
 }
+async function logAiAgentAudit(env, action, target, before, after) {
+  await firebaseRequest(env, "aiAgentAudit", "POST", {
+    adminId: env.ADMIN_UID,
+    action: String(action || "").slice(0,80),
+    target: String(target || "").slice(0,160),
+    before: before ?? null,
+    after: after ?? null,
+    createdAt: Date.now()
+  });
+}
 async function saveQueue(env,record) {
   const data=await firebaseRequest(env,"contentSafetyQueue","POST",record);
   if(!data?.name) throw new Error("Firebase review queue mein record save nahi hua.");
@@ -431,7 +445,7 @@ function adminPage(apiKey) {
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
  $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
  async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
- async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}}catch(e){$("status").textContent=e.message}}
+ async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}for(const a of (d.auditItems||[])){const line=document.createElement("p");line.className="card";line.textContent=(a.action||"Admin action")+" • "+(a.target||"")+" • "+(a.createdAt?new Date(a.createdAt).toLocaleString():"");$("audit").append(line)}}catch(e){$("status").textContent=e.message}}
  $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};</script></body></html>`;
 }
 async function publishPost(env,postData) {
@@ -441,10 +455,35 @@ async function publishPost(env,postData) {
 }
 
 
+
+function aiCallingAdminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live AI Calling Agent</title><style>
+ body{font-family:Arial;background:#10101a;color:#fff;padding:14px}h2{color:#ff4fc8}input,button,select{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input,select{background:#25253a;color:#fff}button{background:#ff315f;color:#fff;font-weight:bold}.card{background:#1c1c2b;padding:13px;border-radius:12px;margin:12px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid label{font-size:12px;color:#ddd}.muted{background:#44445a}.gold{background:#e7b94b;color:#10101a}small{color:#aaa}#status{color:#e7b94b;white-space:pre-wrap}.tag{color:#ffd27a;font-weight:bold}
+ </style></head><body><h2>Gen Video Live — AI Calling Agent</h2><a href="/admin/support" style="color:#ff4fc8">‹ Back to Support Inbox</a>
+ <section id="login" class="card"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button onclick="login()">Admin Login</button></section>
+ <section id="panel" hidden><div class="card"><h3>Global policy</h3><div class="grid">
+ <label><input id="enabled" type="checkbox" style="width:auto"> Enable AI Calling Agent</label>
+ <label><input id="defaultAccess" type="checkbox" style="width:auto"> Allow all users by default</label>
+ <label><input id="allowInApp" type="checkbox" style="width:auto"> In-app voice calls</label>
+ <label><input id="allowPhone" type="checkbox" style="width:auto"> External phone requests</label>
+ </div><label>Default daily minutes (0 = no access)</label><input id="daily" type="number" min="0" max="1440" value="0"><label>Supported language labels (comma separated)</label><input id="languages" value="" placeholder="Provider-verified languages only"><button onclick="saveConfig()">Save policy</button></div>
+ <div class="card"><h3>User access control</h3><input id="uid" placeholder="Firebase User UID"><input id="userMinutes" type="number" min="0" max="1440" value="0" placeholder="Daily minutes (0 = global limit)"><div class="grid"><button onclick="setAccess(true)">Allow user</button><button class="muted" onclick="setAccess(false)">Block user</button></div></div>
+ <div class="card"><h3>Calling Agent Support Inbox</h3><button class="muted" onclick="load()">Refresh requests</button><div id="items"></div><h3>Admin audit trail</h3><div id="audit"></div></div><button class="muted" onclick="logout()">Logout</button></section>
+ <p id="status">Admin login required.</p>
+ <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=id=>document.getElementById(id);
+ async function login(){try{const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});const d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login failed");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){$("status").textContent=e.message}}
+ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
+ async function load(){try{$("status").textContent="Loading policy and requests...";const d=await api("/admin/ai-calls/data");const c=d.config||{};$("enabled").checked=c.enabled===true;$("defaultAccess").checked=c.defaultAccess===true;$("allowInApp").checked=c.allowInApp===true;$("allowPhone").checked=c.allowPhone===true;$("daily").value=Number(c.defaultDailyMinutes||0);$("languages").value=(c.languages||[]).join(", ");$("items").replaceChildren();$("audit").replaceChildren();$("status").textContent=d.items.length+" request(s) • provider activation is still separate";for(const x of d.items){const card=document.createElement("div");card.className="card";const title=document.createElement("h3");title.textContent=(x.username||"User")+" — "+(x.channel||"in_app");card.append(title);const detail=document.createElement("p");const u=d.usageByUser?.[x.userId]||{};detail.textContent="UID: "+x.userId+" | Status: "+x.status+" | Request: "+x.requestType+(x.phone?" | Phone: "+x.phone:"")+" | Today: "+Math.floor(Number(u.usedSeconds||0)/60)+"/"+Number(u.dailyMinutes||0)+" min";card.append(detail);const note=document.createElement("small");note.textContent=x.note||"";card.append(note);const row=document.createElement("div");row.className="grid";for(const [label,status] of [["Approve access","approved"],["Reject","rejected"],["Close","closed"]]){const b=document.createElement("button");b.textContent=label;b.onclick=async()=>{try{await api("/admin/ai-calls/status",{uid:x.userId,id:x.sessionId,status});if(status==="approved")await api("/admin/ai-agent/access",{uid:x.userId,allowed:true,dailyMinutes:Number($("daily").value||0)});await load()}catch(e){$("status").textContent=e.message}};row.append(b)}card.append(row);$("items").append(card)}}catch(e){$("status").textContent=e.message}}
+ async function saveConfig(){try{const languages=$("languages").value.split(",").map(x=>x.trim()).filter(Boolean);await api("/admin/ai-agent/config",{enabled:$("enabled").checked,defaultAccess:$("defaultAccess").checked,allowInApp:$("allowInApp").checked,allowPhone:$("allowPhone").checked,defaultDailyMinutes:Number($("daily").value||0),languages});$("status").textContent="Policy saved."}catch(e){$("status").textContent=e.message}}
+ async function setAccess(allowed){try{if(!$("uid").value.trim())throw Error("UID required");await api("/admin/ai-agent/access",{uid:$("uid").value.trim(),allowed,dailyMinutes:Number($("userMinutes").value||0)});$("status").textContent="User access updated."}catch(e){$("status").textContent=e.message}}
+ function logout(){token="";$("panel").hidden=true;$("login").hidden=false;$("status").textContent="Logged out."}
+ </script></body></html>`;
+}
+
 function supportAdminPage(apiKey) {
  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Support</title><style>
  body{font-family:Arial;background:#10101a;color:white;padding:14px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.card{background:#1c1c2b;padding:12px;margin:10px 0;border-radius:12px}.msg{padding:9px;margin:6px 0;border-radius:9px;background:#303047}.user{color:#ffd27a}.reply{background:#472044}small{color:#aaa}#status{color:#e7b94b}
- </style></head><body><h2>Gen Video Live — Support Inbox</h2>
+ </style></head><body><h2>Gen Video Live — Support Inbox</h2><a href="/admin/ai-calls" style="display:block;background:#e7b94b;color:#10101a;text-align:center;text-decoration:none;font-weight:bold;padding:12px;border-radius:9px;margin:10px 0">AI Calling Agent — Requests & Controls</a>
  <section id="login"><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button onclick="login()">Admin Login</button></section>
  <section id="panel" hidden><button onclick="load()">Refresh Support Inbox</button><div id="status">Login karein</div><div id="items"></div></section>
  <script>
@@ -639,6 +678,239 @@ export default {
 
 
 
+
+
+    // AI Calling Agent: authenticated user configuration, access requests and provider-neutral inbox.
+    if (request.method === "GET" && url.pathname === "/ai-agent/config") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!token) return json({ error: "Login required." }, 401);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const [config, access, usage] = await Promise.all([
+          firebaseRequest(env, "aiAgentConfig", "GET"),
+          firebaseRequest(env, "aiCallAccess/" + account.localId, "GET"),
+          firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET")
+        ]);
+        const policy = config || {};
+        const userAccess = access || {};
+        const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);
+        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
+        const usedSeconds = Number(usage?.usedSeconds || 0);
+        const limitSeconds = Math.max(0, dailyMinutes) * 60;
+        return json({
+          ok: true,
+          enabled: policy.enabled === true,
+          allowed,
+          dailyMinutes: Math.max(0, dailyMinutes),
+          usedSeconds,
+          remainingSeconds: Math.max(0, limitSeconds - usedSeconds),
+          allowInApp: policy.allowInApp === true,
+          allowPhone: policy.allowPhone === true,
+          languages: Array.isArray(policy.languages) ? policy.languages : [],
+          providerConnected: false,
+          providerName: "Not connected",
+          callsEnabled: false,
+          message: "AI calling provider tabhi active hoga jab real provider server-side configure aur test ho."
+        });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+
+    if (request.method === "GET" && url.pathname === "/ai-agent/history") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!token) return json({ error: "Login required." }, 401);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const data = await firebaseRequest(env, "aiCallSessions/" + account.localId, "GET");
+        const items = Object.entries(data || {}).map(([id, item]) => ({ id, ...item }))
+          .sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0,50);
+        return json({ ok: true, items });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+
+    if (request.method === "POST" && url.pathname === "/ai-agent/request") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!token) return json({ error: "Login required." }, 401);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const body = await readJson(request);
+        const channel = String(body.channel || "in_app");
+        if (!["in_app", "phone"].includes(channel)) return json({ error: "Call channel invalid." }, 400);
+        const phone = String(body.phone || "").trim();
+        if (channel === "phone" && (!body.phoneConsent || !/^\+[1-9]\d{7,14}$/.test(phone))) {
+          return json({ error: "External phone call ke liye valid international number aur explicit consent zaroori hai." }, 400);
+        }
+        const [config, access] = await Promise.all([
+          firebaseRequest(env, "aiAgentConfig", "GET"),
+          firebaseRequest(env, "aiCallAccess/" + account.localId, "GET")
+        ]);
+        const policy = config || {}, userAccess = access || {};
+        const allowed = policy.enabled === true && (userAccess.allowed === true || (policy.defaultAccess === true && userAccess.allowed !== false));
+        const userDailyOverride = Number(userAccess.dailyMinutes || 0);
+        const dailyMinutes = userDailyOverride > 0 ? userDailyOverride : Number(policy.defaultDailyMinutes || 0);
+        const usage = await firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET");
+        const usedSeconds = Number(usage?.usedSeconds || 0);
+        const remainingSeconds = Math.max(0, dailyMinutes * 60 - usedSeconds);
+        const existingRequests = await firebaseRequest(env, "aiCallSessions/" + account.localId, "GET");
+        const recentPending = Object.entries(existingRequests || {})
+          .map(([id, item]) => ({ id, ...item }))
+          .find(item => item.channel === channel && ["access_pending", "provider_pending"].includes(item.status) && Date.now() - Number(item.createdAt || 0) < 10 * 60 * 1000);
+        if (recentPending) {
+          return json({ ok: true, requestId: recentPending.id, status: recentPending.status, alreadyPending: true, providerConnected: false, message: "Is call type ki request pehle se pending hai. Admin Support Inbox mein usi request ko dekhega." });
+        }
+        const channelEnabled = channel === "in_app" ? policy.allowInApp === true : policy.allowPhone === true;
+        const providerReady = false;
+        const now = Date.now();
+        const accessPending = !allowed || remainingSeconds <= 0 || !channelEnabled;
+        const session = {
+          userId: account.localId,
+          username: String(account.displayName || "User").slice(0,60),
+          channel,
+          phone: channel === "phone" ? phone : null,
+          phoneConsent: channel === "phone" ? true : false,
+          transcriptConsent: body.transcriptConsent === true,
+          requestType: accessPending ? "access_request" : (providerReady ? "provider_session_request" : "provider_setup_request"),
+          status: accessPending ? "access_pending" : "provider_pending",
+          provider: env.ZEGO_AI_AGENT_PROVIDER || null,
+          providerConnected: false,
+          chargedSeconds: 0,
+          createdAt: now,
+          updatedAt: now,
+          note: !allowed ? "User ne AI Calling Agent access request ki." : (remainingSeconds <= 0 ? "Daily usage limit reached." : (!channelEnabled ? "Selected call channel abhi admin ne enable nahi kiya." : "Real calling provider abhi configure/test nahi hua."))
+        };
+        const saved = await firebaseRequest(env, "aiCallSessions/" + account.localId, "POST", session);
+        if (!saved?.name) throw new Error("AI call request save nahi hui.");
+        const inboxSaved = await firebaseRequest(env, "supportInbox/aiCalls", "POST", { sessionId: saved.name, ...session });
+        if (inboxSaved?.name) await firebaseRequest(env, "aiCallSessions/" + account.localId + "/" + saved.name, "PATCH", { inboxId: inboxSaved.name });
+        return json({ ok: true, requestId: saved.name, status: session.status, requestType: session.requestType, providerConnected: false, message: session.status === "access_pending" ? "Access request admin inbox mein bhej di gayi hai." : "Request admin inbox mein save ho gayi hai. Real provider connect hone tak call start nahi hogi." });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+
+    if (request.method === "POST" && url.pathname === "/ai-agent/translate") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!token) return json({ error: "Login required." }, 401);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const [policy, userAccess, usage] = await Promise.all([
+          firebaseRequest(env, "aiAgentConfig", "GET"),
+          firebaseRequest(env, "aiCallAccess/" + account.localId, "GET"),
+          firebaseRequest(env, "aiCallUsage/" + account.localId + "/" + pakistanDateKey(), "GET")
+        ]);
+        const overrideMinutes = Number(userAccess?.dailyMinutes || 0);
+        const dailyMinutes = overrideMinutes > 0 ? overrideMinutes : Number(policy?.defaultDailyMinutes || 0);
+        const allowed = policy?.enabled === true && (userAccess?.allowed === true || (policy?.defaultAccess === true && userAccess?.allowed !== false));
+        if (!allowed) return json({ error: "AI translation access admin approval ke baad available hogi." }, 403);
+        if (Number(usage?.usedSeconds || 0) >= dailyMinutes * 60) return json({ error: "Daily AI usage limit reached." }, 429);
+        const body = await readJson(request);
+        const text = String(body.text || "").trim().slice(0,1200);
+        const language = String(body.language || "").trim().slice(0,50);
+        if (!text || !language) return json({ error: "Text aur target language zaroori hain." }, 400);
+        const translationResponse = await fetch("https://gen-live-background-api.vercel.app/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "translate", language, segments: [{ id: "ai-call-caption", text }] })
+        });
+        const translationData = await translationResponse.json().catch(() => ({}));
+        if (!translationResponse.ok || !Array.isArray(translationData.segments)) {
+          return json({ error: translationData?.error || "Existing subtitle translation service unavailable hai." }, 502);
+        }
+        const translated = String(translationData.segments.find(item => String(item.id) === "ai-call-caption")?.text || "").trim();
+        if (!translated) return json({ error: "Translation result empty hai." }, 502);
+        return json({ ok: true, text: translated, language });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+
+    if (request.method === "GET" && url.pathname === "/admin/ai-calls") {
+      return new Response(aiCallingAdminPage(env.FIREBASE_API_KEY || ""), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    if (request.method === "GET" && url.pathname === "/admin/ai-calls/data") {
+      try {
+        await requireAdmin(request, env);
+        const [config, inbox, sessions, audit] = await Promise.all([
+          firebaseRequest(env, "aiAgentConfig", "GET"),
+          firebaseRequest(env, "supportInbox/aiCalls", "GET"),
+          firebaseRequest(env, "aiCallSessions", "GET"),
+          firebaseRequest(env, "aiAgentAudit", "GET")
+        ]);
+        const items = Object.entries(inbox || {}).map(([id, item]) => ({ id, ...item }))
+          .sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0,200);
+        const usageByUser = {};
+        const userIds = [...new Set(items.map(item => String(item.userId || "")).filter(Boolean))];
+        await Promise.all(userIds.map(async uid => {
+          const [access, usage] = await Promise.all([
+            firebaseRequest(env, "aiCallAccess/" + uid, "GET"),
+            firebaseRequest(env, "aiCallUsage/" + uid + "/" + pakistanDateKey(), "GET")
+          ]);
+          const override = Number(access?.dailyMinutes || 0);
+          const dailyMinutes = override > 0 ? override : Number(config?.defaultDailyMinutes || 0);
+          usageByUser[uid] = {
+            allowed: access?.allowed === true || (config?.defaultAccess === true && access?.allowed !== false),
+            dailyMinutes,
+            usedSeconds: Number(usage?.usedSeconds || 0),
+            remainingSeconds: Math.max(0, dailyMinutes * 60 - Number(usage?.usedSeconds || 0))
+          };
+        }));
+        const auditItems = Object.entries(audit || {}).map(([id, item]) => ({ id, ...item }))
+          .sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0,50);
+        return json({ ok: true, config: config || {}, items, usageByUser, auditItems, sessionUsers: Object.keys(sessions || {}).length });
+      } catch (error) { return json({ error: safeMessage(error) }, 401); }
+    }
+    if (request.method === "POST" && url.pathname === "/admin/ai-agent/config") {
+      try {
+        await requireAdmin(request, env);
+        const body = await readJson(request);
+        const daily = Math.max(0, Math.min(1440, Math.floor(Number(body.defaultDailyMinutes) || 0)));
+        const languages = Array.isArray(body.languages) ? body.languages.map(x => String(x).slice(0,40)).filter(Boolean).slice(0,40) : ["Urdu", "English"];
+        const config = {
+          enabled: body.enabled === true,
+          defaultAccess: body.defaultAccess === true,
+          defaultDailyMinutes: daily,
+          allowInApp: body.allowInApp === true,
+          allowPhone: body.allowPhone === true,
+          languages,
+          updatedAt: Date.now(),
+          updatedBy: env.ADMIN_UID
+        };
+        const before = await firebaseRequest(env, "aiAgentConfig", "GET");
+        await firebaseRequest(env, "aiAgentConfig", "PUT", config);
+        await logAiAgentAudit(env, "update_policy", "aiAgentConfig", before, config);
+        return json({ ok: true, config });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+    if (request.method === "POST" && url.pathname === "/admin/ai-agent/access") {
+      try {
+        await requireAdmin(request, env);
+        const body = await readJson(request);
+        const uid = String(body.uid || "");
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return json({ error: "User ID invalid." }, 400);
+        const dailyMinutes = Math.max(0, Math.min(1440, Math.floor(Number(body.dailyMinutes) || 0)));
+        const access = { allowed: body.allowed === true, dailyMinutes, updatedAt: Date.now(), updatedBy: env.ADMIN_UID };
+        const before = await firebaseRequest(env, "aiCallAccess/" + uid, "GET");
+        await firebaseRequest(env, "aiCallAccess/" + uid, "PUT", access);
+        await logAiAgentAudit(env, "update_user_access", uid, before, access);
+        return json({ ok: true, uid, access });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
+    if (request.method === "POST" && url.pathname === "/admin/ai-calls/status") {
+      try {
+        await requireAdmin(request, env);
+        const body = await readJson(request);
+        const uid = String(body.uid || ""), id = String(body.id || ""), status = String(body.status || "");
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !["access_pending","provider_pending","approved","rejected","closed"].includes(status)) return json({ error: "Status update invalid." }, 400);
+        const sessionPath = "aiCallSessions/" + uid + "/" + id;
+        const before = await firebaseRequest(env, sessionPath, "GET");
+        if (!before) return json({ error: "AI call request nahi mili." }, 404);
+        const patch = { status, updatedAt: Date.now(), adminNote: String(body.adminNote || "").slice(0,500) };
+        await firebaseRequest(env, sessionPath, "PATCH", patch);
+        if (before.inboxId) await firebaseRequest(env, "supportInbox/aiCalls/" + before.inboxId, "PATCH", patch);
+        await logAiAgentAudit(env, "update_request_status", uid + "/" + id, before, patch);
+        return json({ ok: true });
+      } catch (error) { return json({ error: safeMessage(error) }, 400); }
+    }
 
     // Authenticated Firebase Cloud Messaging delivery for one recipient.
     if (request.method === "POST" && url.pathname === "/push/send") {
