@@ -43,8 +43,8 @@ jobs:
         run: |
           echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> android/gradle.properties
           echo 'org.gradle.workers.max=2' >> android/gradle.properties
-          # Reanimated 4 and Worklets require React Native New Architecture.
-          echo 'newArchEnabled=true' >> android/gradle.properties
+          # Keep Gradle aligned with app.json; do not re-enable Fabric for this build.
+          echo 'newArchEnabled=false' >> android/gradle.properties
 
       # Retry transient Maven Central HTTP 429 rate limits before failing the build.
       - name: Build standalone Release APK
