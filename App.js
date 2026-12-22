@@ -1132,6 +1132,74 @@ function AppContent() {
   const [createStep,setCreateStep] = useState("camera");
   const [createPhotos,setCreatePhotos] = useState([]);
   const [selectedCreateMedia,setSelectedCreateMedia] = useState([]);
+
+  useEffect(()=>{
+    let active=true;
+    let timer=null;
+    const pendingKey="genVideoLive.pendingBackgroundUpload.v1";
+    const finishRecoveredUpload=async status=>{
+      const metadata=(()=>{try{return JSON.parse(status.postData||"{}");}catch(e){return {};}})();
+      const recoveredPost={
+        ...metadata,
+        id:status.postId,
+        videoUrl:status.cloudinaryUrl,
+        originalAudioUrl:getVideoAudioMp3Url(status.cloudinaryUrl),
+        cloudinaryPublicId:status.cloudinaryPublicId,
+        resourceType:"video",
+        format:status.format||"",
+        duration:Number(status.duration||0)
+      };
+      setPosts(old=>[recoveredPost,...old.filter(item=>item.id!==recoveredPost.id)]);
+      setUploading(false);
+      setUploadProgress(100);
+      setUploadStage("");
+      setUploadFailed(false);
+      setUploadError("");
+      setPage("Home");
+      await AsyncStorage.removeItem(pendingKey);
+      showUploadToast("Uploaded Complete");
+    };
+    const pollPending=async jobId=>{
+      if(!active)return;
+      const status=await getBackgroundVideoUploadStatus(jobId);
+      if(!active||!status)return;
+      setUploadProgress(Math.max(0,Math.min(99,Number(status.progress||0))));
+      setUploadStage(status.stage||"Android background upload chal rahi hai...");
+      if(status.status==="completed"){
+        await finishRecoveredUpload(status);
+        return;
+      }
+      if(status.status==="failed"||status.status==="cancelled"){
+        setUploading(false);
+        setUploadFailed(true);
+        setUploadError(status.error||"Background upload fail ho gayi.");
+        setUploadStage("Upload failed");
+        setPage("Home");
+        return;
+      }
+      setUploading(true);
+      setUploadFailed(false);
+      setPage("Home");
+      timer=setTimeout(()=>pollPending(jobId).catch(error=>console.log("BACKGROUND UPLOAD STATUS:",error?.message||error)),1800);
+    };
+    (async()=>{
+      try{
+        const raw=await AsyncStorage.getItem(pendingKey);
+        if(!raw||!active)return;
+        const pending=JSON.parse(raw);
+        if(pending.selectedVideo)setSelectedVideo(pending.selectedVideo);
+        if(typeof pending.caption==="string")setCaption(pending.caption);
+        if(typeof pending.postTitle==="string")setPostTitle(pending.postTitle);
+        if(typeof pending.privacy==="string")setPrivacy(pending.privacy);
+        setCreateStep("post");
+        await pollPending(pending.jobId);
+      }catch(error){
+        console.log("BACKGROUND UPLOAD RESTORE:",error?.message||error);
+      }
+    })();
+    return ()=>{active=false;if(timer)clearTimeout(timer);};
+  },[]);
+
   const [selectedTimelineIndex,setSelectedTimelineIndex] = useState(0);
   const [trimRanges,setTrimRanges] = useState({});
   const [timelineWidth,setTimelineWidth] = useState(220);
