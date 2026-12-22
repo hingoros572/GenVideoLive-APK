@@ -225,6 +225,7 @@ class BackgroundVideoUploadWorker(
     val input = readUri(fileUri)
     val buffer = ByteArray(64 * 1024)
     var total = 0L
+    var lastReportedPercent = 0
     val fileLength = if (fileUri.scheme == "content") {
       applicationContext.contentResolver.openAssetFileDescriptor(fileUri, "r")?.use { it.length } ?: -1L
     } else {
@@ -238,7 +239,10 @@ class BackgroundVideoUploadWorker(
         total += count
         if (fileLength > 0) {
           val percent = (total.toDouble() / fileLength.toDouble() * 90.0).toInt().coerceIn(1, 90)
-          notifyProgress(job, percent, "Video Cloudinary par upload ho rahi hai: $percent%")
+          if (percent > lastReportedPercent) {
+            lastReportedPercent = percent
+            notifyProgress(job, percent, "Video Cloudinary par upload ho rahi hai: $percent%")
+          }
         }
       }
     }
