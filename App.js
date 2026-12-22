@@ -1123,6 +1123,8 @@ function AppContent() {
   const [uploading,setUploading] = useState(false);
   const [uploadProgress,setUploadProgress] = useState(0);
   const [uploadStage,setUploadStage] = useState("");
+  const [uploadFailed,setUploadFailed] = useState(false);
+  const [uploadError,setUploadError] = useState("");
   const [uploadToastMessage,setUploadToastMessage] = useState("");
   const uploadToastTimerRef = useRef(null);
   // Create/upload workflow pages and post metadata
@@ -3082,7 +3084,7 @@ function AppContent() {
 
       xhr.upload.onprogress=(event)=>{
         if(event.lengthComputable) {
-          const percent=Math.round((event.loaded/event.total)*100);
+          const percent=Math.min(95,Math.round((event.loaded/event.total)*95));
           setUploadProgress(percent);
           const bucket=Math.floor(percent/10);
           if(bucket>lastUploadNoticeBucket||percent===100) {
@@ -3213,9 +3215,13 @@ function AppContent() {
     // Video posting par duration ki 10–30 second ki pabandi nahi hai.
     // Camera recording ke upar dikhne wale 10/15/20/25/30 second presets alag hain aur unchanged rahenge.
 
+    let uploadFinishedSuccessfully=false;
+    setUploadFailed(false);
+    setUploadError("");
     setUploading(true);
     setUploadProgress(0);
     setUploadStage(selectedVideo?.uri?"Video aur photos upload shuru ho rahe hain...":"Photos upload shuru ho rahi hain...");
+    setPage("Home");
 
     let cloudinaryUploaded=false;
 
@@ -3336,9 +3342,9 @@ function AppContent() {
         if(!photo?.uri) continue;
         setUploadStage("Photo "+(i+1)+"/"+createPhotos.length+" Cloudinary par upload ho rahi hai...");
         photoUrls.push(await uploadImageToCloudinary(photo.uri,"post-photo-"+(i+1)));
-        setUploadProgress(Math.round(((i+1)/(createPhotos.length+(selectedVideo?.uri?1:0)))*100));
+        setUploadProgress(Math.min(95,Math.round(((i+1)/(createPhotos.length+(selectedVideo?.uri?1:0)))*95)));
       }
-      setUploadProgress(100);
+      setUploadProgress(95);
       setUploadStage("Media upload ho gayi! Ab post save ho rahi hai...");
 
       let finalCoverUrl=postCoverImage||"";
@@ -3527,8 +3533,10 @@ function AppContent() {
           setOriginalVideoVolume(70);
           setUploadProgress(100);
           setUploadStage("Video review queue mein submit ho gayi.");
+          uploadFinishedSuccessfully=true;
+          setUploadFailed(false);
           await updateUploadNotification("Gen Video Live: Review pending","Aapki video checking ke liye submit ho gayi hai.");
-          showUploadToast("Post review ke liye submit ho gayi hai");
+          showUploadToast("Upload Complete · Review pending");
           return;
         }
 
@@ -3611,6 +3619,8 @@ function AppContent() {
       setOriginalVideoVolume(70);
       setUploadProgress(100);
       setUploadStage("Upload complete!");
+      uploadFinishedSuccessfully=true;
+      setUploadFailed(false);
 
       await loadPosts();
 
@@ -3621,25 +3631,28 @@ function AppContent() {
       setActiveReelIndex(0);
       setPage("Home");
       await updateUploadNotification("Gen Video Live: Upload complete","Aapki video post publish ho gayi hai.");
-      showUploadToast("Post successfully publish ho gayi hai");
+      showUploadToast("Uploaded Complete");
 
 
     } catch(error) {
       console.log("UPLOAD ERROR:",error);
-      await updateUploadNotification("Gen Video Live: Upload failed",error.message||"Upload complete nahi ho saki.");
-
-      const extra=cloudinaryUploaded
-        ? "\n\nVideo Cloudinary par upload ho chuki hai, lekin Firebase mein post save nahi hui. Database rules aur login token check karein."
-        : "";
-
-      Alert.alert(
-        "❌ Upload Failed",
-        (error.message||"Upload nahi ho saki.")+extra
-      );
+      const message=(error.message||"Upload complete nahi ho saki.")+(cloudinaryUploaded
+        ? " Video Cloudinary par upload ho chuki hai, lekin Firebase mein post save nahi hui."
+        : "");
+      setUploadFailed(true);
+      setUploadError(message);
+      setUploadStage("Upload failed");
+      setPage("Home");
+      await updateUploadNotification("Gen Video Live: Upload failed",message);
     } finally {
       setUploading(false);
-      setUploadStage("");
-      setUploadProgress(0);
+      if(uploadFinishedSuccessfully) {
+        setUploadStage("");
+        setUploadProgress(100);
+        setUploadFailed(false);
+      } else {
+        setUploadStage("Upload failed");
+      }
     }
   }
 
@@ -5412,8 +5425,9 @@ function AppContent() {
               <TextInput value={postLink} onChangeText={setPostLink} placeholder="Add link (optional)" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:10,padding:11,color:"#111",marginBottom:12}}/>
             </View>}
             {precheckRunning&&<ActivityIndicator color={C.pink} style={{marginTop:8}}/>}
+            {uploadFailed&&<Text style={{color:"#d9305f",fontSize:12,fontWeight:"800",marginTop:12}}>{uploadError||"Upload fail ho gayi. Dobara try karein."}</Text>}
             {uploading&&<View style={{backgroundColor:"#f3f3f3",padding:12,borderRadius:12,marginTop:12}}><Text style={{color:"#111",fontWeight:"800"}}>{uploadStage} · {uploadProgress}%</Text><View style={{height:8,backgroundColor:"#ddd",borderRadius:8,marginTop:8,overflow:"hidden"}}><View style={{height:8,width:`${uploadProgress}%`,backgroundColor:C.pink}}/></View></View>}
-            <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(directVideo?.uri&&videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(directVideo?.uri&&audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"↑  Post"}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>{if(!caption.trim())return Alert.alert("Description required","Video ki description likhein.");if(directVideo?.uri&&videoQualityCheckEnabled&&!videoPrecheck)return Alert.alert("Video check required","Post se pehle Video Quality Check chalayein.");if(directVideo?.uri&&audioCopyrightCheckEnabled&&!audioPrecheck)return Alert.alert("Audio check required","Post se pehle Audio / Copyright Check chalayein.");uploadVideoPost();}} disabled={uploading||precheckRunning||(!directVideo?.uri&&!createPhotos.length)} style={{height:60,borderRadius:30,backgroundColor:C.pink,alignItems:"center",justifyContent:"center",marginTop:18,opacity:uploading||precheckRunning?0.6:1}}><Text style={{color:"#fff",fontSize:19,fontWeight:"900"}}>{uploading?"Uploading...":"Uploading"}</Text></TouchableOpacity>
             <TouchableOpacity onPress={saveCurrentDraft} disabled={uploading} style={{height:50,borderRadius:25,backgroundColor:"#eee",alignItems:"center",justifyContent:"center",marginTop:10}}><Text style={{color:"#111",fontWeight:"900"}} translate>Save as Draft</Text></TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -7044,6 +7058,15 @@ function AppContent() {
       <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
+      {page==="Home"&&(uploading||uploadFailed)&&<View pointerEvents="box-none" style={{position:"absolute",top:92,right:14,zIndex:10000,elevation:30,alignItems:"center"}}>
+        <View style={{width:88,height:88,borderRadius:44,borderWidth:5,borderColor:uploadFailed?C.pink:C.magenta,backgroundColor:"#171729",alignItems:"center",justifyContent:"center",shadowColor:C.magenta,shadowOpacity:0.3,shadowRadius:10}}>
+          <Text style={{color:"#fff",fontSize:uploadFailed?15:21,fontWeight:"900"}}>{uploadFailed?"Failed":uploadProgress+"%"}</Text>
+          <Text style={{color:uploadFailed?C.pink:C.gray,fontSize:9,fontWeight:"800",marginTop:2}}>{uploadFailed?"UPLOAD":"UPLOADING"}</Text>
+        </View>
+        {uploadFailed&&<TouchableOpacity onPress={()=>{setCreateStep("post");setPage("Create");}} style={{marginTop:7,paddingHorizontal:13,paddingVertical:8,borderRadius:18,backgroundColor:C.pink}}>
+          <Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>Try Again</Text>
+        </TouchableOpacity>}
+      </View>}
       {page==="Explore"&&renderExplore()}
       {page==="Inbox"&&renderInbox()}
       {page==="Create"&&renderCreate()}
