@@ -42,3 +42,5 @@ jobs:
 # Trigger deployment for Email Admin login registration fix.
 
 # Trigger deployment after Email Admin JavaScript syntax fix.
+
+# Redeploy after Resend API key rotation.
