@@ -24,6 +24,7 @@ import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
 import WalletEngineScreen from "./WalletEngine";
 import { EditorEngineScreen } from "./src/editorEngine";
+import { enqueueBackgroundVideoUpload, getBackgroundVideoUploadStatus, retryBackgroundVideoUpload } from "./modules/background-upload/src";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -3224,6 +3225,8 @@ function AppContent() {
     setPage("Home");
 
     let cloudinaryUploaded=false;
+    let backgroundVideoUploadUri="";
+    const useNativeBackgroundUpload=Platform.OS==="android"&&!!selectedVideo?.uri&&createPhotos.length===0&&!aiSubtitlesEnabled&&!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled;
 
     try {
       lastUploadNoticeBucket=-1;
@@ -3288,6 +3291,7 @@ function AppContent() {
         if(!mixedResult) throw new Error("Selected sound wali video tayyar nahi ho saki.");
         videoUploadUri=mixedResult;
       }
+      backgroundVideoUploadUri=videoUploadUri;
 
       formData.append("file",{
         uri:videoUploadUri,
@@ -3299,8 +3303,12 @@ function AppContent() {
 
       setUploadStage("Video Cloudinary par upload ho rahi hai...");
 
-      cloudData=await uploadToCloudinary(formData);
-      cloudinaryUploaded=true;
+      if(useNativeBackgroundUpload) {
+        setUploadStage("Android background upload queue tayyar ho rahi hai...");
+      } else {
+        cloudData=await uploadToCloudinary(formData);
+        cloudinaryUploaded=true;
+      }
       // Cloudinary duration ko record karein, lekin post ko duration ki wajah se reject na karein.
       }
 
@@ -3438,7 +3446,60 @@ function AppContent() {
       let newPost=null;
       let audioLibraryToken=user.token;
 
-      if(cloudData?.secure_url) {
+      if(useNativeBackgroundUpload) {
+        setUploadStage("Android background upload service shuru ho rahi hai...");
+        const jobId=await enqueueBackgroundVideoUpload({
+          fileUri:backgroundVideoUploadUri,
+          fileName:getVideoFileName(selectedVideo),
+          cloudName:CLOUD_NAME,
+          uploadPreset:UPLOAD_PRESET,
+          databaseUrl:DATABASE_URL,
+          authToken:user.token,
+          postData:JSON.stringify(postData)
+        });
+        await AsyncStorage.setItem("genVideoLive.pendingBackgroundUpload.v1",JSON.stringify({
+          jobId,
+          selectedVideo,
+          caption,
+          postTitle,
+          privacy,
+          createdAt:Date.now()
+        }));
+        let backgroundStatus=null;
+        for(let attempt=0;attempt<3600;attempt++) {
+          backgroundStatus=await getBackgroundVideoUploadStatus(jobId);
+          if(!backgroundStatus) throw new Error("Android background upload ka status nahi mil raha.");
+          setUploadProgress(Math.max(0,Math.min(99,Number(backgroundStatus.progress||0))));
+          setUploadStage(backgroundStatus.stage||"Android background upload chal rahi hai...");
+          if(backgroundStatus.status==="completed") break;
+          if(backgroundStatus.status==="failed"||backgroundStatus.status==="cancelled") {
+            throw new Error(backgroundStatus.error||"Background upload fail ho gayi.");
+          }
+          await new Promise(resolve=>setTimeout(resolve,1500));
+        }
+        if(backgroundStatus?.status!=="completed") {
+          throw new Error("Background upload abhi pending hai. Home par progress dobara check karein.");
+        }
+        cloudData={
+          secure_url:backgroundStatus.cloudinaryUrl,
+          public_id:backgroundStatus.cloudinaryPublicId,
+          resource_type:"video",
+          format:backgroundStatus.format||"",
+          duration:Number(backgroundStatus.duration||0)
+        };
+        cloudinaryUploaded=true;
+        newPost={
+          id:backgroundStatus.postId,
+          ...postData,
+          videoUrl:backgroundStatus.cloudinaryUrl,
+          originalAudioUrl:getVideoAudioMp3Url(backgroundStatus.cloudinaryUrl),
+          cloudinaryPublicId:backgroundStatus.cloudinaryPublicId,
+          resourceType:"video",
+          format:backgroundStatus.format||"",
+          duration:Number(backgroundStatus.duration||0)
+        };
+        await AsyncStorage.removeItem("genVideoLive.pendingBackgroundUpload.v1");
+      } else if(cloudData?.secure_url) {
         setUploadStage("Login token refresh aur video verification taiyar ho rahi hai...");
         let freshUser;
         if(user.authProvider==="native") {
