@@ -296,7 +296,7 @@ class BackgroundVideoUploadWorker(
   }
 
   override suspend fun doWork(): ListenableWorker.Result {
-    val job = readJob() ?: return Result.failure()
+    val job = readJob() ?: return ListenableWorker.Result.failure()
     try {
       setForeground(foregroundInfo(job.optInt("progress", 0), "Upload queue shuru ho rahi hai..."))
       job.put("status", "uploading")
@@ -329,13 +329,13 @@ class BackgroundVideoUploadWorker(
       saveJob(job)
       val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       manager.notify(NOTIFICATION_ID, buildNotification(100, "Aapki video post publish ho gayi hai.", true))
-      return Result.success(workDataOf("jobId" to job.optString("jobId"), "postId" to postId))
+      return ListenableWorker.Result.success(workDataOf("jobId" to job.optString("jobId"), "postId" to postId))
     } catch (error: java.io.IOException) {
       job.put("status", "retrying")
       job.put("error", error.message ?: "Network issue. Dobara koshish hogi.")
       saveJob(job)
       notifyProgress(job, job.optInt("progress", 0), "Internet issue. Upload dobara try ho rahi hai...")
-      return Result.retry()
+      return ListenableWorker.Result.retry()
     } catch (error: Exception) {
       job.put("status", "failed")
       job.put("error", error.message ?: "Upload fail ho gayi.")
