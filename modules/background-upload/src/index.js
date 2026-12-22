@@ -20,3 +20,8 @@ export async function cancelBackgroundVideoUpload(jobId) {
   if (!jobId) return false;
   return native().cancelUpload(jobId);
 }
+
+export async function retryBackgroundVideoUpload(jobId, authToken) {
+  if (!jobId || !authToken) throw new Error("Upload ID aur login token zaroori hain.");
+  return native().retryUpload(jobId, authToken);
+}
