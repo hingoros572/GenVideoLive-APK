@@ -43,7 +43,7 @@ async function verifyFirebaseToken(token, apiKey) {
   // The Firebase Web API key is public client configuration. Try the Worker
   // secret first, then the exact key used by the Android app if the secret
   // was accidentally configured with a different project's key.
-  const appApiKey = "AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk";
+  const appApiKey = "AIzaSyDTMHDBTFJEAkj2YBW28_Et6SnQzb3cH1s";
   const keys = [...new Set([apiKey, appApiKey].filter(Boolean))];
   let lastCode = "UNKNOWN";
 
@@ -114,7 +114,7 @@ function emailAdminPage(apiKey) {
     <div class="card"><h3>Recent Campaigns</h3><button class="secondary" id="campaignRefresh">Refresh Status</button><div id="campaigns"></div></div>
     <button class="secondary" id="logout">Logout</button>
   </section></main><script>
-  const KEYS=[...new Set([${JSON.stringify(apiKey)},"AIzaSyCoE-u18gD7wBg20dtLBtctQbM6KHzUFtk"].filter(Boolean))];let token="",users=[];const $=id=>document.getElementById(id);
+  const KEYS=[...new Set([${JSON.stringify(apiKey)},"AIzaSyDTMHDBTFJEAkj2YBW28_Et6SnQzb3cH1s"].filter(Boolean))];let token="",users=[];const $=id=>document.getElementById(id);
   async function api(path,data){const r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
   $("loginForm").addEventListener("submit",async event=>{event.preventDefault();const b=$("loginBtn");$("loginError").textContent="Login request bheji ja rahi hai...";if(!$("email").value.trim()||!$("password").value){$("loginError").textContent="Admin email aur password dono enter karein.";return}b.disabled=true;b.textContent="Logging in...";try{let d=null,lastError="";for(const key of KEYS){const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value.trim(),password:$("password").value,returnSecureToken:true})});d=await r.json();if(r.ok)break;lastError=d.error?.message||"Login fail";if(!String(lastError).includes("API_KEY_INVALID"))throw Error(lastError)}if(!d?.idToken)throw Error(lastError||"Firebase login key configuration error.");token=d.idToken;$("login").classList.add("hidden");$("panel").classList.remove("hidden");await loadUsers();await loadCampaigns()}catch(e){$("loginError").textContent=e.message||"Login nahi ho saka."}finally{b.disabled=false;b.textContent="Login"}})
   async function loadUsers(){try{$("count").textContent="Verified users load ho rahe hain...";const d=await api("/admin/email/users");users=d.items||[];$("users").replaceChildren();for(const u of users){const label=document.createElement("label");label.className="user";const cb=document.createElement("input");cb.type="checkbox";cb.className="pick";cb.value=u.uid;const info=document.createElement("span");const name=document.createElement("strong");name.textContent=u.name||"User";const mail=document.createElement("div");mail.className="muted";mail.textContent=u.email;info.append(name,mail);label.append(cb,info);$("users").append(label)}$("count").textContent=users.length+" verified email account(s)";$("all").checked=false}catch(e){$("count").textContent=e.message}}
