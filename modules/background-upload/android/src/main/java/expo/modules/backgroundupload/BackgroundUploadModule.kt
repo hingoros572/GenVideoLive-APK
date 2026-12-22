@@ -81,6 +81,29 @@ class BackgroundUploadModule : Module() {
       JSONObject(raw).toMap()
     }
 
+    AsyncFunction("retryUpload") { jobId: String, authToken: String ->
+      val context = appContext.reactContext
+        ?: throw IllegalStateException("Android context available nahi hai.")
+      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      val raw = prefs.getString(jobId, null) ?: throw IllegalStateException("Pending upload record nahi mila.")
+      val item = JSONObject(raw)
+      item.put("authToken", authToken)
+      item.put("status", "queued")
+      item.put("error", "")
+      item.put("stage", "Upload dobara queue ho rahi hai...")
+      if (item.optString("cloudinaryUrl").isNotBlank()) item.put("progress", 95) else item.put("progress", 0)
+      prefs.edit().putString(jobId, item.toString()).commit()
+      val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+      val work = OneTimeWorkRequestBuilder<BackgroundVideoUploadWorker>()
+        .setInputData(workDataOf(KEY_JOB_ID to jobId))
+        .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .addTag("gen-live-video-upload")
+        .build()
+      WorkManager.getInstance(context).enqueueUniqueWork("gen-live-upload-$jobId", ExistingWorkPolicy.REPLACE, work)
+      true
+    }
+
     AsyncFunction("cancelUpload") { jobId: String ->
       val context = appContext.reactContext
         ?: throw IllegalStateException("Android context available nahi hai.")
