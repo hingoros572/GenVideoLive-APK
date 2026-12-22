@@ -3276,6 +3276,55 @@ function AppContent() {
     if(!caption.trim()) return Alert.alert("Caption required","Apni post ka caption likhein.");
     if(uploading) return;
 
+    // Reuse the saved native job after a permanent failure; its Cloudinary upload is not repeated.
+    const pendingBackgroundRaw=await AsyncStorage.getItem("genVideoLive.pendingBackgroundUpload.v1");
+    if(pendingBackgroundRaw) {
+      let pendingBackground=null;
+      try{pendingBackground=JSON.parse(pendingBackgroundRaw);}catch(e){}
+      if(pendingBackground?.jobId) {
+        const oldStatus=await getBackgroundVideoUploadStatus(pendingBackground.jobId);
+        if(oldStatus?.status==="failed"||oldStatus?.status==="cancelled") {
+          setUploading(true);
+          setUploadFailed(false);
+          setUploadError("");
+          setUploadProgress(Math.max(0,Number(oldStatus.progress||0)));
+          setUploadStage("Pichli upload dobara shuru ho rahi hai...");
+          setPage("Home");
+          try {
+            await retryBackgroundVideoUpload(pendingBackground.jobId,user.token);
+            let retryStatus=null;
+            for(let attempt=0;attempt<3600;attempt++) {
+              retryStatus=await getBackgroundVideoUploadStatus(pendingBackground.jobId);
+              if(!retryStatus) throw new Error("Background retry ka status nahi mil raha.");
+              setUploadProgress(Math.max(0,Math.min(99,Number(retryStatus.progress||0))));
+              setUploadStage(retryStatus.stage||"Background upload retry ho rahi hai...");
+              if(retryStatus.status==="completed") break;
+              if(retryStatus.status==="failed"||retryStatus.status==="cancelled") throw new Error(retryStatus.error||"Retry fail ho gayi.");
+              await new Promise(resolve=>setTimeout(resolve,1500));
+            }
+            if(retryStatus?.status!=="completed") throw new Error("Upload abhi pending hai. Home par progress check karein.");
+            const retryMetadata=(()=>{try{return JSON.parse(retryStatus.postData||"{}");}catch(e){return {};}})();
+            const retryPost={...retryMetadata,id:retryStatus.postId,videoUrl:retryStatus.cloudinaryUrl,originalAudioUrl:getVideoAudioMp3Url(retryStatus.cloudinaryUrl),cloudinaryPublicId:retryStatus.cloudinaryPublicId,resourceType:"video",format:retryStatus.format||"",duration:Number(retryStatus.duration||0)};
+            setPosts(old=>[retryPost,...old.filter(item=>item.id!==retryPost.id)]);
+            await AsyncStorage.removeItem("genVideoLive.pendingBackgroundUpload.v1");
+            setUploading(false);
+            setUploadProgress(100);
+            setUploadStage("");
+            setUploadFailed(false);
+            setUploadError("");
+            await loadPosts();
+            showUploadToast("Uploaded Complete");
+          } catch(retryError) {
+            setUploading(false);
+            setUploadFailed(true);
+            setUploadError(retryError?.message||"Upload retry fail ho gayi.");
+            setUploadStage("Upload failed");
+          }
+          return;
+        }
+      }
+    }
+
     // Gallery assets report duration in seconds; tolerate millisecond-based pickers too.
     const selectedDurationRaw = Number(selectedVideo?.duration || 0);
     const selectedDurationSeconds = selectedDurationRaw > 1000
