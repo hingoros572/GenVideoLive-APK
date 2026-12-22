@@ -1,12 +1,6 @@
 name: Deploy Gen Video Live Moderation Worker
 
 on:
-  push:
-    branches:
-      - feature/share-repost-inbox
-    paths:
-      - "cloudflare-moderation-worker/**"
-      - ".github/workflows/deploy-moderation-worker.yml"
   workflow_dispatch:
 
 jobs:
