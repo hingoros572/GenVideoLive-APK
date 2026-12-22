@@ -71,24 +71,29 @@ async function verifyFirebaseToken(token, apiKey) {
 async function listFirebaseAuthUsers(env, localIds) {
   const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
   const projectId = service.project_id;
-  if (!projectId) throw new Error("Firebase service account project_id missing hai.");
+  if (!projectId) throw new Error("Firebase service account JSON mein project_id missing hai.");
+  const ids = [...new Set((localIds || []).filter(id => typeof id === "string" && id))];
+  if (!ids.length) return [];
   const accessToken = await getFirebaseAdminToken(env);
   const all = [];
-  for (let i = 0; i < localIds.length; i += 100) {
+  for (let i = 0; i < ids.length; i += 100) {
     const response = await fetch(
       "https://identitytoolkit.googleapis.com/v1/projects/" +
-        encodeURIComponent(projectId) + "/accounts:batchGet",
+        encodeURIComponent(projectId) + "/accounts:lookup",
       {
         method: "POST",
         headers: {
           "Authorization": "Bearer " + accessToken,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ localId: localIds.slice(i, i + 100) })
+        body: JSON.stringify({ localId: ids.slice(i, i + 100) })
       }
     );
     const data = await readJson(response);
-    if (!response.ok) throw new Error(data.error?.message || "Firebase Auth users load nahi hue.");
+    if (!response.ok) {
+      const detail = data.error?.message || "HTTP " + response.status;
+      throw new Error("Firebase Auth lookup fail: " + detail);
+    }
     all.push(...(data.users || []));
   }
   return all;
