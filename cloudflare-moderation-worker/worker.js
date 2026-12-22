@@ -1212,7 +1212,7 @@ export default {
         const body = await readJson(request);
         const subject = String(body.subject || "").trim().slice(0, 150);
         const message = String(body.message || "").trim().slice(0, 5000);
-        const recipientIds = [...new Set((Array.isArray(body.recipientIds) ? body.recipientIds : []).map(x => String(x)).filter(x => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 100);
+        const recipientIds = [...new Set((Array.isArray(body.recipientIds) ? body.recipientIds : []).map(x => String(x)).filter(x => /^[A-Za-z0-9_-]{1,128}$/.test(x)))];
         if (!subject || !message || !recipientIds.length) return json({ error: "Subject, message aur selected users zaroori hain." }, 400);
         if (recipientIds.length > 100) return json({ error: "Ek campaign mein maximum 100 recipients select karein." }, 400);
         const profiles = await firebaseRequest(env, "users", "GET");
