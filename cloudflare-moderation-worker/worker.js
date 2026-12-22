@@ -427,7 +427,7 @@ async function getFirebaseAdminToken(env) {
   const unsigned = base64Url(JSON.stringify({alg:"RS256",typ:"JWT"})) + "." +
     base64Url(JSON.stringify({
       iss:service.client_email,
-      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/firebase.messaging",
+      scope:"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/identitytoolkit",
       aud:service.token_uri, iat:now, exp:now+3600
     }));
   const pem = service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
