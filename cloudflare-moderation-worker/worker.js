@@ -67,6 +67,56 @@ async function verifyFirebaseToken(token, apiKey) {
   throw new Error("Firebase token verify failed: " + lastCode);
 }
 
+
+async function listFirebaseAuthUsers(env, localIds) {
+  const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+  const projectId = service.project_id;
+  if (!projectId) throw new Error("Firebase service account project_id missing hai.");
+  const accessToken = await getFirebaseAdminToken(env);
+  const all = [];
+  for (let i = 0; i < localIds.length; i += 100) {
+    const response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/projects/" +
+        encodeURIComponent(projectId) + "/accounts:batchGet",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + accessToken,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ localId: localIds.slice(i, i + 100) })
+      }
+    );
+    const data = await readJson(response);
+    if (!response.ok) throw new Error(data.error?.message || "Firebase Auth users load nahi hue.");
+    all.push(...(data.users || []));
+  }
+  return all;
+}
+
+function emailAdminPage(apiKey) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live — Email Notifications</title><style>
+  *{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#10101a;color:#fff;margin:0;padding:16px}main{max-width:760px;margin:0 auto}h2{color:#ff4fc8}a{color:#ff9bc0}.card{background:#1c1c2b;border:1px solid #303047;border-radius:13px;padding:14px;margin:12px 0}input,textarea,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #44445a;border-radius:9px;font-size:15px}input,textarea,select{background:#25253a;color:#fff}textarea{min-height:130px;resize:vertical}button{background:#ff315f;color:#fff;border:0;font-weight:bold}button.secondary{background:#44445a}button:disabled{opacity:.5}.user{display:flex;gap:10px;align-items:center;padding:10px;border-bottom:1px solid #343448}.user input{width:20px;height:20px;margin:0}.muted{color:#aaa;font-size:12px}#status{color:#e7b94b;white-space:pre-wrap}.pill{display:inline-block;background:#303047;padding:4px 8px;border-radius:20px;font-size:12px}.row{display:flex;gap:8px}.row>*{flex:1}.hidden{display:none}
+  </style></head><body><main><h2>Gen Video Live — Email Notifications</h2><p class="muted">Sirf verified registered accounts. Har email alag send hoti hai; recipients ek doosre ke addresses nahi dekh sakte.</p>
+  <section id="login" class="card"><h3>Admin Login</h3><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+  <section id="panel" class="hidden">
+    <div class="card"><div class="row"><h3>Registered Users</h3><button class="secondary" id="refresh" type="button">Refresh</button></div><div id="count" class="muted">Users load nahi hue</div><label class="user"><input type="checkbox" id="all"><strong>Select All verified users</strong></label><div id="users"></div></div>
+    <div class="card"><h3>New Email</h3><input id="subject" maxlength="150" placeholder="Email subject"><textarea id="message" maxlength="5000" placeholder="Apna message likhein..."></textarea><p class="muted">Sender name: Gen Video Live. Domain verify hone tak test mode sirf admin ke apne verified email par send karega.</p><button id="send">Selected Users ko Email Bhejein</button><div id="status"></div></div>
+    <div class="card"><h3>Recent Campaigns</h3><button class="secondary" id="campaignRefresh">Refresh Status</button><div id="campaigns"></div></div>
+    <button class="secondary" id="logout">Logout</button>
+  </section></main><script>
+  const KEY=${JSON.stringify(apiKey)};let token="",users=[];const $=id=>document.getElementById(id);
+  async function api(path,data){const r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
+  $("loginBtn").onclick=async()=>{try{const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});const d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").classList.add("hidden");$("panel").classList.remove("hidden");await loadUsers();await loadCampaigns()}catch(e){$("status").textContent=e.message}}
+  async function loadUsers(){try{$("count").textContent="Verified users load ho rahe hain...";const d=await api("/admin/email/users");users=d.items||[];$("users").replaceChildren();for(const u of users){const label=document.createElement("label");label.className="user";const cb=document.createElement("input");cb.type="checkbox";cb.className="pick";cb.value=u.uid;const info=document.createElement("span");const name=document.createElement("strong");name.textContent=u.name||"User";const mail=document.createElement("div");mail.className="muted";mail.textContent=u.email;info.append(name,mail);label.append(cb,info);$("users").append(label)}$("count").textContent=users.length+" verified email account(s)";$("all").checked=false}catch(e){$("count").textContent=e.message}}
+  $("all").onchange=()=>document.querySelectorAll(".pick").forEach(x=>x.checked=$("all").checked);
+  $("refresh").onclick=loadUsers;$("campaignRefresh").onclick=loadCampaigns;
+  $("send").onclick=async()=>{const selected=[...document.querySelectorAll(".pick:checked")].map(x=>x.value);const subject=$("subject").value.trim(),message=$("message").value.trim();if(!selected.length)return $("status").textContent="Pehle kam az kam ek verified user select karein.";if(!subject||!message)return $("status").textContent="Subject aur message dono likhein.";if(!confirm(selected.length+" selected account(s) ko email bhejni hai?"))return;const b=$("send");b.disabled=true;$("status").textContent="Email campaign process ho rahi hai...";try{const d=await api("/admin/email/send",{recipientIds:selected,subject,message});$("status").textContent="Campaign complete. Sent: "+d.sent+" | Failed: "+d.failed+" | Skipped: "+d.skipped+"\nDomain verified hone tak test mode sirf admin email par send karta hai.";await loadCampaigns()}catch(e){$("status").textContent=e.message}finally{b.disabled=false}};
+  async function loadCampaigns(){try{const d=await api("/admin/email/campaigns");$("campaigns").replaceChildren();for(const c of d.items||[]){const box=document.createElement("div");box.className="card";const title=document.createElement("strong");title.textContent=c.subject||"Email campaign";const detail=document.createElement("p");detail.className="muted";detail.textContent=new Date(c.createdAt||Date.now()).toLocaleString()+" • Sent "+(c.sent||0)+" • Failed "+(c.failed||0)+" • Skipped "+(c.skipped||0);box.append(title,detail);for(const r of Object.values(c.recipients||{})){const p=document.createElement("p");p.className="muted";p.textContent=(r.email||"")+" — "+(r.status||"pending")+(r.error?": "+r.error:"");box.append(p)}$("campaigns").append(box)}}catch(e){$("campaigns").textContent=e.message}}
+  $("logout").onclick=()=>{token="";$("panel").classList.add("hidden");$("login").classList.remove("hidden");$("password").value=""};
+  </script></body></html>`;
+}
+
 function collectVisualRiskScores(value, output = [], path = "") {
   if (!value || typeof value !== "object") return output;
 
@@ -441,7 +491,7 @@ async function requireAdmin(request,env) {
 function adminPage(apiKey) {
  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Admin</title><style>
  body{font-family:Arial;background:#10101a;color:white;padding:16px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.support-link{display:block;text-align:center;text-decoration:none;background:#e7b94b;color:#10101a;font-weight:bold;padding:14px;border-radius:9px;margin:12px 0}.card{background:#1c1c2b;padding:12px;margin:12px 0;border-radius:12px}video{width:100%;max-height:350px;background:black}.actions{display:flex;gap:8px}.actions button{flex:1}.muted{background:#44445a}#status{color:#e7b94b}</style></head><body>
- <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><a class="support-link" href="/admin/security">Security Center — Threat Monitoring</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+ <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/email">Email Notifications — Send Updates</a><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><a class="support-link" href="/admin/security">Security Center — Threat Monitoring</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
  <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
  $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
@@ -506,7 +556,10 @@ const SECURITY_LIMITS = {
   "/admin/queue": { limit: 30, windowMs: 60000 },
   "/admin/review": { limit: 20, windowMs: 60000 },
   "/admin/support/threads": { limit: 20, windowMs: 60000 },
-  "/admin/support/reply": { limit: 20, windowMs: 60000 }
+  "/admin/support/reply": { limit: 20, windowMs: 60000 },
+  "/admin/email/users": { limit: 10, windowMs: 60000 },
+  "/admin/email/send": { limit: 3, windowMs: 60000 },
+  "/admin/email/campaigns": { limit: 10, windowMs: 60000 }
 };
 
 function securityPolicy(pathname) {
@@ -1118,6 +1171,97 @@ export default {
         }
         return json({ok:true,saved:true,messageId:saved.name,reply:aiReply,actionType:aiActionType,ticket});
       } catch(e) { return json({error:safeMessage(e)},400); }
+    }
+
+
+    if (request.method === "GET" && url.pathname === "/admin/email") {
+      return new Response(emailAdminPage(env.FIREBASE_API_KEY || ""), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+    if (request.method === "GET" && url.pathname === "/admin/email/users") {
+      try {
+        await requireAdmin(request, env);
+        const profiles = await firebaseRequest(env, "users", "GET");
+        const ids = Object.keys(profiles || {}).filter(uid => /^[A-Za-z0-9_-]{1,128}$/.test(uid));
+        const authUsers = await listFirebaseAuthUsers(env, ids);
+        const items = authUsers
+          .filter(u => u && u.localId && u.email && u.emailVerified === true && u.disabled !== true)
+          .map(u => ({
+            uid: u.localId,
+            email: String(u.email).slice(0, 254),
+            name: String(profiles?.[u.localId]?.username || profiles?.[u.localId]?.displayName || u.displayName || "User").slice(0, 80)
+          }))
+          .sort((a,b) => a.name.localeCompare(b.name));
+        return json({ ok: true, items, total: items.length });
+      } catch (e) { return json({ error: safeMessage(e) }, 401); }
+    }
+    if (request.method === "GET" && url.pathname === "/admin/email/campaigns") {
+      try {
+        await requireAdmin(request, env);
+        const data = await firebaseRequest(env, "adminEmailCampaigns", "GET");
+        const items = Object.entries(data || {}).map(([id, item]) => ({ id, ...item }))
+          .sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
+        return json({ ok: true, items });
+      } catch (e) { return json({ error: safeMessage(e) }, 401); }
+    }
+    if (request.method === "POST" && url.pathname === "/admin/email/send") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!env.RESEND_API_KEY) return json({ error: "Resend API key Worker secret mein configure nahi hai." }, 503);
+        const body = await readJson(request);
+        const subject = String(body.subject || "").trim().slice(0, 150);
+        const message = String(body.message || "").trim().slice(0, 5000);
+        const recipientIds = [...new Set((Array.isArray(body.recipientIds) ? body.recipientIds : []).map(x => String(x)).filter(x => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 100);
+        if (!subject || !message || !recipientIds.length) return json({ error: "Subject, message aur selected users zaroori hain." }, 400);
+        if (recipientIds.length > 100) return json({ error: "Ek campaign mein maximum 100 recipients select karein." }, 400);
+        const profiles = await firebaseRequest(env, "users", "GET");
+        const authUsers = await listFirebaseAuthUsers(env, recipientIds);
+        const authById = new Map(authUsers.map(u => [u.localId, u]));
+        const campaign = {
+          subject, createdAt: Date.now(), createdBy: env.ADMIN_UID,
+          mode: env.RESEND_FROM ? "verified-domain" : "test-only",
+          total: recipientIds.length, sent: 0, failed: 0, skipped: 0, recipients: {}
+        };
+        const saved = await firebaseRequest(env, "adminEmailCampaigns", "POST", campaign);
+        const campaignId = saved?.name;
+        if (!campaignId) throw new Error("Campaign record Firebase mein save nahi hui.");
+        let sent = 0, failed = 0, skipped = 0;
+        for (const uid of recipientIds) {
+          const authUser = authById.get(uid);
+          const email = String(authUser?.email || "").trim().toLowerCase();
+          let status = "pending", error = "";
+          if (!authUser || authUser.emailVerified !== true || authUser.disabled === true || !email) {
+            status = "skipped"; error = "Email verified nahi hai ya account unavailable hai."; skipped++;
+          } else if (!env.RESEND_FROM && email !== String(admin.email || "").toLowerCase()) {
+            status = "skipped"; error = "Domain verification se pehle Resend test mode sirf admin ke apne email ko allow karta hai."; skipped++;
+          } else if (String(profiles?.[uid]?.emailPreferences?.productUpdates) === "false") {
+            status = "skipped"; error = "User ne product update emails opt out ki hui hain."; skipped++;
+          } else {
+            try {
+              const html = "<div style=\"font-family:Arial,sans-serif;color:#171727;max-width:600px;margin:auto\"><h2 style=\"color:#ff315f\">Gen Video Live</h2><p>" +
+                message.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>") +
+                "</p><hr><small>Gen Video Live — Watch • Create • Connect</small></div>";
+              const response = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  from: env.RESEND_FROM || "Gen Video Live <onboarding@resend.dev>",
+                  to: [email], subject, html,
+                  headers: { "X-Entity-Ref-ID": campaignId + "-" + uid }
+                })
+              });
+              const result = await readJson(response);
+              if (!response.ok) throw new Error(result.message || result.name || "Resend delivery request fail hui.");
+              status = "sent"; sent++;
+            } catch (e) { status = "failed"; error = String(e?.message || e).slice(0, 250); failed++; }
+          }
+          campaign.recipients[uid] = { email, status, error, updatedAt: Date.now() };
+          await firebaseRequest(env, "adminEmailCampaigns/" + campaignId + "/recipients/" + uid, "PUT", campaign.recipients[uid]);
+          await firebaseRequest(env, "adminEmailCampaigns/" + campaignId, "PATCH", { sent, failed, skipped });
+        }
+        return json({ ok: true, campaignId, sent, failed, skipped, total: recipientIds.length });
+      } catch (e) { return json({ error: safeMessage(e) }, 400); }
     }
 
     if(request.method==="GET" && url.pathname==="/admin/support/threads") {
