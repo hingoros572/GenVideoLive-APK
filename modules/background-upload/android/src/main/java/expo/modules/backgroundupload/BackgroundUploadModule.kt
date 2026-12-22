@@ -251,7 +251,7 @@ class BackgroundVideoUploadWorker(
     output.close()
     val code = connection.responseCode
     val responseStream = if (code in 200..299) connection.inputStream else connection.errorStream
-    val responseText = responseStream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
+    val responseText = responseStream?.bufferedReader()?.use { it.readText() } ?: ""
     connection.disconnect()
     if (code !in 200..299) {
       if (code == 429 || code >= 500) throw java.io.IOException("Cloudinary temporary error ($code).")
