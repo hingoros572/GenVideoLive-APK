@@ -20,6 +20,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: feature/share-repost-inbox
+      - name: Configure Resend API secret
+        working-directory: cloudflare-moderation-worker
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+        run: |
+          if [ -z "$RESEND_API_KEY" ]; then echo "RESEND_API_KEY GitHub Actions secret missing hai"; exit 1; fi
+          printf "%s" "$RESEND_API_KEY" | npx --yes wrangler@latest secret put RESEND_API_KEY --config wrangler.toml
+          if [ -n "$RESEND_FROM" ]; then printf "%s" "$RESEND_FROM" | npx --yes wrangler@latest secret put RESEND_FROM --config wrangler.toml; fi
       - name: Deploy Worker
         uses: cloudflare/wrangler-action@v4
         with:
