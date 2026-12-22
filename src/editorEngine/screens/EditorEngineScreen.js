@@ -332,7 +332,7 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
       <View style={styles.header}>
         <TouchableOpacity onPress={onClose} style={styles.headerButton}><Text style={styles.headerText}>‹</Text></TouchableOpacity>
         <Text style={styles.heading}>VIDEO EDITOR</Text>
-        <TouchableOpacity onPress={handleExport} style={styles.exportButton}><Text style={styles.exportText}>Export</Text></TouchableOpacity>
+        <TouchableOpacity onPress={handleExport} style={styles.exportButton}><Text style={styles.exportText}>Next</Text></TouchableOpacity>
       </View>
 
       <View style={styles.previewArea}>
