@@ -38,3 +38,5 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: cloudflare-moderation-worker
           command: deploy
+
+# Trigger deployment for Email Admin login registration fix.
