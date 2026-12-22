@@ -94,6 +94,15 @@ async function listFirebaseAuthUsers(env, localIds) {
   return all;
 }
 
+async function emailUnsubscribeSignature(env, uid) {
+  const keyMaterial = String(env.FIREBASE_SERVICE_ACCOUNT_JSON || "");
+  if (!keyMaterial) throw new Error("Email unsubscribe signing key missing hai.");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(keyMaterial),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(uid)));
+  return [...bytes].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
 function emailAdminPage(apiKey) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live — Email Notifications</title><style>
   *{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#10101a;color:#fff;margin:0;padding:16px}main{max-width:760px;margin:0 auto}h2{color:#ff4fc8}a{color:#ff9bc0}.card{background:#1c1c2b;border:1px solid #303047;border-radius:13px;padding:14px;margin:12px 0}input,textarea,select,button{width:100%;padding:12px;margin:6px 0;border:1px solid #44445a;border-radius:9px;font-size:15px}input,textarea,select{background:#25253a;color:#fff}textarea{min-height:130px;resize:vertical}button{background:#ff315f;color:#fff;border:0;font-weight:bold}button.secondary{background:#44445a}button:disabled{opacity:.5}.user{display:flex;gap:10px;align-items:center;padding:10px;border-bottom:1px solid #343448}.user input{width:20px;height:20px;margin:0}.muted{color:#aaa;font-size:12px}#status{color:#e7b94b;white-space:pre-wrap}.pill{display:inline-block;background:#303047;padding:4px 8px;border-radius:20px;font-size:12px}.row{display:flex;gap:8px}.row>*{flex:1}.hidden{display:none}
@@ -559,7 +568,8 @@ const SECURITY_LIMITS = {
   "/admin/support/reply": { limit: 20, windowMs: 60000 },
   "/admin/email/users": { limit: 10, windowMs: 60000 },
   "/admin/email/send": { limit: 3, windowMs: 60000 },
-  "/admin/email/campaigns": { limit: 10, windowMs: 60000 }
+  "/admin/email/campaigns": { limit: 10, windowMs: 60000 },
+  "/email/unsubscribe": { limit: 10, windowMs: 60000 }
 };
 
 function securityPolicy(pathname) {
@@ -1174,6 +1184,20 @@ export default {
     }
 
 
+    if (request.method === "GET" && url.pathname === "/email/unsubscribe") {
+      try {
+        const uid = String(url.searchParams.get("uid") || "");
+        const signature = String(url.searchParams.get("sig") || "");
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !signature) return new Response("Unsubscribe link invalid hai.", { status: 400 });
+        const expected = await emailUnsubscribeSignature(env, uid);
+        if (signature.length !== expected.length) return new Response("Unsubscribe link invalid hai.", { status: 403 });
+        let diff = 0;
+        for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+        if (diff !== 0) return new Response("Unsubscribe link invalid hai.", { status: 403 });
+        await firebaseRequest(env, "users/" + uid + "/emailPreferences", "PATCH", { productUpdates: false, updatedAt: Date.now() });
+        return new Response("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Unsubscribed</title><body style=\"font-family:Arial;background:#10101a;color:white;padding:32px;text-align:center\"><h2 style=\"color:#ff4fc8\">Gen Video Live</h2><p>Aap product update emails se unsubscribe ho gaye hain.</p></body>", { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      } catch (e) { return new Response("Unsubscribe process nahi ho saka.", { status: 500 }); }
+    }
     if (request.method === "GET" && url.pathname === "/admin/email") {
       return new Response(emailAdminPage(env.FIREBASE_API_KEY || ""), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
@@ -1239,9 +1263,10 @@ export default {
             status = "skipped"; error = "User ne product update emails opt out ki hui hain."; skipped++;
           } else {
             try {
+              const unsubscribeUrl = new URL("/email/unsubscribe?uid=" + encodeURIComponent(uid) + "&sig=" + await emailUnsubscribeSignature(env, uid), request.url).toString();
               const html = "<div style=\"font-family:Arial,sans-serif;color:#171727;max-width:600px;margin:auto\"><h2 style=\"color:#ff315f\">Gen Video Live</h2><p>" +
                 message.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>") +
-                "</p><hr><small>Gen Video Live — Watch • Create • Connect</small></div>";
+                "</p><hr><small>Gen Video Live — Watch • Create • Connect<br><a href=\"" + unsubscribeUrl + "\">Unsubscribe from product update emails</a></small></div>";
               const response = await fetch("https://api.resend.com/emails", {
                 method: "POST",
                 headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
