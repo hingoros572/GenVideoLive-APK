@@ -3369,7 +3369,7 @@ function AppContent() {
         } catch(subtitleError) {
           aiSubtitleStatus="failed";
           console.log("AI SUBTITLES:",subtitleError?.message||subtitleError);
-          Alert.alert("AI Subtitles","Video publish ho jayegi, lekin AI subtitles tayyar nahi ho sake. Aap baad mein dobara try kar sakte hain.");
+          Alert.alert("AI Subtitles","Video publish ho jayegi, lekin subtitles nahi ban sake. Error: "+String(subtitleError?.message||"Unknown error").slice(0,220));
         }
       }
 
