@@ -602,11 +602,12 @@ function SpinningDisc({ avatarUrl, isPlaying=true }) {
 
 // REEL CARD
 function ReelCard({
-  reel,height,liked,saved,following,isActive,autoplayEnabled=true,showViews=true,likeCount,commentCount=0,saveCount=0,shareCount=0,repostCount=0,reposted=false,
-  onLike,onDoubleLike,onSave,onFollow,onComment,onCommentLongPress,onQuickReaction,onShare,onRepost,onSound,onOpenProfile,isOwner,onDelete
+  reel,height,liked,saved,following,isActive,autoplayEnabled=true,guestMode=false,showViews=true,likeCount,commentCount=0,saveCount=0,shareCount=0,repostCount=0,reposted=false,
+  onLike,onDoubleLike,onSave,onFollow,onComment,onCommentLongPress,onQuickReaction,onShare,onRepost,onSound,onOpenProfile,onOpenVideo,isOwner,onDelete
 }) {
   const lastTapRef = useRef(0);
   const touchStartRef = useRef(null);
+  const guestTapTimerRef = useRef(null);
   const heartScale = useRef(new Animated.Value(0.35)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const [showReactionPicker,setShowReactionPicker] = useState(false);
@@ -614,12 +615,12 @@ function ReelCard({
   useEffect(() => {
     let cancelled = false;
     setCachedVideoUri("");
-    if (!reel.videoUrl || !isActive) return () => { cancelled = true; };
+    if (!reel.videoUrl || !isActive || guestMode) return () => { cancelled = true; };
     getCachedReelVideo(reel.videoUrl).then(uri => {
       if (!cancelled && uri) setCachedVideoUri(uri);
     });
     return () => { cancelled = true; };
-  }, [reel.videoUrl,isActive]);
+  }, [reel.videoUrl,isActive,guestMode]);
 
   const [captionTime,setCaptionTime] = useState(0);
   const [viewerSubtitleSegments,setViewerSubtitleSegments] = useState([]);
@@ -663,7 +664,8 @@ function ReelCard({
     const now = Date.now();
     if (now-lastTapRef.current < 320) {
       lastTapRef.current = 0;
-      onDoubleLike?.();
+      if(guestTapTimerRef.current) { clearTimeout(guestTapTimerRef.current); guestTapTimerRef.current=null; }
+      if(!guestMode) onDoubleLike?.();
       heartScale.setValue(0.35);
       heartOpacity.setValue(1);
       Animated.sequence([
@@ -675,6 +677,10 @@ function ReelCard({
       ]).start();
     } else {
       lastTapRef.current = now;
+      if(guestMode && reel.videoUrl) {
+        if(guestTapTimerRef.current) clearTimeout(guestTapTimerRef.current);
+        guestTapTimerRef.current=setTimeout(()=>{guestTapTimerRef.current=null;onOpenVideo?.();},340);
+      }
     }
   }
 
@@ -5279,7 +5285,8 @@ function AppContent() {
                   height={reelHeight}
                   showViews={false}
                   isActive={page==="Home"&&index===activeReelIndex}
-                  autoplayEnabled={!dataSaver&&autoPlayVideos}
+                  autoplayEnabled={!guestMode&&!dataSaver&&autoPlayVideos}
+                  guestMode={guestMode}
                   liked={!!liked[reel.id]}
                   saved={!!saved[reel.id]}
                   likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
@@ -5299,6 +5306,7 @@ function AppContent() {
                   onRepost={()=>toggleRepost(reel)}
                   onSound={()=>openSound(reel)}
                   onOpenProfile={openUserProfile}
+                  onOpenVideo={()=>{if(guestMode&&reel.videoUrl)setPlayingPost(reel);}}
                   isOwner={reel.ownerId===user?.id}
                   onDelete={()=>openVideoDetails(reel)}
                 />
@@ -6672,6 +6680,7 @@ function AppContent() {
           reel={reel}
           height={SCREEN_HEIGHT-58}
           isActive={true}
+          guestMode={guestMode}
           liked={!!liked[reel.id]}
           saved={!!saved[reel.id]}
           likeCount={likeCounts[reel.id]??Number(reel.likes||0)}
