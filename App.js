@@ -5225,7 +5225,6 @@ function AppContent() {
               </View>
             </View>
           </View>
-          {!user&&<TouchableOpacity onPress={()=>{setGuestMode(true);setPage("Home");setFeedTab("For You");}} style={{alignSelf:"center",paddingVertical:12,paddingHorizontal:18,marginTop:8}}><Text style={{color:"#ff4fc8",fontSize:14,fontWeight:"700"}}>Continue as Guest • Watch Public Videos</Text></TouchableOpacity>}
           <Text style={authDesign.footer}>Urdu • English</Text>
         </ScrollView>
       </KeyboardAvoidingView>
