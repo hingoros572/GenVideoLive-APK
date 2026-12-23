@@ -607,6 +607,7 @@ function supportAdminPage(apiKey) {
 
 const SECURITY_LIMITS = {
   "/moderate": { limit: 5, windowMs: 60000 },
+  "/media/b2/upload-target": { limit: 20, windowMs: 60000 },
   "/help/chat": { limit: 12, windowMs: 60000 },
   "/help/history": { limit: 40, windowMs: 60000 },
   "/push/send": { limit: 30, windowMs: 60000 },
@@ -794,6 +795,63 @@ export default {
 
 
 
+
+    // Backblaze B2: issue short-lived upload credentials only to authenticated app users.
+    // The permanent B2 application key never leaves this Worker.
+    if (request.method === "POST" && url.pathname === "/media/b2/upload-target") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!token) return json({ error: "Login required." }, 401);
+        const account = await verifyFirebaseToken(token, env.FIREBASE_API_KEY);
+        const appKeyId = String(env.B2_APPLICATION_KEY_ID || "");
+        const appKey = String(env.B2_APPLICATION_KEY || "");
+        const bucketId = String(env.B2_BUCKET_ID || "");
+        const bucketName = String(env.B2_BUCKET_NAME || "");
+        if (!appKeyId || !appKey || !bucketId || !bucketName) {
+          return json({ error: "Backblaze B2 abhi configure nahi hua. Admin ko B2 secrets aur bucket details set karni hongi.", code: "B2_NOT_CONFIGURED" }, 503);
+        }
+        const body = await readJson(request);
+        const category = String(body.category || "video");
+        if (!["video", "story", "image"].includes(category)) return json({ error: "Media category invalid." }, 400);
+        const contentType = String(body.contentType || "").toLowerCase().slice(0, 100);
+        const allowedType = category === "image"
+          ? /^image\/(jpeg|png|webp|gif)$/.test(contentType)
+          : /^video\/(mp4|quicktime|webm|3gpp|x-m4v)$/.test(contentType);
+        if (!allowedType) return json({ error: "Is media type ki upload ijazat nahi hai." }, 415);
+        const extension = String(body.extension || (category === "image" ? "jpg" : "mp4")).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
+        const objectName = "users/" + account.localId + "/" + category + "s/" + crypto.randomUUID() + "." + (extension || (category === "image" ? "jpg" : "mp4"));
+        const basic = btoa(appKeyId + ":" + appKey);
+        const authResponse = await fetch("https://api.backblazeb2.com/b2api/v4/b2_authorize_account", {
+          headers: { "Authorization": "Basic " + basic }
+        });
+        const authData = await readJson(authResponse);
+        if (!authResponse.ok || !authData.authorizationToken || !authData.apiInfo?.storageApi?.apiUrl) {
+          throw new Error("Backblaze authorization fail: " + (authData.message || authData.code || authResponse.status));
+        }
+        const storageApi = authData.apiInfo.storageApi;
+        const targetResponse = await fetch(storageApi.apiUrl + "/b2api/v4/b2_get_upload_url?bucketId=" + encodeURIComponent(bucketId), {
+          headers: { "Authorization": authData.authorizationToken }
+        });
+        const targetData = await readJson(targetResponse);
+        if (!targetResponse.ok || !targetData.uploadUrl || !targetData.authorizationToken) {
+          throw new Error("Backblaze upload target nahi mila: " + (targetData.message || targetData.code || targetResponse.status));
+        }
+        const downloadUrl = String(storageApi.downloadUrl || "").replace(/\/$/, "");
+        const publicUrl = downloadUrl + "/file/" + encodeURIComponent(bucketName) + "/" + objectName.split("/").map(encodeURIComponent).join("/");
+        return json({
+          ok: true,
+          provider: "backblaze_b2",
+          fileName: objectName,
+          contentType,
+          uploadUrl: targetData.uploadUrl,
+          uploadAuthorizationToken: targetData.authorizationToken,
+          publicUrl
+        });
+      } catch (error) {
+        return json({ error: safeMessage(error) }, 400);
+      }
+    }
 
     // AI Calling Agent: authenticated user configuration, access requests and provider-neutral inbox.
     if (request.method === "GET" && url.pathname === "/ai-agent/config") {
