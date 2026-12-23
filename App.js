@@ -1048,6 +1048,7 @@ function AppContent() {
   const [aiCallRequesting,setAiCallRequesting] = useState(false);
   const [aiCallError,setAiCallError] = useState("");
   const [page,setPage] = useState("Home");
+  const [pendingSharedVideoId,setPendingSharedVideoId] = useState("");
   const [liveReturnPage,setLiveReturnPage] = useState("Home");
   const [musicLibraryReturnPage,setMusicLibraryReturnPage] = useState("Create");
   const [feedTab,setFeedTab] = useState("For You");
@@ -2438,6 +2439,40 @@ function AppContent() {
       loadBlockedUsers();
     }
   },[user]);
+
+  // Open permanent Gen Video Live video links received from WhatsApp, browsers and other apps.
+  useEffect(()=>{
+    let active=true;
+    const handleIncomingUrl=(incomingUrl)=>{
+      if(!incomingUrl) return;
+      try {
+        const parsed=new URL(incomingUrl);
+        if(parsed.hostname.toLowerCase()!=="genvideolive.online") return;
+        const match=parsed.pathname.match(/^\\/video\\/([^/]+)\\/?$/);
+        if(match) setPendingSharedVideoId(decodeURIComponent(match[1]));
+      } catch(error) {
+        console.log("SHARE LINK:",error?.message||error);
+      }
+    };
+    Linking.getInitialURL().then(url=>{if(active)handleIncomingUrl(url);}).catch(()=>{});
+    const subscription=Linking.addEventListener("url",event=>handleIncomingUrl(event?.url));
+    return ()=>{active=false;subscription?.remove?.();};
+  },[]);
+
+  useEffect(()=>{
+    if(!pendingSharedVideoId||!user?.id||!Array.isArray(posts)||!posts.length) return;
+    const sharedPost=posts.find(item=>String(item.id)===String(pendingSharedVideoId));
+    if(!sharedPost) return;
+    setPendingSharedVideoId("");
+    if(String(sharedPost.privacy||"Public").toLowerCase()!=="public") {
+      Alert.alert("Video unavailable","Yeh video public sharing ke liye available nahi hai.");
+      return;
+    }
+    setSelectedVideoDetails(sharedPost);
+    setVideoDetailsReturnPage("Home");
+    setPlayingPost(null);
+    setPage("VideoDetails");
+  },[pendingSharedVideoId,user?.id,posts]);
 
   useEffect(()=>{
     setActiveReelIndex(0);
