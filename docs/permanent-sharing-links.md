@@ -8,7 +8,7 @@ Profile permalinks are keyed only by the immutable Firebase Authentication UID (
 - Video: `https://genvideolive.online/video/{FIREBASE_POST_KEY}`
 - Story: `https://genvideolive.online/story/{FIREBASE_STORY_KEY}`
 
-The host is centralized in `src/sharing/permalink.js` so it can be changed in one place if the final verified domain differs.
+The host is read from `EXPO_PUBLIC_SHARE_BASE_URL`; it is deliberately not guessed or hardcoded. The actual primary domain must be confirmed and configured before share buttons are switched to these URLs.
 
 ## Required resolver behavior
 1. Android App Links open the matching profile/video/story in Gen Video Live when installed.
@@ -20,7 +20,7 @@ The host is centralized in `src/sharing/permalink.js` so it can be changed in on
 7. Story URLs use immutable story keys. Expired stories must show an unavailable/expired page rather than another user's content.
 
 ## Implementation status
-- [x] Central URL builders and strict route parser added.
+- [x] Central URL builders and strict route parser added; base domain is environment-configured and fails closed when missing.
 - [ ] Connect profile Share button and copy-link action.
 - [ ] Connect video Share and Copy link actions (replace raw Cloudinary URLs).
 - [ ] Implement story IDs and story sharing if/when story publishing exists in this branch.
