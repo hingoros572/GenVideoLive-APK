@@ -81,6 +81,29 @@ async function getViewerSubtitleSegments(postKey, sourceSegments, targetLanguage
   try{return await task;}finally{VIDEO_SUBTITLE_TRANSLATION_PENDING.delete(key);}
 }
 
+const VIDEO_DESCRIPTION_TRANSLATION_CACHE = new Map();
+const VIDEO_DESCRIPTION_TRANSLATION_PENDING = new Map();
+async function getViewerVideoDescription(postKey, description, targetLanguage) {
+  const source = String(description || "").trim();
+  if (!source || !targetLanguage) return source;
+  const key = String(postKey || "video") + "::" + targetLanguage;
+  if (VIDEO_DESCRIPTION_TRANSLATION_CACHE.has(key)) return VIDEO_DESCRIPTION_TRANSLATION_CACHE.get(key);
+  if (VIDEO_DESCRIPTION_TRANSLATION_PENDING.has(key)) return VIDEO_DESCRIPTION_TRANSLATION_PENDING.get(key);
+  const task = (async () => {
+    const response = await fetch(AI_TRANSCRIBE_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "translate-description", language: targetLanguage, description: source })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !String(data.description || "").trim()) throw new Error(data?.error || "Video description translate nahi ho saki.");
+    VIDEO_DESCRIPTION_TRANSLATION_CACHE.set(key, data.description);
+    return data.description;
+  })();
+  VIDEO_DESCRIPTION_TRANSLATION_PENDING.set(key, task);
+  try { return await task; } finally { VIDEO_DESCRIPTION_TRANSLATION_PENDING.delete(key); }
+}
+
 // Cloudinary se uploaded video ka audio-only MP3 delivery URL banayein.
 function getVideoAudioMp3Url(videoUrl) {
   if(!videoUrl || typeof videoUrl!=="string" || !videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) return "";
@@ -606,6 +629,23 @@ function ReelCard({
   const [subtitleTranslationError,setSubtitleTranslationError] = useState(false);
   const viewerLanguage=ACTIVE_APP_LANGUAGE||"English";
   const originalSubtitleSegments=Array.isArray(reel.originalSubtitles)?reel.originalSubtitles:(Array.isArray(reel.subtitles)?reel.subtitles:[]);
+  const [viewerAiDescription,setViewerAiDescription]=useState("");
+  const [descriptionTranslationLanguage,setDescriptionTranslationLanguage]=useState("");
+  useEffect(()=>{
+    let cancelled=false;
+    const source=String(reel.aiDescription||"").trim();
+    if(!isActive || !source) return ()=>{cancelled=true;};
+    if(reel.aiDescriptionLanguage && String(reel.aiDescriptionLanguage).toLowerCase()===viewerLanguage.toLowerCase()) {
+      setViewerAiDescription(source);
+      setDescriptionTranslationLanguage(viewerLanguage);
+      return ()=>{cancelled=true;};
+    }
+    if(descriptionTranslationLanguage===viewerLanguage && viewerAiDescription) return ()=>{cancelled=true;};
+    getViewerVideoDescription(reel.id||reel.videoUrl,source,viewerLanguage)
+      .then(result=>{if(!cancelled){setViewerAiDescription(result);setDescriptionTranslationLanguage(viewerLanguage);}})
+      .catch(error=>{console.log("AI DESCRIPTION TRANSLATION:",error?.message||error);if(!cancelled){setViewerAiDescription(source);setDescriptionTranslationLanguage(viewerLanguage);}});
+    return ()=>{cancelled=true;};
+  },[isActive,reel.id,reel.videoUrl,reel.aiDescription,reel.aiDescriptionLanguage,viewerLanguage]);
   useEffect(()=>{
     let cancelled=false;
     if(!isActive || !reel.aiSubtitlesEnabled || reel.aiSubtitleStatus!=="ready" || !originalSubtitleSegments.length) return ()=>{cancelled=true;};
@@ -727,6 +767,7 @@ function ReelCard({
         {!!reel.repostedByUsername&&<Text style={styles.repostAttribution}>↻ Reposted by @{reel.repostedByUsername}</Text>}
         <TouchableOpacity onPress={()=>onOpenProfile?.(reel.ownerId)} disabled={!reel.ownerId}><Text style={styles.creatorName}>@{reel.creator||"Creator"}</Text></TouchableOpacity>
         <TranslatableText text={reel.caption||""} style={styles.caption}/>
+        {!!reel.aiDescription&&<Text style={[styles.caption,{marginTop:5,opacity:0.88}]}>{descriptionTranslationLanguage===viewerLanguage&&viewerAiDescription?viewerAiDescription:reel.aiDescription}</Text>}
         <TouchableOpacity style={styles.audioLine} onPress={onSound} activeOpacity={0.85}>
           <Text style={styles.musicNote} translate>♫</Text>
           <Text style={styles.music} numberOfLines={1}>
@@ -3642,7 +3683,7 @@ function AppContent() {
         soundSourceCreatorId:selectedSound?(allReels.find(item=>item.id===soundSourcePostId)?.ownerId||""):"",
         selectedSoundVolume:selectedSound?selectedSoundVolume:0,
         originalVideoVolume:selectedSound?0:100,
-        hashtags:postHashtags.trim(),
+        hashtags:postHashtags.trim() || (Array.isArray(aiVideoAnalysis?.hashtags)?aiVideoAnalysis.hashtags.join(" "):""),
         mention:postMention.trim(),
         postLocation:postLocation.trim(),
         link:postLink.trim(),
