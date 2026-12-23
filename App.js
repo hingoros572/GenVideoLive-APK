@@ -629,23 +629,6 @@ function ReelCard({
   const [subtitleTranslationError,setSubtitleTranslationError] = useState(false);
   const viewerLanguage=ACTIVE_APP_LANGUAGE||"English";
   const originalSubtitleSegments=Array.isArray(reel.originalSubtitles)?reel.originalSubtitles:(Array.isArray(reel.subtitles)?reel.subtitles:[]);
-  const [viewerAiDescription,setViewerAiDescription]=useState("");
-  const [descriptionTranslationLanguage,setDescriptionTranslationLanguage]=useState("");
-  useEffect(()=>{
-    let cancelled=false;
-    const source=String(reel.aiDescription||"").trim();
-    if(!isActive || !source) return ()=>{cancelled=true;};
-    if(reel.aiDescriptionLanguage && String(reel.aiDescriptionLanguage).toLowerCase()===viewerLanguage.toLowerCase()) {
-      setViewerAiDescription(source);
-      setDescriptionTranslationLanguage(viewerLanguage);
-      return ()=>{cancelled=true;};
-    }
-    if(descriptionTranslationLanguage===viewerLanguage && viewerAiDescription) return ()=>{cancelled=true;};
-    getViewerVideoDescription(reel.id||reel.videoUrl,source,viewerLanguage)
-      .then(result=>{if(!cancelled){setViewerAiDescription(result);setDescriptionTranslationLanguage(viewerLanguage);}})
-      .catch(error=>{console.log("AI DESCRIPTION TRANSLATION:",error?.message||error);if(!cancelled){setViewerAiDescription(source);setDescriptionTranslationLanguage(viewerLanguage);}});
-    return ()=>{cancelled=true;};
-  },[isActive,reel.id,reel.videoUrl,reel.aiDescription,reel.aiDescriptionLanguage,viewerLanguage]);
   useEffect(()=>{
     let cancelled=false;
     if(!isActive || !reel.aiSubtitlesEnabled || reel.aiSubtitleStatus!=="ready" || !originalSubtitleSegments.length) return ()=>{cancelled=true;};
@@ -766,8 +749,7 @@ function ReelCard({
       <View style={styles.reelBottom}>
         {!!reel.repostedByUsername&&<Text style={styles.repostAttribution}>↻ Reposted by @{reel.repostedByUsername}</Text>}
         <TouchableOpacity onPress={()=>onOpenProfile?.(reel.ownerId)} disabled={!reel.ownerId}><Text style={styles.creatorName}>@{reel.creator||"Creator"}</Text></TouchableOpacity>
-        <TranslatableText text={reel.caption||""} style={styles.caption}/>
-        {!!reel.aiDescription&&<Text style={[styles.caption,{marginTop:5,opacity:0.88}]}>{descriptionTranslationLanguage===viewerLanguage&&viewerAiDescription?viewerAiDescription:reel.aiDescription}</Text>}
+        {!!reel.caption&&<Text style={styles.caption}>{reel.caption}</Text>}
         <TouchableOpacity style={styles.audioLine} onPress={onSound} activeOpacity={0.85}>
           <Text style={styles.musicNote} translate>♫</Text>
           <Text style={styles.music} numberOfLines={1}>
