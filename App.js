@@ -42,6 +42,7 @@ const HELP_CHAT_API_URL = "https://gen-video-live-moderation.sijawalk333.workers
 const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const AI_TRANSCRIBE_API_URL = "https://gen-live-background-api.vercel.app/api/transcribe";
+const AI_ANALYZE_API_URL = "https://gen-live-background-api.vercel.app/api/analyze";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
 const GEN_VIDEO_SHARE_DOMAIN = "https://genvideolive.online";
 function getGenVideoShareUrl(type, id) {
@@ -3572,7 +3573,7 @@ function AppContent() {
           const transcriptResponse=await fetch(AI_TRANSCRIBE_API_URL,{
             method:"POST",
             headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({url:getVideoAudioMp3Url(cloudData.secure_url)||cloudData.secure_url})
+            body:JSON.stringify({url:cloudData.secure_url})
           });
           const transcriptData=await transcriptResponse.json().catch(()=>({}));
           if(!transcriptResponse.ok || !Array.isArray(transcriptData.segments)) {
@@ -3586,6 +3587,31 @@ function AppContent() {
           aiSubtitleStatus="failed";
           console.log("AI SUBTITLES:",subtitleError?.message||subtitleError);
           Alert.alert("AI Subtitles","Video publish ho jayegi, lekin subtitles nahi ban sake. Error: "+String(subtitleError?.message||"Unknown error").slice(0,220));
+        }
+      }
+
+      let aiVideoAnalysis=null;
+      let aiVideoAnalysisStatus="off";
+      if(cloudData?.secure_url && (cloudData.resource_type==="video" || selectedVideo?.uri)) {
+        try {
+          setUploadStage("AI poori video ke scenes, objects aur description analyze kar raha hai...");
+          const analysisResponse=await fetch(AI_ANALYZE_API_URL,{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({url:cloudData.secure_url})
+          });
+          const analysisData=await analysisResponse.json().catch(()=>({}));
+          if(!analysisResponse.ok || !String(analysisData.description||"").trim()) {
+            throw new Error(analysisData?.error||"Video analysis nahi ho saki.");
+          }
+          aiVideoAnalysis=analysisData;
+          aiVideoAnalysisStatus="ready";
+          if(!postHashtags.trim() && Array.isArray(analysisData.hashtags)) {
+            setPostHashtags(analysisData.hashtags.join(" "));
+          }
+        } catch(analysisError) {
+          aiVideoAnalysisStatus="failed";
+          console.log("AI VIDEO ANALYSIS:",analysisError?.message||analysisError);
         }
       }
 
@@ -3630,6 +3656,15 @@ function AppContent() {
         aiSubtitleDetectedLanguage,
         originalSubtitles:aiSubtitleSegments,
         subtitles:aiSubtitleSegments,
+        aiVideoAnalysisStatus,
+        aiDescription:aiVideoAnalysis?.description||"",
+        aiDescriptionTitle:aiVideoAnalysis?.title||"",
+        aiDescriptionLanguage:aiVideoAnalysis?.detectedLanguage||null,
+        aiDetectedObjects:Array.isArray(aiVideoAnalysis?.objects)?aiVideoAnalysis.objects:[],
+        aiDetectedActivities:Array.isArray(aiVideoAnalysis?.activities)?aiVideoAnalysis.activities:[],
+        aiDetectedScenes:Array.isArray(aiVideoAnalysis?.scenes)?aiVideoAnalysis.scenes:[],
+        aiSuggestedHashtags:Array.isArray(aiVideoAnalysis?.hashtags)?aiVideoAnalysis.hashtags:[],
+        aiContentSignals:Array.isArray(aiVideoAnalysis?.contentSignals)?aiVideoAnalysis.contentSignals:[],
         copyrightCheckEnabled:!!audioCopyrightCheckEnabled,
         videoQualityCheckEnabled:!!videoQualityCheckEnabled,
         videoQualityCheckResult:videoQualityCheckEnabled?{
