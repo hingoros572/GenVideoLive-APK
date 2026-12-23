@@ -1438,6 +1438,7 @@ function AppContent() {
                 authProvider:"native"
               };
               if(active) {
+                setGuestMode(false);
                 setUser(restoredUser);
                 setUsername(saved.username||saved.email?.split("@")[0]||"User");
                 setEditUsername(saved.username||saved.email?.split("@")[0]||"User");
@@ -1465,6 +1466,7 @@ function AppContent() {
               refreshToken:data.refresh_token||saved.refreshToken
             };
             if(active) {
+              setGuestMode(false);
               setUser(restoredUser);
               setUsername(saved.username||saved.email?.split("@")[0]||"User");
               setEditUsername(saved.username||saved.email?.split("@")[0]||"User");
@@ -1646,6 +1648,7 @@ function AppContent() {
       } catch(storageError) {
         console.log("SESSION SAVE ERROR:",storageError.message);
       }
+      setGuestMode(false);
       setUser(signedInUser);
       setUsername(finalUsername);
       setEditUsername(finalUsername);
@@ -1740,6 +1743,7 @@ function AppContent() {
       ...signedInUser,
       username:finalUsername
     }));
+    setGuestMode(false);
     setUser(signedInUser);
     setUsername(finalUsername);
     setEditUsername(finalUsername);
@@ -2337,7 +2341,7 @@ function AppContent() {
   }
 
   async function toggleRepost(reel) {
-    if(!user?.token)return Alert.alert("Login required","Pehle login karein.");
+    if(!user?.token){Alert.alert("Login required","Repost karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(!reel?.id||!reel?.videoUrl)return;
     if(reel.ownerId===user.id)return Alert.alert("Repost","Apni video ko repost nahi kar sakte.");
     const exists=!!myReposts[reel.id],record={postId:reel.id,originalOwnerId:reel.ownerId||"",reposterId:user.id,reposterUsername:username||"User",createdAt:Date.now()};
@@ -4042,6 +4046,7 @@ function AppContent() {
           await AsyncStorage.removeItem(SESSION_STORAGE_KEY).catch(error=>console.log("SESSION CLEAR ERROR:",error.message));
           await signOut(getAuth()).catch(()=>{});
           setUser(null);
+          setGuestMode(false);
           setEmail("");
           setPassword("");
           setSignupUsername("");
