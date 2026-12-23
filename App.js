@@ -877,6 +877,7 @@ function AppContent() {
   const [recoveryCode,setRecoveryCode] = useState("");
   const [recoveryPassword,setRecoveryPassword] = useState("");
   const [recoveryConfirmPassword,setRecoveryConfirmPassword] = useState("");
+  const [recoveryStep,setRecoveryStep] = useState("email");
   const [loading,setLoading] = useState(false);
   const [user,setUser] = useState(null);
   useEffect(() => {
@@ -1481,38 +1482,56 @@ function AppContent() {
     return ()=>{active=false;clearTimeout(sessionWatchdog);};
   },[]);
 
-  // Send Firebase's secure password-reset email. The link contains Firebase's one-time action code.
-  async function sendPasswordResetLink() {
-    const targetEmail=recoveryEmail.trim();
+  // Send a short-lived OTP from the verified Gen Video Live email domain.
+  async function sendRecoveryCode() {
+    const targetEmail=recoveryEmail.trim().toLowerCase();
     if(!targetEmail) return Alert.alert("Email required","Apna registered email address likhein.");
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(targetEmail)) return Alert.alert("Email","Email address ka format check karein.");
     setLoading(true);
     try {
-      const response=await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${API_KEY}`,
-        {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({requestType:"PASSWORD_RESET",email:targetEmail})
-        }
-      );
-      const data=await response.json();
-      if(!response.ok) {
-        const code=data.error?.message||"";
-        if(code==="INVALID_EMAIL") throw new Error("Email address ka format check karein.");
-        if(code==="TOO_MANY_ATTEMPTS_TRY_LATER") throw new Error("Bohat zyada koshish hui hain. Kuch dair baad dobara try karein.");
-        if(code==="OPERATION_NOT_ALLOWED") throw new Error("Firebase Console mein Email/Password sign-in enable karna zaroori hai.");
-        if(code==="EMAIL_NOT_FOUND") {
-          Alert.alert("Check your email","Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai.");
-          return;
-        }
-        throw new Error("Reset link abhi nahi bheja ja saka. Email check karke dobara try karein.");
-      }
-      Alert.alert(
-        "Check your email",
-        "Agar yeh email Gen Video Live account ke saath registered hai, to password reset link bhej diya gaya hai. Email mein link khol kar naya password set karein, phir Gen Video Live mein login karein."
-      );
+      const response=await fetchWithTimeout(`${HELP_CHAT_API_URL}/auth/password-recovery/send`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email:targetEmail})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data.error||"Verification code send nahi ho saka.");
+      setRecoveryStep("code");
+      Alert.alert("Check your email","Agar yeh verified Gen Video Live account hai to 6-digit code aapki email par bhej diya gaya hai. Code 5 minutes tak valid hai.");
     } catch(error) {
-      Alert.alert("Password reset",error.message||"Dobara try karein.");
+      Alert.alert("Password recovery",error.message||"Dobara try karein.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Verify the OTP and set the new password without opening a website.
+  async function verifyRecoveryCodeAndReset() {
+    const targetEmail=recoveryEmail.trim().toLowerCase();
+    const code=recoveryCode.trim();
+    if(!/^\\d{6}$/.test(code)) return Alert.alert("Verification code","Email se 6-digit code enter karein.");
+    if(recoveryPassword.length<6) return Alert.alert("New password","Password kam az kam 6 characters ka hona chahiye.");
+    if(recoveryPassword!==recoveryConfirmPassword) return Alert.alert("Password","New password aur confirm password match nahi karte.");
+    setLoading(true);
+    try {
+      const response=await fetchWithTimeout(`${HELP_CHAT_API_URL}/auth/password-recovery/verify`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email:targetEmail,code,newPassword:recoveryPassword})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data.error||"Code verify nahi ho saka.");
+      setPassword("");
+      setEmail(targetEmail);
+      setRecoveryCode("");
+      setRecoveryPassword("");
+      setRecoveryConfirmPassword("");
+      setRecoveryStep("email");
+      setIsSignup(false);
+      setAuthPage("login");
+      Alert.alert("Password Reset Successful","Aapka password change ho gaya hai. Ab naye password se app mein login karein.");
+    } catch(error) {
+      Alert.alert("Password recovery",error.message||"Code verify nahi ho saka.");
     } finally {
       setLoading(false);
     }
@@ -4987,6 +5006,7 @@ function AppContent() {
       setRecoveryCode("");
       setRecoveryPassword("");
       setRecoveryConfirmPassword("");
+      setRecoveryStep("email");
       setAuthPage("recover");
     };
     const isSignup=authPage==="signup";
@@ -5039,9 +5059,22 @@ function AppContent() {
                   </>
                 ) : isRecovery ? (
                   <>
-                    <Text style={authDesign.helper}>Registered email address enter karein. Password reset link email par bheja jayega.</Text>
-                    {field("mail-outline","Email address",recoveryEmail,setRecoveryEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false})}
-                    <TouchableOpacity style={authDesign.cyanButton} onPress={sendPasswordResetLink} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Send Reset Link"}</Text></TouchableOpacity>
+                    {recoveryStep==="email" ? (
+                      <>
+                        <Text style={authDesign.helper}>Apna registered email enter karein. 6-digit recovery code email par aayega. App se bahar jane ki zaroorat nahi.</Text>
+                        {field("mail-outline","Registered email address",recoveryEmail,setRecoveryEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false})}
+                        <TouchableOpacity style={authDesign.cyanButton} onPress={sendRecoveryCode} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Send 6-Digit Code"}</Text></TouchableOpacity>
+                      </>
+                    ) : (
+                      <>
+                        <Text style={authDesign.helper}>Email mein aaya hua 6-digit code aur apna naya password enter karein. Code 5 minutes tak valid hai.</Text>
+                        {field("keypad-outline","6-digit email code",recoveryCode,setRecoveryCode,{keyboardType:"number-pad",maxLength:6})}
+                        {field("lock-closed-outline","New password",recoveryPassword,setRecoveryPassword,{secureTextEntry:true,textContentType:"newPassword"})}
+                        {field("lock-closed-outline","Confirm new password",recoveryConfirmPassword,setRecoveryConfirmPassword,{secureTextEntry:true,textContentType:"newPassword"})}
+                        <TouchableOpacity style={authDesign.cyanButton} onPress={verifyRecoveryCodeAndReset} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Verify Code & Reset Password"}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={sendRecoveryCode} disabled={loading}><Text style={authDesign.linkText}>Resend Code</Text></TouchableOpacity>
+                      </>
+                    )}
                     <TouchableOpacity onPress={goToLogin}><Text style={authDesign.linkText}>Back to Login</Text></TouchableOpacity>
                   </>
                 ) : (
