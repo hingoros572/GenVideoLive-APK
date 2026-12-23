@@ -1257,8 +1257,8 @@ export default {
         }
         const body = await readJson(request);
         const email = String(body.email || "").trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email) || email.length > 254) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+          return json({ error: "Email address ka format valid nahi hai." }, 400);
         }
         const account = await findAuthUserByEmail(env, email);
         // Same response for unknown and unverified accounts to prevent account enumeration.
@@ -1319,7 +1319,7 @@ export default {
         const email = String(body.email || "").trim().toLowerCase();
         const code = String(body.code || "").trim();
         const newPassword = String(body.newPassword || "");
-        if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email) || email.length > 254 ||
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
             !/^\d{6}$/.test(code) || newPassword.length < 6 || newPassword.length > 128) {
           return json({ error: "Email, 6-digit code ya naya password valid nahi." }, 400);
         }
