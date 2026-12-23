@@ -796,6 +796,48 @@ export default {
 
 
 
+    // Single-item public share endpoint. Firebase is read with server-only Admin
+    // credentials; only explicitly Public records and allowlisted display fields leave this Worker.
+    const publicShareMatch = request.method === "GET" &&
+      url.pathname.match(new RegExp("^/public/(video|story)/([A-Za-z0-9_-]{1,128})$"));
+    if (publicShareMatch) {
+      try {
+        if (!env.FIREBASE_DATABASE_URL || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Public share service abhi configure nahi hai." }, 503);
+        }
+        const kind = publicShareMatch[1];
+        const id = publicShareMatch[2];
+        const record = await firebaseRequest(env,
+          (kind === "video" ? "posts/" : "stories/") + id, "GET");
+        if (!record || typeof record !== "object") {
+          return json({ error: "Yeh content mojood nahi ya remove ho chuka hai." }, 404);
+        }
+        if (record.privacy !== "Public") {
+          return json({ error: "Yeh content public nahi hai." }, 404);
+        }
+        const mediaUrl = record.videoUrl || record.mediaUrl || record.url || "";
+        let parsedMedia;
+        try { parsedMedia = new URL(mediaUrl); } catch { parsedMedia = null; }
+        if (!parsedMedia || parsedMedia.protocol !== "https:" ||
+            parsedMedia.hostname !== "res.cloudinary.com") {
+          return json({ error: "Is content ka public media link available nahi." }, 404);
+        }
+        const creator = typeof record.creator === "string"
+          ? record.creator.slice(0, 100)
+          : (record.creator && typeof record.creator === "object"
+              ? { username: typeof record.creator.username === "string"
+                  ? record.creator.username.slice(0, 40) : "" }
+              : "");
+        const post = { id, creator, privacy: "Public", videoUrl: mediaUrl };
+        for (const key of ["caption", "title", "coverUrl", "thumbnailUrl", "createdAt"]) {
+          if (record[key] !== undefined && record[key] !== null) post[key] = record[key];
+        }
+        return json({ ok: true, post });
+      } catch (error) {
+        return json({ error: "Public share load nahi ho saka." }, 503);
+      }
+    }
+
     // Public guest feed: Firebase Admin reads posts privately, then only explicitly Public
     // video records and a minimal public creator profile are returned to unauthenticated viewers.
     if (request.method === "GET" && url.pathname === "/public/feed") {
