@@ -26,12 +26,12 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  const app=document.getElementById('openApp');
  if(!id || !['video','story'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Video ya story ka valid sharing link kholein.';return;}
  app.href='intent://'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
- const db='https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app';
- fetch(db+'/'+(kind==='video'?'posts':'stories')+'/'+encodeURIComponent(id)+'.json')
- .then(async r=>{if(!r.ok)throw new Error('Database se video access nahi ho saka.');return r.json();})
+ const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
+ fetch(api)
+ .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return data.post;})
  .then(post=>{
    if(!post)throw new Error('Yeh video ya story mojood nahi ya remove ho chuki hai.');
-   if(String(post.privacy||'public').toLowerCase()!=='public')throw new Error('Yeh content private hai. Sirf owner app mein dekh sakta hai.');
+   if(post.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
    const url=post.videoUrl||post.mediaUrl||post.url;
    if(!url || !/^https:\/\//i.test(url))throw new Error('Is content ka playable media link available nahi.');
    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
