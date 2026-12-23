@@ -13,7 +13,7 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
 <body><main>
 <div class="brand">👑 Gen Video Live</div><div class="tag">Watch • Create • Connect</div>
 <section class="card">
-<div id="status" class="status">Video load ho rahi hai...</div>
+<div id="status" class="status">Video load ho rahi hai... (updated share page)</div>
 <div id="media"></div><h1 id="caption"></h1><div id="creator" class="muted"></div>
 <a id="openApp" class="btn" href="https://genvideolive.online/">Open Gen Video Live</a>
 </section><div class="footer">Gen Video Live · Share videos with your community</div>
@@ -27,7 +27,7 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  if(!id || !['video','story'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Video ya story ka valid sharing link kholein.';return;}
  app.href='intent://'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
  const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
- fetch(api)
+ fetch(api,{cache:'no-store'})
  .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return data.post;})
  .then(post=>{
    if(!post)throw new Error('Yeh video ya story mojood nahi ya remove ho chuki hai.');
