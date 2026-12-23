@@ -7395,13 +7395,18 @@ function AppContent() {
       <StatusBar backgroundColor={C.bg} barStyle={appearanceTheme===15?"dark-content":"light-content"} hidden={page==="Create"&&createStep==="camera"}/>
 
       {page==="Home"&&renderHome()}
-      {page==="Home"&&(uploading||uploadFailed)&&<View pointerEvents="box-none" style={{position:"absolute",top:92,right:14,zIndex:10000,elevation:30,alignItems:"center"}}>
-        <View style={{width:88,height:88,borderRadius:44,borderWidth:5,borderColor:uploadFailed?C.pink:C.magenta,backgroundColor:"#171729",alignItems:"center",justifyContent:"center",shadowColor:C.magenta,shadowOpacity:0.3,shadowRadius:10}}>
-          <Text style={{color:"#fff",fontSize:uploadFailed?15:21,fontWeight:"900"}}>{uploadFailed?"Failed":uploadProgress+"%"}</Text>
-          <Text style={{color:uploadFailed?C.pink:C.gray,fontSize:9,fontWeight:"800",marginTop:2}}>{uploadFailed?"UPLOAD":"UPLOADING"}</Text>
+      {page==="Home"&&(uploading||uploadFailed)&&<View pointerEvents="box-none" style={{position:"absolute",top:98,right:12,zIndex:10000,elevation:30,alignItems:"center"}}>
+        <View style={{width:44,height:44,borderRadius:22,borderWidth:1.5,borderColor:C.gold,backgroundColor:"#171729",alignItems:"center",justifyContent:"center"}}>
+          {Array.from({length:48},(_,i)=>{
+            const angle=(i/48)*Math.PI*2-Math.PI/2;
+            const activeCount=Math.ceil(Math.max(0,Math.min(100,Number(uploadProgress)||0))*48/100);
+            const active=uploadFailed||i<activeCount;
+            return <View key={i} style={{position:"absolute",left:22+Math.cos(angle)*18-1.25,top:22+Math.sin(angle)*18-1.25,width:2.5,height:2.5,borderRadius:1.25,backgroundColor:active?C.pink:"#51445a"}}/>;
+          })}
+          <Text style={{color:"#fff",fontSize:uploadFailed?9:10,fontWeight:"900"}}>{uploadFailed?"!":Math.max(0,Math.min(100,Number(uploadProgress)||0))+"%"}</Text>
         </View>
-        {uploadFailed&&<TouchableOpacity onPress={()=>{setCreateStep("post");setPage("Create");}} style={{marginTop:7,paddingHorizontal:13,paddingVertical:8,borderRadius:18,backgroundColor:C.pink}}>
-          <Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>Try Again</Text>
+        {uploadFailed&&<TouchableOpacity onPress={()=>{setCreateStep("post");setPage("Create");}} style={{marginTop:6,paddingHorizontal:10,paddingVertical:6,borderRadius:14,backgroundColor:C.pink}}>
+          <Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>Try Again</Text>
         </TouchableOpacity>}
       </View>}
       {page==="Explore"&&renderExplore()}
