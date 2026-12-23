@@ -1,6 +1,6 @@
 // Permanent Gen Video Live share-link helpers.
 // Identity is always the immutable Firebase UID / RTDB key, never a username.
-export const SHARE_BASE_URL = "https://genvideolive.online";
+export const SHARE_BASE_URL = (typeof process !== "undefined" && process.env && process.env.EXPO_PUBLIC_SHARE_BASE_URL) ? String(process.env.EXPO_PUBLIC_SHARE_BASE_URL).trim().replace(/\\/+$/, "") : "";
 
 function cleanId(value, label) {
   const id = String(value || "").trim();
