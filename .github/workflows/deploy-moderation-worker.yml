@@ -29,10 +29,18 @@ jobs:
           RESEND_FROM: ${{ secrets.RESEND_FROM }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          B2_APPLICATION_KEY_ID: ${{ secrets.B2_APPLICATION_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_BUCKET_ID: ${{ secrets.B2_BUCKET_ID }}
+          B2_BUCKET_NAME: ${{ secrets.B2_BUCKET_NAME }}
         run: |
           if [ -z "$RESEND_API_KEY" ]; then echo "RESEND_API_KEY GitHub Actions secret missing hai"; exit 1; fi
           printf "%s" "$RESEND_API_KEY" | npx --yes wrangler@latest secret put RESEND_API_KEY --config wrangler.toml
           if [ -n "$RESEND_FROM" ]; then printf "%s" "$RESEND_FROM" | npx --yes wrangler@latest secret put RESEND_FROM --config wrangler.toml; fi
+          if [ -n "$B2_APPLICATION_KEY_ID" ]; then printf "%s" "$B2_APPLICATION_KEY_ID" | npx --yes wrangler@latest secret put B2_APPLICATION_KEY_ID --config wrangler.toml; fi
+          if [ -n "$B2_APPLICATION_KEY" ]; then printf "%s" "$B2_APPLICATION_KEY" | npx --yes wrangler@latest secret put B2_APPLICATION_KEY --config wrangler.toml; fi
+          if [ -n "$B2_BUCKET_ID" ]; then printf "%s" "$B2_BUCKET_ID" | npx --yes wrangler@latest secret put B2_BUCKET_ID --config wrangler.toml; fi
+          if [ -n "$B2_BUCKET_NAME" ]; then printf "%s" "$B2_BUCKET_NAME" | npx --yes wrangler@latest secret put B2_BUCKET_NAME --config wrangler.toml; fi
 
       - name: Deploy Worker
         working-directory: cloudflare-moderation-worker
