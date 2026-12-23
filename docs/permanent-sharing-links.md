@@ -1,0 +1,30 @@
+# Gen Video Live permanent share links
+
+## Identity rule
+Profile permalinks are keyed only by the immutable Firebase Authentication UID (`users/{uid}`), never by a mutable username. A username change updates the profile display data but never changes the UID or reassigns an old link to another account.
+
+## Canonical URL shapes
+- Profile: `https://genvideolive.online/profile/{FIREBASE_UID}`
+- Video: `https://genvideolive.online/video/{FIREBASE_POST_KEY}`
+- Story: `https://genvideolive.online/story/{FIREBASE_STORY_KEY}`
+
+The host is centralized in `src/sharing/permalink.js` so it can be changed in one place if the final verified domain differs.
+
+## Required resolver behavior
+1. Android App Links open the matching profile/video/story in Gen Video Live when installed.
+2. Without the app, the same HTTPS URL renders a website landing page with current profile/video/story metadata and an Open/Install App action.
+3. Profile resolver always reads the latest `users/{uid}` record, so old links display the current username and avatar.
+4. A profile link must never resolve by username or transfer to another account.
+5. Private/deleted/blocked content must continue to obey Firebase privacy and moderation rules.
+6. Video/story pages must not expose private Backblaze B2 bucket URLs or permanent B2 credentials. Private media must be streamed through an authenticated/authorized Worker route.
+7. Story URLs use immutable story keys. Expired stories must show an unavailable/expired page rather than another user's content.
+
+## Implementation status
+- [x] Central URL builders and strict route parser added.
+- [ ] Connect profile Share button and copy-link action.
+- [ ] Connect video Share and Copy link actions (replace raw Cloudinary URLs).
+- [ ] Implement story IDs and story sharing if/when story publishing exists in this branch.
+- [ ] Add Android App Links and pending-link navigation after authentication.
+- [ ] Build the website resolver and deploy it on the verified custom domain.
+- [ ] Add secure private-B2 media delivery and test privacy behavior.
+- [ ] Verify old profile links after username changes and test app-installed / app-not-installed flows.
