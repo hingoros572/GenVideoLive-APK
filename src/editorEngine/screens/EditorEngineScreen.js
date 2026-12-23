@@ -452,14 +452,17 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               </View>
               <View style={styles.settingRow}>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{Alert.alert("Delete audio track","Is audio track ko delete karein?",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{dispatch({type:"REMOVE_AUDIO",id:activeAudio.id});setSettingsVisible(false);}}]);}}><Text style={styles.settingText}>Delete Audio</Text></TouchableOpacity>
+              </View>
             </View>
           ) : !state.selectedAudioId && state.selectedClipId && activeClip && state.selectedSubTool === "volume" ? (
             <View style={styles.settingColumn}>
               <Text style={styles.settingText}>Video Volume {Math.round((activeClip.volume ?? 1)*100)}%</Text>
               <AdjustmentSlider min={0} max={100} value={Math.round((activeClip.volume ?? 1)*100)} onChange={value=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:value/100}})}/>
+              <View style={styles.settingRow}>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{const at=playbackPosition-(activeClip.timelineStartMs||0);const cut=at>0&&at<activeClip.durationMs?at:Math.floor(activeClip.durationMs/2);dispatch({type:"REPLACE_CLIP_WITH_SPLIT",id:activeClip.id,clips:splitClip(activeClip,cut)});}}><Text style={styles.settingText}>Cut / Split</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{setTrimStart(0);setTrimEnd(activeClip.durationMs);dispatch({type:"SET_SUB_TOOL",subTool:"trim"});}}><Text style={styles.settingText}>Trim</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>Alert.alert("Delete video clip","Is selected video clip ko delete karein?",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{dispatch({type:"REMOVE_CLIP",id:activeClip.id});setSettingsVisible(false);}}])}><Text style={styles.settingText}>Delete</Text></TouchableOpacity>
+              </View>
             </View>
           ) : state.selectedSubTool === "volume" && !state.selectedAudioId && activeClip ? (
             <View style={styles.settingColumn}>
