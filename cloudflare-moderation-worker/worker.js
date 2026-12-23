@@ -812,7 +812,7 @@ export default {
         if (!record || typeof record !== "object") {
           return json({ error: "Yeh content mojood nahi ya remove ho chuka hai." }, 404);
         }
-        if (record.privacy !== "Public") {
+        if (String(record.privacy || "").trim().toLowerCase() !== "public") {
           return json({ error: "Yeh content public nahi hai." }, 404);
         }
         const mediaUrl = record.videoUrl || record.mediaUrl || record.url || "";
@@ -848,7 +848,7 @@ export default {
         const rawPosts = await firebaseRequest(env, "posts", "GET");
         const publicEntries = Object.entries(rawPosts || {}).filter(([id, post]) =>
           post && typeof post === "object" &&
-          post.privacy === "Public" &&
+          String(post.privacy || "").trim().toLowerCase() === "public" &&
           typeof post.videoUrl === "string" && post.videoUrl.length > 0
         ).sort((a,b) => Number(b[1].createdAt || 0) - Number(a[1].createdAt || 0));
         const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 20));
