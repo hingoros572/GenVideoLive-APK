@@ -1355,7 +1355,7 @@ export default {
           {
             method: "POST",
             headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
-            body: JSON.stringify({ localId: uid, password: newPassword })
+            body: JSON.stringify({ localId: uid, password: newPassword, validSince: String(Math.floor(Date.now() / 1000)) })
           }
         );
         const updateData = await readJson(updateResponse);
@@ -1364,18 +1364,6 @@ export default {
           if (detail.includes("WEAK_PASSWORD")) return json({ error: "Password kam az kam 6 characters ka hona chahiye." }, 400);
           throw new Error(detail);
         }
-        // Revoke old refresh tokens; password is already changed if this secondary request fails.
-        try {
-          await fetch(
-            "https://identitytoolkit.googleapis.com/v1/projects/" +
-              encodeURIComponent(service.project_id) + "/accounts:revokeRefreshTokens",
-            {
-              method: "POST",
-              headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
-              body: JSON.stringify({ localId: uid })
-            }
-          );
-        } catch (_) {}
         await firebaseRequest(env, path, "DELETE");
         return json({ ok: true, message: "Password successfully reset ho gaya. Ab app mein login karein." });
       } catch (error) {
