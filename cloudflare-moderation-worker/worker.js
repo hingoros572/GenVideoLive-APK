@@ -99,6 +99,48 @@ async function listFirebaseAuthUsers(env, localIds) {
   return all;
 }
 
+async function findAuthUserByEmail(env, email) {
+  const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+  if (!service.project_id) throw new Error("Firebase service account project_id missing hai.");
+  const accessToken = await getFirebaseAdminToken(env);
+  const response = await fetch(
+    "https://identitytoolkit.googleapis.com/v1/projects/" +
+      encodeURIComponent(service.project_id) + "/accounts:lookup",
+    {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: [email] })
+    }
+  );
+  const data = await readJson(response);
+  if (!response.ok) throw new Error(data.error?.message || "Firebase account lookup fail hui.");
+  return (data.users || []).find(user =>
+    String(user.email || "").trim().toLowerCase() === email
+  ) || null;
+}
+
+async function passwordRecoveryCodeHash(env, uid, code) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(env.FIREBASE_SERVICE_ACCOUNT_JSON || "")),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const bytes = new Uint8Array(await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode(uid + ":" + code)
+  ));
+  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+
+function constantTimeTextEqual(left, right) {
+  const a = String(left || ""), b = String(right || "");
+  if (a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return mismatch === 0;
+}
+
 async function emailUnsubscribeSignature(env, uid) {
   const keyMaterial = String(env.FIREBASE_SERVICE_ACCOUNT_JSON || "");
   if (!keyMaterial) throw new Error("Email unsubscribe signing key missing hai.");
@@ -576,7 +618,9 @@ const SECURITY_LIMITS = {
   "/admin/email/users": { limit: 10, windowMs: 60000 },
   "/admin/email/send": { limit: 3, windowMs: 60000 },
   "/admin/email/campaigns": { limit: 10, windowMs: 60000 },
-  "/email/unsubscribe": { limit: 10, windowMs: 60000 }
+  "/email/unsubscribe": { limit: 10, windowMs: 60000 },
+  "/auth/password-recovery/send": { limit: 3, windowMs: 600000 },
+  "/auth/password-recovery/verify": { limit: 10, windowMs: 60000 }
 };
 
 function securityPolicy(pathname) {
@@ -1205,6 +1249,140 @@ export default {
         return new Response("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Unsubscribed</title><body style=\"font-family:Arial;background:#10101a;color:white;padding:32px;text-align:center\"><h2 style=\"color:#ff4fc8\">Gen Video Live</h2><p>Aap product update emails se unsubscribe ho gaye hain.</p></body>", { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       } catch (e) { return new Response("Unsubscribe process nahi ho saka.", { status: 500 }); }
     }
+    // App-only password recovery: one-time email OTP; no browser reset link.
+    if (request.method === "POST" && url.pathname === "/auth/password-recovery/send") {
+      try {
+        if (!env.RESEND_API_KEY || !env.RESEND_FROM) {
+          return json({ error: "Password recovery email service configure nahi hai." }, 503);
+        }
+        const body = await readJson(request);
+        const email = String(body.email || "").trim().toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+          return json({ error: "Email address ka format check karein." }, 400);
+        }
+        const account = await findAuthUserByEmail(env, email);
+        // Same response for unknown and unverified accounts to prevent account enumeration.
+        if (!account || account.disabled === true || account.emailVerified !== true) {
+          return json({ ok: true, message: "Agar verified account maujood hai to code email kar diya gaya hai." });
+        }
+        const uid = String(account.localId || "");
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
+          return json({ ok: true, message: "Agar verified account maujood hai to code email kar diya gaya hai." });
+        }
+        const now = Date.now();
+        const existing = await firebaseRequest(env, "passwordRecovery/" + uid, "GET");
+        if (existing?.lastSentAt && now - Number(existing.lastSentAt) < 60000) {
+          return json({ error: "Naya code bhejne se pehle 60 seconds intezar karein." }, 429);
+        }
+        const random = new Uint32Array(1);
+        crypto.getRandomValues(random);
+        const code = String(random[0] % 1000000).padStart(6, "0");
+        const record = {
+          codeHash: await passwordRecoveryCodeHash(env, uid, code),
+          createdAt: now,
+          expiresAt: now + 5 * 60 * 1000,
+          lastSentAt: now,
+          attempts: 0
+        };
+        await firebaseRequest(env, "passwordRecovery/" + uid, "PUT", record);
+        const html = "<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171727\">" +
+          "<h2 style=\"color:#ff315f\">Gen Video Live</h2>" +
+          "<p>Aapke password recovery code:</p>" +
+          "<div style=\"font-size:32px;font-weight:bold;letter-spacing:8px;padding:18px;background:#f3f3f7;border-radius:12px;text-align:center\">" + code + "</div>" +
+          "<p>Yeh code 5 minutes mein expire ho jayega. Is code ko kisi ke saath share na karein.</p>" +
+          "<small>Agar aap ne password recovery request nahi ki, to is email ko ignore kar dein.</small></div>";
+        const sent = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: env.RESEND_FROM,
+            to: [email],
+            subject: "Your Gen Video Live password recovery code",
+            html,
+            text: "Your Gen Video Live password recovery code is " + code + ". It expires in 5 minutes. Do not share this code."
+          })
+        });
+        const sentData = await readJson(sent);
+        if (!sent.ok) {
+          await firebaseRequest(env, "passwordRecovery/" + uid, "DELETE");
+          throw new Error(sentData.message || "Recovery email send nahi ho saki.");
+        }
+        return json({ ok: true, message: "Agar verified account maujood hai to code email kar diya gaya hai." });
+      } catch (error) {
+        return json({ error: safeMessage(error) }, 400);
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/auth/password-recovery/verify") {
+      try {
+        const body = await readJson(request);
+        const email = String(body.email || "").trim().toLowerCase();
+        const code = String(body.code || "").trim();
+        const newPassword = String(body.newPassword || "");
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+            !/^\\d{6}$/.test(code) || newPassword.length < 6 || newPassword.length > 128) {
+          return json({ error: "Email, 6-digit code ya naya password valid nahi." }, 400);
+        }
+        const account = await findAuthUserByEmail(env, email);
+        if (!account || account.disabled === true || account.emailVerified !== true || !account.localId) {
+          return json({ error: "Code invalid ya expire ho gaya. Naya code mangwayein." }, 400);
+        }
+        const uid = String(account.localId);
+        const path = "passwordRecovery/" + uid;
+        const record = await firebaseRequest(env, path, "GET");
+        if (!record || !record.codeHash || Number(record.expiresAt) < Date.now()) {
+          await firebaseRequest(env, path, "DELETE");
+          return json({ error: "Code expire ho gaya. Naya code mangwayein." }, 400);
+        }
+        const attempts = Number(record.attempts || 0);
+        if (attempts >= 5) {
+          await firebaseRequest(env, path, "DELETE");
+          return json({ error: "Bohat zyada ghalat codes. Naya code mangwayein." }, 429);
+        }
+        const submittedHash = await passwordRecoveryCodeHash(env, uid, code);
+        if (!constantTimeTextEqual(record.codeHash, submittedHash)) {
+          const nextAttempts = attempts + 1;
+          if (nextAttempts >= 5) await firebaseRequest(env, path, "DELETE");
+          else await firebaseRequest(env, path, "PATCH", { attempts: nextAttempts });
+          return json({ error: "Verification code sahi nahi hai." }, 400);
+        }
+        const service = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+        if (!service.project_id) throw new Error("Firebase service account project_id missing hai.");
+        const accessToken = await getFirebaseAdminToken(env);
+        const updateResponse = await fetch(
+          "https://identitytoolkit.googleapis.com/v1/projects/" +
+            encodeURIComponent(service.project_id) + "/accounts:update",
+          {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+            body: JSON.stringify({ localId: uid, password: newPassword })
+          }
+        );
+        const updateData = await readJson(updateResponse);
+        if (!updateResponse.ok) {
+          const detail = updateData.error?.message || "Firebase password update fail hui.";
+          if (detail.includes("WEAK_PASSWORD")) return json({ error: "Password kam az kam 6 characters ka hona chahiye." }, 400);
+          throw new Error(detail);
+        }
+        // Revoke old refresh tokens; password is already changed if this secondary request fails.
+        try {
+          await fetch(
+            "https://identitytoolkit.googleapis.com/v1/projects/" +
+              encodeURIComponent(service.project_id) + "/accounts:revokeRefreshTokens",
+            {
+              method: "POST",
+              headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+              body: JSON.stringify({ localId: uid })
+            }
+          );
+        } catch (_) {}
+        await firebaseRequest(env, path, "DELETE");
+        return json({ ok: true, message: "Password successfully reset ho gaya. Ab app mein login karein." });
+      } catch (error) {
+        return json({ error: safeMessage(error) }, 400);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/admin/email") {
       return new Response(emailAdminPage(env.FIREBASE_API_KEY || ""), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
