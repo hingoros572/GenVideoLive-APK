@@ -1486,7 +1486,7 @@ function AppContent() {
   async function sendRecoveryCode() {
     const targetEmail=recoveryEmail.trim().toLowerCase();
     if(!targetEmail) return Alert.alert("Email required","Apna registered email address likhein.");
-    if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(targetEmail)) return Alert.alert("Email","Email address ka format check karein.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) return Alert.alert("Email","Email address ka format check karein.");
     setLoading(true);
     try {
       const response=await fetchWithTimeout(`${HELP_CHAT_API_URL}/auth/password-recovery/send`,{
