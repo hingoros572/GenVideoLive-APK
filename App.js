@@ -2448,7 +2448,7 @@ function AppContent() {
       try {
         const parsed=new URL(incomingUrl);
         if(parsed.hostname.toLowerCase()!=="genvideolive.online") return;
-        const match=parsed.pathname.match(/^\\/video\\/([^/]+)\\/?$/);
+        const match=parsed.pathname.match(/^\/video\/([^/]+)\/?$/);
         if(match) setPendingSharedVideoId(decodeURIComponent(match[1]));
       } catch(error) {
         console.log("SHARE LINK:",error?.message||error);
