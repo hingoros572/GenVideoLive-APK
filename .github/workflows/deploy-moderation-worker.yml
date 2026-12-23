@@ -35,6 +35,16 @@ jobs:
           B2_BUCKET_NAME: ${{ secrets.B2_BUCKET_NAME }}
         run: |
           if [ -z "$RESEND_API_KEY" ]; then echo "RESEND_API_KEY GitHub Actions secret missing hai"; exit 1; fi
+          B2_SECRET_COUNT=0
+          [ -n "$B2_APPLICATION_KEY_ID" ] && B2_SECRET_COUNT=$((B2_SECRET_COUNT + 1))
+          [ -n "$B2_APPLICATION_KEY" ] && B2_SECRET_COUNT=$((B2_SECRET_COUNT + 1))
+          [ -n "$B2_BUCKET_ID" ] && B2_SECRET_COUNT=$((B2_SECRET_COUNT + 1))
+          [ -n "$B2_BUCKET_NAME" ] && B2_SECRET_COUNT=$((B2_SECRET_COUNT + 1))
+          if [ "$B2_SECRET_COUNT" -ne 0 ] && [ "$B2_SECRET_COUNT" -ne 4 ]; then
+            echo "B2 configuration incomplete: all four B2 repository secrets must be set."
+            exit 1
+          fi
+          if [ "$B2_SECRET_COUNT" -eq 4 ]; then echo "All four B2 secrets detected; values remain hidden."; else echo "B2 secrets not set; B2 configuration will be skipped."; fi
           printf "%s" "$RESEND_API_KEY" | npx --yes wrangler@latest secret put RESEND_API_KEY --config wrangler.toml
           if [ -n "$RESEND_FROM" ]; then printf "%s" "$RESEND_FROM" | npx --yes wrangler@latest secret put RESEND_FROM --config wrangler.toml; fi
           if [ -n "$B2_APPLICATION_KEY_ID" ]; then printf "%s" "$B2_APPLICATION_KEY_ID" | npx --yes wrangler@latest secret put B2_APPLICATION_KEY_ID --config wrangler.toml; fi
