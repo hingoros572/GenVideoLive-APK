@@ -796,6 +796,53 @@ export default {
 
 
 
+    // Public guest feed: Firebase Admin reads posts privately, then only explicitly Public
+    // video records and a minimal public creator profile are returned to unauthenticated viewers.
+    if (request.method === "GET" && url.pathname === "/public/feed") {
+      try {
+        if (!env.FIREBASE_DATABASE_URL || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Public feed service abhi configure nahi hai." }, 503);
+        }
+        const rawPosts = await firebaseRequest(env, "posts", "GET");
+        const publicEntries = Object.entries(rawPosts || {}).filter(([id, post]) =>
+          post && typeof post === "object" &&
+          post.privacy === "Public" &&
+          typeof post.videoUrl === "string" && post.videoUrl.length > 0
+        ).sort((a,b) => Number(b[1].createdAt || 0) - Number(a[1].createdAt || 0));
+        const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 20));
+        const selected = publicEntries.slice(0, limit);
+        const allowedPostFields = [
+          "ownerId","userId","uid","creator","caption","privacy","videoUrl","thumbnailUrl",
+          "coverUrl","music","createdAt","allowComments","videoType","duration","aspectRatio",
+          "hashtags","soundId","soundTitle","soundArtist"
+        ];
+        const posts = selected.map(([id, post]) => {
+          const clean = { id };
+          for (const key of allowedPostFields) {
+            if (post[key] !== undefined && post[key] !== null) clean[key] = post[key];
+          }
+          clean.ownerId = clean.ownerId || clean.userId || clean.uid || "";
+          return clean;
+        });
+        const ownerIds = [...new Set(posts.map(post => post.ownerId).filter(Boolean))];
+        const profiles = {};
+        await Promise.all(ownerIds.map(async uid => {
+          try {
+            const profile = await firebaseRequest(env, "users/" + encodeURIComponent(uid), "GET");
+            if (profile && typeof profile === "object") {
+              profiles[uid] = {
+                username: typeof profile.username === "string" ? profile.username.slice(0,40) : "",
+                profileImage: typeof profile.profileImage === "string" ? profile.profileImage.slice(0,2048) : ""
+              };
+            }
+          } catch (_) {}
+        }));
+        return json({ ok: true, posts, profiles, count: posts.length });
+      } catch (error) {
+        return json({ error: safeMessage(error) || "Public feed load nahi hui." }, 503);
+      }
+    }
+
     // Backblaze B2: issue short-lived upload credentials only to authenticated app users.
     // The permanent B2 application key never leaves this Worker.
     if (request.method === "POST" && url.pathname === "/media/b2/upload-target") {
