@@ -22,10 +22,11 @@ const formatTime = ms => {
   return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
 };
 
-function AdjustmentSlider({ value=0, onChange }) {
+function AdjustmentSlider({ value=0, onChange, min=-100, max=100 }) {
   const [width,setWidth] = useState(1);
-  const update = event => { const x=Math.max(0,Math.min(width,event.nativeEvent.locationX)); onChange(Math.round((x/Math.max(1,width))*200-100)); };
-  return <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} onTouchStart={update} onTouchMove={update} style={styles.sliderTouch}><View style={styles.sliderTrack}><View style={[styles.sliderFill,{width:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/><View style={[styles.sliderThumb,{left:Math.max(0,Math.min(100,(Number(value)+100)/2))+"%"}]}/></View></View>;
+  const percent = Math.max(0,Math.min(100,((Number(value)-min)/Math.max(1,max-min))*100));
+  const update = event => { const x=Math.max(0,Math.min(width,event.nativeEvent.locationX)); onChange(Math.round(min+(x/Math.max(1,width))*(max-min))); };
+  return <View onLayout={event=>setWidth(event.nativeEvent.layout.width)} onTouchStart={update} onTouchMove={update} style={styles.sliderTouch}><View style={styles.sliderTrack}><View style={[styles.sliderFill,{width:percent+"%"}]}/><View style={[styles.sliderThumb,{left:percent+"%"}]}/></View></View>;
 }
 
 export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio, selectedLibrarySong = null }) {
@@ -438,38 +439,32 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
           {settingsTab === "presets" && <View style={styles.filterPanel}><Text style={styles.panelHint}>Apply a complete light and color look</Text><View style={styles.filterGrid}>{[["natural","Natural"],["cinematic","Cinematic"],["vivid","Vivid"],["warm","Warm"],["cool","Cool"],["mono","B&W"]].map(([id,label])=><TouchableOpacity key={id} style={styles.filterChip} onPress={()=>{if(!activeClip)return;const presets={natural:{},cinematic:{contrast:18,saturation:-8,temperature:-12,highlights:-18,shadows:12},vivid:{contrast:12,saturation:28,sharpness:18},warm:{temperature:30,tint:8,saturation:10},cool:{temperature:-28,tint:-6,contrast:8},mono:{contrast:12,saturation:-100}};const effect=id==="mono"?{id:"grayscale",intensity:100}:null;updateClipSetting("colorAdjustments",presets[id]);updateClipSetting("videoEffect",effect);}}><Text style={styles.filterChipText}>{label}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.resetAllButton} onPress={()=>{if(activeClip){updateClipSetting("colorAdjustments",{});updateClipSetting("videoEffect",null);}}}><Text style={styles.resetAllText}>Reset all adjustments</Text></TouchableOpacity></View>}
           {settingsTab === "quality" && <View style={styles.qualityPanel}><Text style={styles.panelHint}>Export resolution</Text><View style={styles.qualityOptions}>{[["720p","HD 720p"],["1080p","Full HD 1080p"],["4k","4K UHD"]].map(([id,label])=><TouchableOpacity key={id} onPress={()=>setExportResolution(id)} style={[styles.qualityOption,exportResolution===id&&styles.qualityOptionActive]}><Text style={[styles.qualityOptionText,exportResolution===id&&styles.qualityOptionTextActive]}>{label}</Text></TouchableOpacity>)}</View></View>}
           {settingsTab !== "legacy" ? null : state.selectedAudioId && activeAudio && ["volume","sync"].includes(state.selectedSubTool) ? (
-            <View style={styles.settingRow}>
+            <View style={styles.settingColumn}>
               <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:0})})}><Text style={styles.settingText}>Mute</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:1})})}><Text style={styles.settingText}>100%</Text></TouchableOpacity>
+              <AdjustmentSlider min={0} max={100} value={Math.round((activeAudio.volume ?? 1)*100)} onChange={value=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:value/100})})}/>
+              <View style={styles.settingRow}>
               <Text style={styles.settingText}>Fade In {formatTime(activeAudio.fadeInMs||0)}</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
               <Text style={styles.settingText}>Fade Out {formatTime(activeAudio.fadeOutMs||0)}</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              </View>
+              <View style={styles.settingRow}>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{Alert.alert("Delete audio track","Is audio track ko delete karein?",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{dispatch({type:"REMOVE_AUDIO",id:activeAudio.id});setSettingsVisible(false);}}]);}}><Text style={styles.settingText}>Delete Audio</Text></TouchableOpacity>
             </View>
           ) : !state.selectedAudioId && state.selectedClipId && activeClip && state.selectedSubTool === "volume" ? (
-            <View style={styles.settingRow}>
+            <View style={styles.settingColumn}>
               <Text style={styles.settingText}>Video Volume {Math.round((activeClip.volume ?? 1)*100)}%</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:0}})}><Text style={styles.settingText}>Mute</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:1}})}><Text style={styles.settingText}>100%</Text></TouchableOpacity>
+              <AdjustmentSlider min={0} max={100} value={Math.round((activeClip.volume ?? 1)*100)} onChange={value=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:value/100}})}/>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{const at=playbackPosition-(activeClip.timelineStartMs||0);const cut=at>0&&at<activeClip.durationMs?at:Math.floor(activeClip.durationMs/2);dispatch({type:"REPLACE_CLIP_WITH_SPLIT",id:activeClip.id,clips:splitClip(activeClip,cut)});}}><Text style={styles.settingText}>Cut / Split</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>{setTrimStart(0);setTrimEnd(activeClip.durationMs);dispatch({type:"SET_SUB_TOOL",subTool:"trim"});}}><Text style={styles.settingText}>Trim</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>Alert.alert("Delete video clip","Is selected video clip ko delete karein?",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{dispatch({type:"REMOVE_CLIP",id:activeClip.id});setSettingsVisible(false);}}])}><Text style={styles.settingText}>Delete</Text></TouchableOpacity>
             </View>
           ) : state.selectedSubTool === "volume" && !state.selectedAudioId && activeClip ? (
-            <View style={styles.settingRow}>
+            <View style={styles.settingColumn}>
               <Text style={styles.settingText}>Video Volume {Math.round((activeClip.volume ?? 1)*100)}%</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeVideoVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:0}})}><Text style={styles.settingText}>Mute</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:1}})}><Text style={styles.settingText}>100%</Text></TouchableOpacity>
+              <AdjustmentSlider min={0} max={100} value={Math.round((activeClip.volume ?? 1)*100)} onChange={value=>dispatch({type:"UPDATE_CLIP",id:activeClip.id,patch:{volume:value/100}})}/>
             </View>
           ) : state.selectedSubTool === "trim" && activeClip ? (
             <View style={styles.settingRow}>
@@ -480,13 +475,14 @@ export default function EditorEngineScreen({ onClose, onComplete, initialVideo =
               <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>{const n=Math.min(activeClip.durationMs,v+500);updateVideoTrim(trimStart,n);return n;})}><Text style={styles.settingText}>End +</Text></TouchableOpacity>
             </View>
           ) : (["volume","sync"].includes(state.selectedSubTool) && activeAudio) ? (
-            <View style={styles.settingRow}>
-              <Text style={styles.settingText}>Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+            <View style={styles.settingColumn}>
+              <Text style={styles.settingText}>Audio Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
+              <AdjustmentSlider min={0} max={100} value={Math.round((activeAudio.volume ?? 1)*100)} onChange={value=>dispatch({type:"UPDATE_AUDIO",id:activeAudio.id,patch:updateAudioTrack(activeAudio,{volume:value/100})})}/>
+              <View style={styles.settingRow}>
               <Text style={styles.settingText}>Start {formatTime(activeAudio.startAtMs || 0)}</Text>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(-500)}><Text style={styles.settingText}>◀</Text></TouchableOpacity>
               <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(500)}><Text style={styles.settingText}>▶</Text></TouchableOpacity>
+              </View>
             </View>
           ) : state.selectedSubTool === "audioTrim" && activeAudio ? (
             <View style={styles.settingRow}>
