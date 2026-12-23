@@ -1486,7 +1486,7 @@ function AppContent() {
   async function sendRecoveryCode() {
     const targetEmail=recoveryEmail.trim().toLowerCase();
     if(!targetEmail) return Alert.alert("Email required","Apna registered email address likhein.");
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(targetEmail)) return Alert.alert("Email","Email address ka format check karein.");
+    if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(targetEmail)) return Alert.alert("Email","Email address ka format check karein.");
     setLoading(true);
     try {
       const response=await fetchWithTimeout(`${HELP_CHAT_API_URL}/auth/password-recovery/send`,{
@@ -1509,7 +1509,7 @@ function AppContent() {
   async function verifyRecoveryCodeAndReset() {
     const targetEmail=recoveryEmail.trim().toLowerCase();
     const code=recoveryCode.trim();
-    if(!/^\\d{6}$/.test(code)) return Alert.alert("Verification code","Email se 6-digit code enter karein.");
+    if(!/^\d{6}$/.test(code)) return Alert.alert("Verification code","Email se 6-digit code enter karein.");
     if(recoveryPassword.length<6) return Alert.alert("New password","Password kam az kam 6 characters ka hona chahiye.");
     if(recoveryPassword!==recoveryConfirmPassword) return Alert.alert("Password","New password aur confirm password match nahi karte.");
     setLoading(true);
@@ -4344,7 +4344,7 @@ function AppContent() {
 
   async function submitAICallRequest() {
     if(aiCallRequesting||!user?.token)return;
-    if(aiCallChannel==="phone"&&(!aiCallPhoneConsent||!/^\\+[1-9]\\d{7,14}$/.test(aiCallPhone.trim()))) {
+    if(aiCallChannel==="phone"&&(!aiCallPhoneConsent||!/^\\+[1-9]\d{7,14}$/.test(aiCallPhone.trim()))) {
       return Alert.alert("Phone consent","International format mein phone number likhein (misal: +923001234567) aur call consent confirm karein.");
     }
     setAiCallRequesting(true);
