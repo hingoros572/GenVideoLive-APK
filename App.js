@@ -1143,6 +1143,7 @@ function AppContent() {
   const [selectedEditorTool,setSelectedEditorTool] = useState("");
   const [caption,setCaption] = useState("");
   const [postTitle,setPostTitle] = useState("");
+  const [generatingDescription,setGeneratingDescription] = useState(false);
   const [videoQualityCheckEnabled,setVideoQualityCheckEnabled] = useState(false);
   const [audioCopyrightCheckEnabled,setAudioCopyrightCheckEnabled] = useState(false);
   const [privacy,setPrivacy] = useState("Public");
@@ -3368,6 +3369,27 @@ function AppContent() {
     setUploadToastMessage(message);
     if(uploadToastTimerRef.current) clearTimeout(uploadToastTimerRef.current);
     uploadToastTimerRef.current=setTimeout(()=>setUploadToastMessage(""),3500);
+  }
+
+  async function generatePostDescription() {
+    const idea=String(caption||"").trim();
+    if(!idea) return Alert.alert("AI Description","Pehle Description box mein video ka chhota sa idea likhein.");
+    if(generatingDescription) return;
+    setGeneratingDescription(true);
+    try {
+      const response=await fetch(AI_TRANSCRIBE_API_URL,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"generate-description",idea})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok || !String(data.description||"").trim()) throw new Error(data?.error||"AI description generate nahi ho saki.");
+      if(String(data.title||"").trim()) setPostTitle(String(data.title).trim());
+      setCaption(String(data.description).trim());
+      if(!postHashtags.trim() && Array.isArray(data.hashtags)) setPostHashtags(data.hashtags.join(" "));
+      Alert.alert("AI Description Ready","AI ne video ka title aur description tayyar kar diya hai. Aap publish se pehle edit bhi kar sakte hain.");
+    } catch(error) {
+      Alert.alert("AI Description",String(error?.message||"AI description generate nahi ho saki.").slice(0,260));
+    } finally { setGeneratingDescription(false); }
   }
 
   async function uploadVideoPost() {
@@ -5856,8 +5878,12 @@ function AppContent() {
             <Button title={precheckRunning?"Checking...":audioPrecheck&&videoPrecheck?"Recheck Audio & Video":"Start Audio then Video Check"} secondary onPress={runUploadPrechecks} disabled={precheckRunning}/>
             {precheckRunning&&<ActivityIndicator color={C.magenta} style={{marginTop:8}}/>}
           </View>}
-          <Text style={styles.fieldLabel} translate>Caption</Text>
-          <TextInput style={[styles.input,styles.captionInput]} placeholder="Write a caption..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
+          <Text style={styles.fieldLabel} translate>Caption / Description</Text>
+          <TextInput style={[styles.input,styles.captionInput]} placeholder="Video ka idea ya short description likhein..." placeholderTextColor={C.gray} multiline value={caption} onChangeText={setCaption}/>
+          <TouchableOpacity onPress={generatePostDescription} disabled={generatingDescription} style={{alignSelf:"flex-start",marginTop:9,marginBottom:8,backgroundColor:generatingDescription?"#55506a":C.magenta,borderRadius:20,paddingHorizontal:16,paddingVertical:10,flexDirection:"row",alignItems:"center",gap:8,opacity:generatingDescription?0.75:1}}>
+            {generatingDescription?<ActivityIndicator size="small" color="#fff"/>:<Text style={{color:"#fff",fontSize:15}}>✦</Text>}
+            <Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{generatingDescription?"AI is writing...":"AI Generate Title & Description"}</Text>
+          </TouchableOpacity>
           <Text style={styles.fieldLabel} translate>Hashtags</Text>
           <TextInput style={styles.input} placeholder="#video #fun" placeholderTextColor={C.gray} value={postHashtags} onChangeText={setPostHashtags}/>
           <Text style={styles.fieldLabel} translate>Mention</Text>
