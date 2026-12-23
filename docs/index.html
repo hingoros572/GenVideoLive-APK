@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10101a"><meta name="description" content="Watch videos on Gen Video Live.">
+<title>Gen Video Live</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10101a;color:#fff;font:16px Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:28px 16px}
+main{width:100%;max-width:720px;margin:auto}.brand{font-weight:800;font-size:23px;color:#ff4fc8;letter-spacing:.2px}.tag{color:#aaa;font-size:13px;margin-top:6px}
+.card{margin-top:24px;background:#1c1c2b;border:1px solid #303047;border-radius:18px;padding:18px;box-shadow:0 12px 35px #0005}
+video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:block}h1{font-size:21px;margin:18px 0 8px;overflow-wrap:anywhere}.muted{color:#aaa;line-height:1.5}.btn{display:inline-block;background:#ff315f;color:#fff;text-decoration:none;padding:13px 18px;border-radius:11px;font-weight:700;margin-top:15px}.status{padding:14px;border-radius:10px;background:#25253a;color:#ddd;line-height:1.5}.footer{color:#777;font-size:12px;margin-top:22px;text-align:center}
+</style></head>
+<body><main>
+<div class="brand">👑 Gen Video Live</div><div class="tag">Watch • Create • Connect</div>
+<section class="card">
+<div id="status" class="status">Video load ho rahi hai...</div>
+<div id="media"></div><h1 id="caption"></h1><div id="creator" class="muted"></div>
+<a id="openApp" class="btn" href="https://genvideolive.online/">Open Gen Video Live</a>
+</section><div class="footer">Gen Video Live · Share videos with your community</div>
+</main>
+<script>
+(function(){
+ const parts=location.pathname.split('/').filter(Boolean);
+ const kind=parts[0], id=parts[1] ? decodeURIComponent(parts[1]) : '';
+ const status=document.getElementById('status');
+ const app=document.getElementById('openApp');
+ if(!id || !['video','story'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Video ya story ka valid sharing link kholein.';return;}
+ app.href='intent://'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
+ const db='https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app';
+ fetch(db+'/'+(kind==='video'?'posts':'stories')+'/'+encodeURIComponent(id)+'.json')
+ .then(async r=>{if(!r.ok)throw new Error('Database se video access nahi ho saka.');return r.json();})
+ .then(post=>{
+   if(!post)throw new Error('Yeh video ya story mojood nahi ya remove ho chuki hai.');
+   if(String(post.privacy||'public').toLowerCase()!=='public')throw new Error('Yeh content private hai. Sirf owner app mein dekh sakta hai.');
+   const url=post.videoUrl||post.mediaUrl||post.url;
+   if(!url || !/^https:\/\//i.test(url))throw new Error('Is content ka playable media link available nahi.');
+   const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
+   document.getElementById('media').appendChild(v);
+   document.getElementById('caption').textContent=post.caption||post.title||(kind==='story'?'Gen Video Live Story':'Gen Video Live Video');
+   const c=post.creator;document.getElementById('creator').textContent=typeof c==='string'?'By '+c:(c&&c.username?'By '+c.username:'');
+   status.textContent='Shared '+kind+' · Gen Video Live';
+   document.title=(post.caption||'Video')+' | Gen Video Live';
+ }).catch(e=>{status.textContent=e.message||'Video load nahi ho saki. Dobara try karein.';});
+})();
+</script></body></html>
