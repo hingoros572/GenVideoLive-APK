@@ -887,6 +887,7 @@ function AppContent() {
   const [recoveryStep,setRecoveryStep] = useState("email");
   const [loading,setLoading] = useState(false);
   const [user,setUser] = useState(null);
+  const [guestMode,setGuestMode] = useState(false);
   useEffect(() => {
     let cancelled = false;
     const registerDeviceNotifications = async () => {
@@ -2016,7 +2017,21 @@ function AppContent() {
 
   // Load posts from Firebase
   async function loadPosts() {
-    if(!user?.token) return;
+    if(!user?.token) {
+      if(!guestMode) return;
+      try {
+        const response=await fetch("https://gen-video-live-moderation.sijawalk333.workers.dev/public/feed");
+        const result=await response.json();
+        if(!response.ok||!Array.isArray(result?.posts)) throw new Error(result?.error||"Public feed load nahi hui.");
+        const list=result.posts.map(post=>({...post,ownerId:post.ownerId||post.userId||post.uid||""}));
+        setPosts(list);
+        if(result.profiles&&typeof result.profiles==="object") setUserProfiles(old=>({...old,...result.profiles}));
+      } catch(error) {
+        console.log("GUEST PUBLIC FEED ERROR:",error.message);
+        Alert.alert("Feed load nahi hui",error.message||"Public videos load nahi ho sakin.");
+      }
+      return;
+    }
 
     try {
       const response = await fetch(
@@ -2437,8 +2452,10 @@ function AppContent() {
       loadEngagementCounts();
       loadSocialRecords();
       loadBlockedUsers();
+    } else if(guestMode) {
+      loadPosts();
     }
-  },[user]);
+  },[user,guestMode]);
 
   // Open permanent Gen Video Live video links received from WhatsApp, browsers and other apps.
   useEffect(()=>{
@@ -2638,6 +2655,7 @@ function AppContent() {
   }
 
   async function toggleLike(id) {
+    if(!user?.token){Alert.alert("Login required","Like karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     const wasLiked=!!liked[id];
     const nextValue=!wasLiked;
 
@@ -2667,6 +2685,7 @@ function AppContent() {
   }
 
   async function toggleSave(id) {
+    if(!user?.token){Alert.alert("Login required","Video save karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     const wasSaved=!!saved[id];
     const nextValue=!wasSaved;
 
@@ -2697,6 +2716,7 @@ function AppContent() {
   }
 
   async function toggleFollow(reel) {
+    if(!user?.token){Alert.alert("Login required","Follow karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(!user?.token) return Alert.alert("Login required","Pehle login karein.");
     if(!reel.ownerId) return Alert.alert("Follow unavailable","Yeh demo creator connected nahi hai.");
     if(reel.ownerId===user.id) return Alert.alert("Follow","Aap apne account ko follow nahi kar sakte.");
@@ -4068,6 +4088,7 @@ function AppContent() {
   }
 
   async function shareReel(reel) {
+    if(!user?.token){Alert.alert("Login required","Video share karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     setShareTargetPost(reel);setRecipientQuery("");setRecipientResults([]);setMessageText("");setShareModalVisible(true);searchMessageRecipients("");
   }
 
@@ -4116,6 +4137,7 @@ function AppContent() {
   }
 
   async function openComments(reel) {
+    if(!user?.token){Alert.alert("Login required","Comments dekhne aur likhne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(reel?.allowComments===false) return Alert.alert("Comments disabled","Is video par comments band hain.");
     setCommentPost(reel); setComments([]); setCommentText(""); setCommentImage(null);
     setCommentsVisible(true); setCommentsLoading(true);
@@ -4130,6 +4152,7 @@ function AppContent() {
   }
 
   async function postQuickReaction(reel,emoji) {
+    if(!user?.token){Alert.alert("Login required","React karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(reel?.allowComments===false) return Alert.alert("Comments disabled","Is video par comments band hain.");
     try {
       const commentData={userId:user.id,username:username||user.email?.split("@")[0]||"User",profileImage:profileImage||"",text:emoji,imageUrl:"",createdAt:Date.now()};
@@ -4981,7 +5004,7 @@ function AppContent() {
     return ()=>{cancelled=true;};
   },[posts,user?.id,user?.token]);
 
-  const publicPosts=posts.filter(post=>post.privacy!=="Private" && isRealVideoPost(post) && !blockedUsers.some(item=>item.id===post.ownerId) && !blockedByUsers[post.ownerId]);
+  const publicPosts=posts.filter(post=>(guestMode?post.privacy==="Public":post.privacy!=="Private") && isRealVideoPost(post) && (guestMode||(!blockedUsers.some(item=>item.id===post.ownerId) && !blockedByUsers[post.ownerId])));
 
   const allReels=publicPosts.map(reel=>{
     const creatorProfile=reel.ownerId?userProfiles[reel.ownerId]:null;
@@ -5028,7 +5051,7 @@ function AppContent() {
         <TouchableOpacity onPress={()=>openLive("Home")} activeOpacity={0.8}><Text style={styles.logo} translate>👑 Gen-Live</Text></TouchableOpacity>
         <View style={styles.headerTabs}>
           {["Following","For You"].map(tab=>(
-            <TouchableOpacity key={tab} onPress={()=>setFeedTab(tab)} style={styles.headerTabTouch}>
+            <TouchableOpacity key={tab} onPress={()=>{if(guestMode&&tab==="Following"){Alert.alert("Login required","Following feed dekhne ke liye login karein.");return;}setFeedTab(tab);}} style={styles.headerTabTouch}>
               <Text style={[styles.headerTab,feedTab===tab&&styles.headerTabActive]}>{tab}</Text>
               {feedTab===tab&&<View style={styles.tabUnderline}/>}
             </TouchableOpacity>
@@ -5148,6 +5171,7 @@ function AppContent() {
               </View>
             </View>
           </View>
+          {!user&&<TouchableOpacity onPress={()=>{setGuestMode(true);setPage("Home");setFeedTab("For You");}} style={{alignSelf:"center",paddingVertical:12,paddingHorizontal:18,marginTop:8}}><Text style={{color:"#ff4fc8",fontSize:14,fontWeight:"700"}}>Continue as Guest • Watch Public Videos</Text></TouchableOpacity>}
           <Text style={authDesign.footer}>Urdu • English</Text>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -5807,6 +5831,7 @@ function AppContent() {
   }
 
     async function openUserProfile(profileId) {
+    if(!user?.token){Alert.alert("Login required","Creator profile dekhne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(!profileId||profileId===user?.id){setSelectedProfileId(null);setSelectedProfileData(null);setProfileTab("Videos");setPage("Profile");return;}
     setSelectedProfileId(profileId);setSelectedProfileData(userProfiles[profileId]||null);setSelectedProfileFollowerCount(0);setProfileTab("Videos");setPage("Profile");
     try{const [pr,fr,fg]=await Promise.all([fetch(`${DATABASE_URL}/users/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`),fetch(`${DATABASE_URL}/followers/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`),fetch(`${DATABASE_URL}/following/${encodeURIComponent(profileId)}.json?auth=${encodeURIComponent(user.token)}`)]);const p=await pr.json(),f=await fr.json(),g=await fg.json();if(!pr.ok)throw new Error(p?.error||"Profile load nahi hui.");const clean={...(p&&typeof p==="object"?p:{}),followingCount:g&&typeof g==="object"?Object.keys(g).length:0};setSelectedProfileData(clean);setUserProfiles(old=>({...old,[profileId]:clean}));setSelectedProfileFollowerCount(f&&typeof f==="object"?Object.keys(f).length:0);}catch(error){Alert.alert("Profile",error.message||"Profile load nahi hui.");}
@@ -7181,8 +7206,9 @@ function AppContent() {
     </View>
   );
 
-  if(!user&&!languageSetupDone) return renderStableRoot(renderLanguageSelection(true));
-  if(!user) return renderStableRoot(renderLogin());
+  if(!user&&!guestMode&&!languageSetupDone) return renderStableRoot(renderLanguageSelection(true));
+  if(!user&&!guestMode) return renderStableRoot(renderLogin());
+  if(guestMode&&page!=="Home") return renderStableRoot(renderLogin());
 
   if(playingPost) return (
     <SafeAreaView style={[styles.app,{backgroundColor:APPEARANCE_THEMES[appearanceTheme]?.bg||C.bg}]} edges={["bottom"]}>
