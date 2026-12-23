@@ -43,6 +43,13 @@ const CLOUD_NAME = "esfbp8hc";
 const UPLOAD_PRESET = "gen_video_live_upload";
 const AI_TRANSCRIBE_API_URL = "https://gen-live-background-api.vercel.app/api/transcribe";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
+const GEN_VIDEO_SHARE_DOMAIN = "https://genvideolive.online";
+function getGenVideoShareUrl(type, id) {
+  const safeType = ["video", "story", "user"].includes(String(type)) ? String(type) : "video";
+  const safeId = String(id || "").trim();
+  if (!safeId || safeId.length > 256) return "";
+  return GEN_VIDEO_SHARE_DOMAIN + "/" + safeType + "/" + encodeURIComponent(safeId);
+}
 
 // Viewer-language subtitle cache: same transcript is translated once per viewer language.
 const VIDEO_SUBTITLE_TRANSLATION_CACHE = new Map();
@@ -4032,7 +4039,9 @@ function AppContent() {
   async function shareReelExternally() {
     if(!shareTargetPost)return;
     try{
-      const result=await Share.share({message:`${shareTargetPost.caption||"Watch this on Gen Video Live"}\n${shareTargetPost.videoUrl||""}`});
+      const permanentShareUrl=getGenVideoShareUrl("video",shareTargetPost.id);
+      if(!permanentShareUrl) throw new Error("Is video ki permanent sharing ID available nahi hai.");
+      const result=await Share.share({message:`${shareTargetPost.caption||"Watch this on Gen Video Live"}\n${permanentShareUrl}`,url:permanentShareUrl});
       if(result.action===Share.sharedAction){
         const path=`${DATABASE_URL}/shares/${shareTargetPost.id}/${user.id}.json?auth=${encodeURIComponent(user.token)}`,now=Date.now();
         const check=await fetch(path),existing=await check.json();
@@ -4053,7 +4062,7 @@ function AppContent() {
         <View style={styles.shareDivider}/>
         <View style={styles.shareActionRow}>
           <TouchableOpacity style={styles.shareActionItem} onPress={()=>shareTargetPost&&toggleRepost(shareTargetPost)}><View style={[styles.shareActionCircle,{backgroundColor:"#f5c400"}]}><Text style={styles.shareActionGlyph} translate>⇄</Text></View><Text style={styles.shareActionLabel} translate>Repost</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{await Clipboard.setStringAsync(String(shareTargetPost?.videoUrl||""));Alert.alert("Copied","Video link copy ho gaya.");}catch(e){Alert.alert("Copy link","Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph} translate>↗</Text></View><Text style={styles.shareActionLabel} translate>Copy link</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionItem} onPress={async()=>{try{const link=getGenVideoShareUrl("video",shareTargetPost?.id);if(!link)throw new Error("Permanent video link available nahi.");await Clipboard.setStringAsync(link);Alert.alert("Copied","Gen Video Live video link copy ho gaya.");}catch(e){Alert.alert("Copy link",e.message||"Link copy nahi ho saka.");}}}><View style={[styles.shareActionCircle,{backgroundColor:"#3478ed"}]}><Text style={styles.shareActionGlyph} translate>↗</Text></View><Text style={styles.shareActionLabel} translate>Copy link</Text></TouchableOpacity>
           <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>☎</Text></View><Text style={styles.shareActionLabel} translate>WhatsApp</Text></TouchableOpacity>
           <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#20c66a"}]}><Text style={styles.shareActionGlyph} translate>◉</Text></View><Text style={styles.shareActionLabel} translate>Status</Text></TouchableOpacity>
           <TouchableOpacity style={styles.shareActionItem} onPress={shareReelExternally}><View style={[styles.shareActionCircle,{backgroundColor:"#1877f2"}]}><Text style={styles.shareActionGlyph} translate>f</Text></View><Text style={styles.shareActionLabel} translate>Facebook</Text></TouchableOpacity>
