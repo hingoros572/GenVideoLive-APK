@@ -1,0 +1,28 @@
+name: Validate Gen Video Live wallet backend
+on:
+  push:
+    branches:
+      - feature/share-repost-inbox
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - ".github/workflows/validate-wallet-backend.yml"
+  pull_request:
+    branches:
+      - feature/share-repost-inbox
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - ".github/workflows/validate-wallet-backend.yml"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install wallet function dependencies
+        run: npm install --prefix functions
+      - name: Check function JavaScript syntax
+        run: npm run lint --prefix functions

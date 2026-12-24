@@ -59,7 +59,7 @@ exports.recordVerifiedWalletCredit=functions.region(REGION).https.onCall(async(d
 
 // A gift can debit coins only after the server verifies that the sender is in the
 // specified LiveKit room and that the room metadata identifies its active host.
-exports.sendLiveGift=functions.region(REGION).https.onRequest(async(req,res)=>{
+exports.sendLiveGift=functions.runWith({secrets:["LIVEKIT_URL","LIVEKIT_API_KEY","LIVEKIT_API_SECRET"]}).region(REGION).https.onRequest(async(req,res)=>{
   res.set("Access-Control-Allow-Origin","*");
   res.set("Access-Control-Allow-Methods","POST, OPTIONS");
   res.set("Access-Control-Allow-Headers","Authorization, Content-Type");
