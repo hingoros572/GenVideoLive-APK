@@ -1,4 +1,5 @@
-// Single source of truth for approved Gen Video Live gift prices.
+// Single source of truth for the 36 approved Gen Video Live gift prices.
+// Keep the server-side LIVE_GIFTS allowlist in functions/index.js in sync.
 export const LIVE_GIFTS = Object.freeze([
   Object.freeze({ id:"diamond", emoji:"💎", name:"Diamond", coins:10, category:"Popular", color:"#43c8ff", effect:"sparkle" }),
   Object.freeze({ id:"megaphone", emoji:"📣", name:"Megaphone", coins:20, category:"Popular", color:"#ff9d42", effect:"wave" }),
@@ -6,11 +7,35 @@ export const LIVE_GIFTS = Object.freeze([
   Object.freeze({ id:"rose", emoji:"🌹", name:"Rose", coins:50, category:"Popular", color:"#ff5d83", effect:"petals" }),
   Object.freeze({ id:"heart", emoji:"❤️", name:"Heart", coins:100, category:"Popular", color:"#ff416c", effect:"pulse" }),
   Object.freeze({ id:"bunny", emoji:"🐰", name:"Bunny", coins:150, category:"Popular", color:"#e9a8ff", effect:"bounce" }),
+  Object.freeze({ id:"chocolate", emoji:"🍫", name:"Chocolate", coins:200, category:"Popular", color:"#a96b42", effect:"treat" }),
+  Object.freeze({ id:"coffee", emoji:"☕", name:"Coffee", coins:250, category:"Popular", color:"#c58a55", effect:"steam" }),
+  Object.freeze({ id:"flower-bouquet", emoji:"💐", name:"Flower Bouquet", coins:300, category:"Popular", color:"#ff83b5", effect:"bloom" }),
+  Object.freeze({ id:"teddy-bear", emoji:"🧸", name:"Teddy Bear", coins:350, category:"Popular", color:"#d9a77a", effect:"hug" }),
+  Object.freeze({ id:"music-box", emoji:"🎁", name:"Music Box", coins:400, category:"Popular", color:"#b48cff", effect:"melody" }),
+  Object.freeze({ id:"gift-box", emoji:"🎀", name:"Gift Box", coins:450, category:"Popular", color:"#ff6f9e", effect:"surprise" }),
   Object.freeze({ id:"crown", emoji:"👑", name:"Crown", coins:300, category:"Premium", color:"#ffd34e", effect:"shine" }),
   Object.freeze({ id:"car", emoji:"🏎️", name:"Car", coins:600, category:"Premium", color:"#ff8a45", effect:"speed" }),
   Object.freeze({ id:"rocket", emoji:"🚀", name:"Rocket", coins:1200, category:"Premium", color:"#8b83ff", effect:"launch" }),
   Object.freeze({ id:"castle", emoji:"🏰", name:"Castle", coins:6000, category:"Premium", color:"#c7a6ff", effect:"glow" }),
   Object.freeze({ id:"king", emoji:"🤴", name:"King", coins:12000, category:"Premium", color:"#f6ca55", effect:"royal" }),
-  Object.freeze({ id:"lion", emoji:"🦁", name:"Lion", coins:99999, category:"Luxury", color:"#ffb02e", effect:"legendary" })
+  Object.freeze({ id:"dragon", emoji:"🐉", name:"Dragon", coins:15000, category:"Premium", color:"#ff704d", effect:"flame" }),
+  Object.freeze({ id:"super-bike", emoji:"🏍️", name:"Super Bike", coins:18000, category:"Premium", color:"#ff5b75", effect:"race" }),
+  Object.freeze({ id:"yacht", emoji:"🛥️", name:"Yacht", coins:20000, category:"Premium", color:"#52c9df", effect:"sail" }),
+  Object.freeze({ id:"private-jet", emoji:"🛩️", name:"Private Jet", coins:25000, category:"Premium", color:"#91b9ff", effect:"flight" }),
+  Object.freeze({ id:"phoenix", emoji:"🦅", name:"Phoenix", coins:30000, category:"Premium", color:"#ff9c45", effect:"rebirth" }),
+  Object.freeze({ id:"royal-palace", emoji:"🏯", name:"Royal Palace", coins:40000, category:"Premium", color:"#d5a7ff", effect:"royal-glow" }),
+  Object.freeze({ id:"galaxy", emoji:"🌌", name:"Galaxy", coins:50000, category:"Premium", color:"#9b8cff", effect:"cosmic" }),
+  Object.freeze({ id:"lion", emoji:"🦁", name:"Lion", coins:99999, category:"Luxury", color:"#ffb02e", effect:"legendary" }),
+  Object.freeze({ id:"golden-dragon", emoji:"🐲", name:"Golden Dragon", coins:120000, category:"Luxury", color:"#f2bd45", effect:"gold-flame" }),
+  Object.freeze({ id:"diamond-throne", emoji:"💺", name:"Diamond Throne", coins:150000, category:"Luxury", color:"#63d7ff", effect:"throne" }),
+  Object.freeze({ id:"luxury-yacht", emoji:"🚢", name:"Luxury Yacht", coins:180000, category:"Luxury", color:"#4fcde0", effect:"ocean" }),
+  Object.freeze({ id:"golden-castle", emoji:"🏰", name:"Golden Castle", coins:200000, category:"Luxury", color:"#e8c45a", effect:"gold-castle" }),
+  Object.freeze({ id:"royal-elephant", emoji:"🐘", name:"Royal Elephant", coins:250000, category:"Luxury", color:"#b9a4ff", effect:"royal-march" }),
+  Object.freeze({ id:"super-aircraft", emoji:"✈️", name:"Super Aircraft", coins:300000, category:"Luxury", color:"#8fc8ff", effect:"sky" }),
+  Object.freeze({ id:"golden-phoenix", emoji:"🔥", name:"Golden Phoenix", coins:350000, category:"Luxury", color:"#ff9a3d", effect:"inferno" }),
+  Object.freeze({ id:"royal-kingdom", emoji:"👑", name:"Royal Kingdom", coins:400000, category:"Luxury", color:"#f4ca62", effect:"kingdom" }),
+  Object.freeze({ id:"galaxy-universe", emoji:"🌠", name:"Galaxy Universe", coins:500000, category:"Luxury", color:"#9d8bff", effect:"universe" }),
+  Object.freeze({ id:"billionaire-mansion", emoji:"🏛️", name:"Billionaire Mansion", coins:750000, category:"Luxury", color:"#e1b7ff", effect:"mansion" }),
+  Object.freeze({ id:"ultimate-crown", emoji:"👑", name:"Ultimate Crown", coins:999999, category:"Luxury", color:"#ffe17a", effect:"ultimate" })
 ]);
 export const getLiveGiftById = id => LIVE_GIFTS.find(gift => gift.id === id) || null;
