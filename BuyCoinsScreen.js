@@ -4,11 +4,11 @@ import {useIAP,finishTransaction,ErrorCode} from "expo-iap";
 
 const BG="#10101a",CARD="#1c1c2b",CARD2="#25253a",PINK="#ff315f",MAGENTA="#ff4fc8",GOLD="#e7b94b",GREEN="#38d996",WHITE="#ffffff",MUTED="#a7a4b8";
 const PRODUCTS=[
-  {id:"coins_100",coins:100,label:"Starter"},
-  {id:"coins_500",coins:500,label:"Popular"},
-  {id:"coins_1000",coins:1000,label:"Value"},
-  {id:"coins_5000",coins:5000,label:"Creator"},
-  {id:"coins_10000",coins:10000,label:"Premium"}
+  {id:"coins_100",coins:100,priceUsd:1.5,label:"Starter"},
+  {id:"coins_500",coins:500,priceUsd:7.5,label:"Popular"},
+  {id:"coins_1000",coins:1000,priceUsd:15,label:"Value"},
+  {id:"coins_5000",coins:5000,priceUsd:75,label:"Creator"},
+  {id:"coins_10000",coins:10000,priceUsd:150,label:"Premium"}
 ];
 const VERIFY_URL="https://asia-southeast1-gen-video-live.cloudfunctions.net/verifyGooglePlayPurchase";
 const DATABASE_URL="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -116,7 +116,7 @@ export default function BuyCoinsScreen({user,onBack}){
           <View style={{width:48,height:48,borderRadius:14,backgroundColor:"#e7b94b18",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:25}}>🪙</Text></View>
           <View style={{flex:1}}>
             <Text style={{color:WHITE,fontSize:15,fontWeight:"900"}}>{item.coins.toLocaleString("en-US")} Coins</Text>
-            <Text style={{color:MUTED,fontSize:10,marginTop:3}}>{item.label} · {product?.title||"Google Play product"}</Text>
+            <Text style={{color:MUTED,fontSize:10,marginTop:3}}>{item.label} · Base ${item.priceUsd.toFixed(2)} USD</Text>
             <Text style={{color:GREEN,fontSize:13,fontWeight:"900",marginTop:4}}>{product?.displayPrice||"Not available yet"}</Text>
           </View>
           <TouchableOpacity disabled={!connected||!product||!!busyProduct} onPress={()=>startPurchase(item)} style={{backgroundColor:product?PINK:"#424052",borderRadius:11,paddingHorizontal:13,paddingVertical:11,opacity:(!connected||!product||!!busyProduct)?0.6:1}}>

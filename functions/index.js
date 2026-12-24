@@ -24,7 +24,7 @@ function requireAdmin(context){const uid=requireUser(context);if(context.auth.to
 function validKey(value){return typeof value==="string"&&/^[A-Za-z0-9_-]{12,100}$/.test(value);}
 function validUsd(value){return typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=1000000;}
 function parseMetadata(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
-function emptyWallet(){return {coinsBalance:0,creatorEarnings:{availableUsd:0,lifetimeUsd:0,pendingGiftCoins:0},transactions:{},withdrawals:{}};}
+function emptyWallet(){return {coinsBalance:0,creatorEarnings:{availableUsd:0,lifetimeUsd:0,pendingUsd:0,pendingGiftCoins:0},transactions:{},withdrawals:{}};}
 
 exports.createWalletForNewUser=functions.region(REGION).auth.user().onCreate(async user=>{
   const walletRef=db.ref("wallets/"+user.uid);
@@ -115,12 +115,23 @@ exports.sendLiveGift=functions.runWith({secrets:["LIVEKIT_URL","LIVEKIT_API_KEY"
       if(balance<gift.coins)return;
       sender.coinsBalance=balance-gift.coins;
       sender.transactions[requestId]={type:"live_gift_sent",giftId,giftName:gift.name,coins:gift.coins,creatorUid,roomName,status:"completed",createdAt:Date.now()};
+      const grossUsd=Math.round(gift.coins*0.015*100)/100;
+      const creatorUsd=Math.round(grossUsd*0.70*100)/100;
+      const platformUsd=Math.round((grossUsd-creatorUsd)*100)/100;
       creator.creatorEarnings.pendingGiftCoins=Math.max(0,Number(creator.creatorEarnings.pendingGiftCoins||0))+gift.coins;
-      creator.transactions["gift_"+requestId]={type:"live_gift_received",giftId,giftName:gift.name,coins:gift.coins,senderUid:uid,status:"pending_conversion",createdAt:Date.now()};
+      creator.creatorEarnings.pendingUsd=Number((Number(creator.creatorEarnings.pendingUsd||0)+creatorUsd).toFixed(2));
+      creator.transactions["gift_"+requestId]={type:"live_gift_received",giftId,giftName:gift.name,coins:gift.coins,grossUsd,creatorShareUsd:creatorUsd,platformShareUsd:platformUsd,senderUid:uid,status:"pending_settlement",createdAt:Date.now()};
+      const platform=wallets.__platform__||{platformEarnings:{pendingUsd:0,lifetimeUsd:0},transactions:{}};
+      platform.platformEarnings=platform.platformEarnings||{pendingUsd:0,lifetimeUsd:0};
+      platform.transactions=platform.transactions||{};
+      platform.platformEarnings.pendingUsd=Number((Number(platform.platformEarnings.pendingUsd||0)+platformUsd).toFixed(2));
+      platform.transactions["gift_"+requestId]={type:"platform_gift_share",giftId,coins:gift.coins,grossUsd,creatorShareUsd:creatorUsd,platformShareUsd:platformUsd,creatorUid,senderUid:uid,status:"pending_settlement",createdAt:Date.now()};
+      platform.updatedAt=SERVER_TIME;
       sender.updatedAt=SERVER_TIME;
       creator.updatedAt=SERVER_TIME;
       wallets[uid]=sender;
       wallets[creatorUid]=creator;
+      wallets.__platform__=platform;
       return wallets;
     });
     const finalWallets=transactionResult.snapshot&&transactionResult.snapshot.val()||{};
@@ -134,6 +145,7 @@ exports.sendLiveGift=functions.runWith({secrets:["LIVEKIT_URL","LIVEKIT_API_KEY"
       success:true,duplicate:!transactionResult.committed,
       receiptId:requestId,senderBalance:Number(senderWallet.coinsBalance||0),
       creatorGiftCoins:Number(finalWallets[creatorUid]?.creatorEarnings?.pendingGiftCoins||0),
+      creatorPendingUsd:Number(finalWallets[creatorUid]?.creatorEarnings?.pendingUsd||0),
       gift:{id:giftId,name:gift.name,coins:gift.coins}
     });
   }catch(error){

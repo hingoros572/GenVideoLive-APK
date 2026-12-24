@@ -11,7 +11,7 @@ Functions region: `asia-southeast1`
 - Admin-only verified USD credits and withdrawal review.
 - Authenticated withdrawal requests reserve available USD only when an administrator has verified and enabled the payout account.
 
-Creator gift value is stored as `pendingGiftCoins`. It is deliberately NOT converted to USD until the owner approves the coin-to-USD rate, creator share, platform share, refunds and settlement rules. Payoneer is not connected by this backend.
+Creator gift accounting uses the previously approved rate of 100 coins = USD 1.50 and 70% creator / 30% platform share. A gift credits `pendingGiftCoins` and `pendingUsd` to the creator and records the platform share separately. Pending USD is not withdrawable until payout-provider approval and admin settlement. Payoneer is not connected by this backend. The approved purchase ceiling is USD 1,000; current Google Play packages are fixed at USD 1.50, 7.50, 15, 75 and 150, so larger totals require multiple purchases.
 
 ## Required deployment configuration
 Before deployment, configure these Functions environment values/secrets:
