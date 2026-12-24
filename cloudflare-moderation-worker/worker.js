@@ -796,6 +796,32 @@ export default {
 
 
 
+    // Public profile resolver: UID only, with a strict display-field allowlist.
+    const publicProfileMatch = request.method === "GET" &&
+      url.pathname.match(new RegExp("^/public/profile/([A-Za-z0-9_-]{1,128})$"));
+    if (publicProfileMatch) {
+      try {
+        if (!env.FIREBASE_DATABASE_URL || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+          return json({ error: "Public profile service abhi configure nahi hai." }, 503);
+        }
+        const uid = publicProfileMatch[1];
+        const record = await firebaseRequest(env, "users/" + encodeURIComponent(uid), "GET");
+        if (!record || typeof record !== "object") return json({ error: "Yeh profile mojood nahi." }, 404);
+        const privateProfile = record.isPrivate === true || record.privateAccount === true ||
+          String(record.profilePrivacy || "").toLowerCase() === "private" ||
+          String(record.privacy || "").toLowerCase() === "private";
+        if (privateProfile) return json({ error: "Yeh profile public sharing ke liye available nahi." }, 404);
+        const profile = {
+          username: typeof record.username === "string" ? record.username.slice(0, 40) : "Gen Video Live User",
+          profileImage: typeof record.profileImage === "string" && /^https:\/\//i.test(record.profileImage) ? record.profileImage.slice(0, 2048) : "",
+          bio: typeof record.bio === "string" ? record.bio.slice(0, 300) : ""
+        };
+        return json({ ok: true, profile });
+      } catch (error) {
+        return json({ error: "Public profile load nahi ho saki." }, 503);
+      }
+    }
+
     // Single-item public share endpoint. Firebase is read with server-only Admin
     // credentials; only explicitly Public records and allowlisted display fields leave this Worker.
     const publicShareMatch = request.method === "GET" &&

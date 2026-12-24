@@ -8,7 +8,7 @@
 *{box-sizing:border-box}body{margin:0;background:#10101a;color:#fff;font:16px Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:28px 16px}
 main{width:100%;max-width:720px;margin:auto}.brand{font-weight:800;font-size:23px;color:#ff4fc8;letter-spacing:.2px}.tag{color:#aaa;font-size:13px;margin-top:6px}
 .card{margin-top:24px;background:#1c1c2b;border:1px solid #303047;border-radius:18px;padding:18px;box-shadow:0 12px 35px #0005}
-video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:block}h1{font-size:21px;margin:18px 0 8px;overflow-wrap:anywhere}.muted{color:#aaa;line-height:1.5}.btn{display:inline-block;background:#ff315f;color:#fff;text-decoration:none;padding:13px 18px;border-radius:11px;font-weight:700;margin-top:15px}.status{padding:14px;border-radius:10px;background:#25253a;color:#ddd;line-height:1.5}.footer{color:#777;font-size:12px;margin-top:22px;text-align:center}
+video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:block}.avatar{width:112px;height:112px;border-radius:56px;object-fit:cover;border:2px solid #ff4fc8;display:block;margin:8px auto 14px}h1{font-size:21px;margin:18px 0 8px;overflow-wrap:anywhere}.muted{color:#aaa;line-height:1.5}.btn{display:inline-block;background:#ff315f;color:#fff;text-decoration:none;padding:13px 18px;border-radius:11px;font-weight:700;margin-top:15px}.status{padding:14px;border-radius:10px;background:#25253a;color:#ddd;line-height:1.5}.footer{color:#777;font-size:12px;margin-top:22px;text-align:center}
 </style></head>
 <body><main>
 <div class="brand">👑 Gen Video Live</div><div class="tag">Watch • Create • Connect</div>
@@ -24,22 +24,30 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  const kind=parts[0], id=parts[1] ? decodeURIComponent(parts[1]) : '';
  const status=document.getElementById('status');
  const app=document.getElementById('openApp');
- if(!id || !['video','story'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Video ya story ka valid sharing link kholein.';return;}
+ if(!id || !['video','story','profile'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Valid profile, video ya story link kholein.';return;}
  app.href='intent://'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
  const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
  fetch(api,{cache:'no-store'})
- .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return data.post;})
- .then(post=>{
-   if(!post)throw new Error('Yeh video ya story mojood nahi ya remove ho chuki hai.');
-   if(post.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
-   const url=post.videoUrl||post.mediaUrl||post.url;
+ .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:data.post;})
+ .then(item=>{
+   if(!item)throw new Error('Yeh profile, video ya story mojood nahi ya remove ho chuki hai.');
+   if(kind==='profile'){
+     if(item.profileImage){const img=document.createElement('img');img.className='avatar';img.alt='Profile photo';img.src=item.profileImage;document.getElementById('media').appendChild(img);}
+     document.getElementById('caption').textContent='@'+(item.username||'User');
+     document.getElementById('creator').textContent=item.bio||'Gen Video Live creator';
+     status.textContent='Public creator profile · Gen Video Live';
+     document.title='@'+(item.username||'User')+' | Gen Video Live';
+     return;
+   }
+   if(item.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
+   const url=item.videoUrl||item.mediaUrl||item.url;
    if(!url || !/^https:\/\//i.test(url))throw new Error('Is content ka playable media link available nahi.');
    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
    document.getElementById('media').appendChild(v);
-   document.getElementById('caption').textContent=post.caption||post.title||(kind==='story'?'Gen Video Live Story':'Gen Video Live Video');
-   const c=post.creator;document.getElementById('creator').textContent=typeof c==='string'?'By '+c:(c&&c.username?'By '+c.username:'');
+   document.getElementById('caption').textContent=item.caption||item.title||(kind==='story'?'Gen Video Live Story':'Gen Video Live Video');
+   const c=item.creator;document.getElementById('creator').textContent=typeof c==='string'?'By '+c:(c&&c.username?'By '+c.username:'');
    status.textContent='Shared '+kind+' · Gen Video Live';
-   document.title=(post.caption||'Video')+' | Gen Video Live';
- }).catch(e=>{status.textContent=e.message||'Video load nahi ho saki. Dobara try karein.';});
+   document.title=(item.caption||'Video')+' | Gen Video Live';
+ }).catch(e=>{status.textContent=e.message||'Content load nahi ho saka. Dobara try karein.';});
 })();
 </script></body></html>
