@@ -5743,6 +5743,13 @@ function AppContent() {
             </View>
             <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
               <View style={{flex:1,minHeight:205,borderWidth:2,borderColor:"#111",borderRadius:10,padding:10}}>
+                <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:4}}>
+                  <Text style={{color:"#222",fontSize:11,fontWeight:"900"}}>TITLE & DESCRIPTION</Text>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="AI generate title and description" onPress={generatePostDescription} disabled={generatingDescription} style={{height:32,minWidth:66,paddingHorizontal:12,borderRadius:18,backgroundColor:generatingDescription?"#777":C.magenta,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:5,opacity:generatingDescription?0.7:1}}>
+                    {generatingDescription?<ActivityIndicator size="small" color="#fff"/>:<Text style={{color:"#fff",fontWeight:"900"}}>✦</Text>}
+                    <Text style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{generatingDescription?"AI...":"AI"}</Text>
+                  </TouchableOpacity>
+                </View>
                 <TextInput value={postTitle} onChangeText={setPostTitle} placeholder="Video title name" placeholderTextColor="#888" style={{color:"#111",fontSize:16,fontWeight:"800",paddingVertical:7}}/>
                 <TextInput value={caption} onChangeText={setCaption} placeholder="Description..." placeholderTextColor="#888" multiline style={{color:"#111",fontSize:15,minHeight:90,textAlignVertical:"top",paddingVertical:7}}/>
                 <Text style={{color:"#111",fontSize:16,fontWeight:"800"}}>{postHashtags.trim()||"# hashtag"}</Text>
