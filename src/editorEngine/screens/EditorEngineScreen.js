@@ -1,0 +1,373 @@
+import React, { useReducer, useState, useCallback, useEffect, useRef } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Alert, Dimensions, Modal } from "react-native";
+import { Video, Audio, ResizeMode } from "expo-av";
+import * as ImagePicker from "expo-image-picker";
+import { createInitialEditorState, editorReducer } from "../state/editorReducer";
+import { EDITOR_TOOLS } from "../config/toolRegistry";
+import InlineToolRail from "../components/InlineToolRail";
+import TimelineTrack from "../components/TimelineTrack";
+import { splitClip, trimClip, duplicateClip } from "../features/cut/cutEngine";
+import { pickAudioTracks } from "../features/audio/audioPicker";
+import { updateAudioTrack } from "../features/audio/audioEngine";
+import { trimAudioTrack, setAudioFade, getAudioTimelineRange, getAudioGainAt } from "../features/audio/audioTimeline";
+import { EXPORT_ENGINE_READY, exportTimeline } from "../export/exportAdapter";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+const uid = prefix => prefix + "_" + Date.now() + "_" + Math.floor(Math.random()*10000);
+const formatTime = ms => {
+  const seconds = Math.floor(Math.max(0,ms)/1000);
+  return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+};
+
+export default function EditorEngineScreen({ onClose, onComplete, initialVideo = null, onPickAudio }) {
+  const [state, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
+  const [playing, setPlaying] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [playbackPosition, setPlaybackPosition] = useState(0);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(0);
+  const [audioTrimStart, setAudioTrimStart] = useState(0);
+  const [audioTrimEnd, setAudioTrimEnd] = useState(0);
+  const audioSounds = useRef(new Map());
+  const activeAudioIds = useRef(new Set());
+  useEffect(() => () => {
+    const sounds = Array.from(audioSounds.current.values());
+    audioSounds.current.clear();
+    activeAudioIds.current.clear();
+    sounds.forEach(sound => sound.unloadAsync().catch(() => {}));
+  }, []);
+
+  const addVideos = useCallback(async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return Alert.alert("Permission", "Gallery permission allow karein.");
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"], allowsMultipleSelection: true, selectionLimit: 0, quality: 1
+    });
+    if (result.canceled || !result.assets?.length) return;
+    const clips = result.assets.map((asset,index) => ({
+      id:uid("clip"), uri:asset.uri, name:asset.fileName || "Video "+(index+1),
+      durationMs:asset.duration || 0, sourceStartMs:0, speed:1, width:asset.width, height:asset.height
+    }));
+    dispatch({ type:"ADD_CLIPS", clips });
+  }, []);
+
+  const addAudio = useCallback(async () => {
+    try {
+      const tracks = await pickAudioTracks();
+      if (tracks.length) dispatch({ type:"ADD_AUDIO_TRACKS", tracks });
+    } catch (error) {
+      Alert.alert("Audio import", error.message || "Audio files select nahi ho sakin.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialVideo?.uri && state.clips.length === 0) {
+      dispatch({ type:"ADD_CLIPS", clips:[{ id:uid("initial"), uri:initialVideo.uri, name:initialVideo.name || "Video", durationMs:initialVideo.duration || 0, sourceStartMs:0, speed:1 }] });
+    }
+  }, [initialVideo, state.clips.length]);
+
+  const activeClip = state.clips.find(clip => clip.id === state.selectedClipId) || state.clips[0] || null;
+  const previewClip = state.clips.find(clip => state.playheadMs >= clip.timelineStartMs && state.playheadMs < clip.timelineEndMs) || (state.playheadMs >= state.durationMs ? state.clips[state.clips.length - 1] : state.clips[0]) || null;
+  const activeAudio = state.audioTracks.find(track => track.id === state.selectedAudioId) || state.audioTracks[0] || null;
+  const activeTool = EDITOR_TOOLS.find(tool => tool.id === state.activeTool) || EDITOR_TOOLS[0];
+  // Load one native audio player for each imported timeline track.
+  useEffect(() => {
+    let cancelled = false;
+    const created = [];
+    const loadTracks = async () => {
+      const entries = await Promise.all(state.audioTracks.map(async track => {
+        if (!track.uri) return null;
+        try {
+          const result = await Audio.Sound.createAsync({ uri: track.uri }, { shouldPlay: false, volume: 0, progressUpdateIntervalMillis: 100 });
+          created.push(result.sound);
+          return [track.id, result.sound];
+        } catch (error) {
+          console.warn("Audio track load failed:", track.name, error?.message);
+          return null;
+        }
+      }));
+      if (cancelled) {
+        await Promise.all(created.map(sound => sound.unloadAsync().catch(() => {})));
+        return;
+      }
+      const previous = Array.from(audioSounds.current.values());
+      audioSounds.current = new Map(entries.filter(Boolean));
+      activeAudioIds.current.clear();
+      await Promise.all(previous.map(sound => sound.unloadAsync().catch(() => {})));
+      syncAudioAt(playbackPosition, playing);
+    };
+    loadTracks();
+    return () => { cancelled = true; };
+  }, [state.audioTracks]);
+
+  const syncAudioAt = useCallback(async (timelineMs, shouldPlay) => {
+    for (const track of state.audioTracks) {
+      const sound = audioSounds.current.get(track.id);
+      if (!sound) continue;
+      const range = getAudioTimelineRange(track);
+      const inRange = timelineMs >= range.startMs && timelineMs < range.endMs;
+      const wasActive = activeAudioIds.current.has(track.id);
+      if (!shouldPlay || !inRange) {
+        if (wasActive) {
+          await sound.pauseAsync().catch(() => {});
+          activeAudioIds.current.delete(track.id);
+        }
+        if (!shouldPlay && inRange) {
+          const sourceMs = (track.trimStartMs || 0) + Math.max(0, timelineMs - range.startMs);
+          await sound.setPositionAsync(sourceMs).catch(() => {});
+        }
+        continue;
+      }
+      const sourceMs = (track.trimStartMs || 0) + Math.max(0, timelineMs - range.startMs);
+      await sound.setVolumeAsync(getAudioGainAt(track, sourceMs)).catch(() => {});
+      if (!wasActive) {
+        await sound.setPositionAsync(sourceMs).catch(() => {});
+        await sound.playAsync().catch(() => {});
+        activeAudioIds.current.add(track.id);
+      }
+    }
+  }, [state.audioTracks]);
+
+  useEffect(() => { syncAudioAt(playbackPosition, playing); }, [playing, playbackPosition, syncAudioAt]);
+
+
+  const handleTool = tool => {
+    dispatch({ type:"SET_TOOL", tool:tool.id, firstSubTool:tool.actions[0]?.id });
+    setSettingsVisible(false);
+  };
+
+  const handleSubTool = async action => {
+    dispatch({ type:"SET_SUB_TOOL", subTool:action.id });
+    const clip = state.clips.find(c => c.id === state.selectedClipId) || state.clips[0];
+    const audio = state.audioTracks.find(a => a.id === state.selectedAudioId) || state.audioTracks[0];
+    try {
+      if (action.id === "addAudio" || action.id === "multiAudio") {
+        if (onPickAudio) onPickAudio({ multiple:true, action:action.id });
+        else await addAudio();
+        return;
+      }
+      if (action.id === "split") {
+        if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
+        const localPosition = playbackPosition - (clip.timelineStartMs || 0);
+        const splitAt = localPosition > 0 && localPosition < clip.durationMs ? localPosition : Math.floor(clip.durationMs/2);
+        const pieces = splitClip(clip, splitAt);
+        dispatch({ type:"REPLACE_CLIP_WITH_SPLIT", id:clip.id, clips:pieces });
+        return;
+      }
+      if (action.id === "delete") {
+        if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
+        dispatch({ type:"REMOVE_CLIP", id:clip.id }); return;
+      }
+      if (action.id === "duplicate") {
+        if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
+        dispatch({ type:"ADD_CLIPS", clips:[duplicateClip(clip,uid("copy"))] }); return;
+      }
+      if (action.id === "trim") {
+        if (!clip) return Alert.alert("Cut", "Pehle video select karein.");
+        setTrimStart(0); setTrimEnd(clip.durationMs); setSettingsVisible(true); return;
+      }
+      if (action.id === "volume" || action.id === "fade" || action.id === "sync" || action.id === "audioTrim") {
+        if (!audio) return Alert.alert("Audio", "Pehle audio track add karein.");
+        setAudioTrimStart(audio.trimStartMs || 0);
+        setAudioTrimEnd(audio.trimEndMs || audio.durationMs || 0);
+        setSettingsVisible(true); return;
+      }
+      if (action.id === "removeAudio") {
+        if (audio) dispatch({ type:"REMOVE_AUDIO", id:audio.id });
+        return;
+      }
+      setSettingsVisible(true);
+    } catch (error) {
+      Alert.alert("Editor", error.message || "Yeh action abhi complete nahi ho saka.");
+    }
+  };
+
+  const applyTrim = () => {
+    if (!activeClip) return;
+    try {
+      const trimmed = trimClip(activeClip, trimStart, trimEnd);
+      dispatch({ type:"UPDATE_CLIP", id:activeClip.id, patch:trimmed });
+      setSettingsVisible(false);
+    } catch (error) { Alert.alert("Trim", error.message); }
+  };
+
+  const changeAudioVolume = amount => {
+    if (!activeAudio) return;
+    const next = updateAudioTrack(activeAudio, { volume:Math.max(0,Math.min(1,(activeAudio.volume ?? 1)+amount)) });
+    dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch:next });
+  };
+
+  const changeAudioOffset = amount => {
+    if (!activeAudio) return;
+    const next = updateAudioTrack(activeAudio, { startAtMs:Math.max(0,(activeAudio.startAtMs || 0)+amount) });
+    dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch:next });
+  };
+
+  const applyAudioTrim = () => {
+    if (!activeAudio) return;
+    try {
+      const patch = trimAudioTrack(activeAudio, audioTrimStart, audioTrimEnd);
+      dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch });
+      setSettingsVisible(false);
+    } catch (error) { Alert.alert("Audio Trim", error.message); }
+  };
+
+  const applyAudioFade = (key, delta) => {
+    if (!activeAudio) return;
+    try {
+      const fadeIn = Math.max(0, (activeAudio.fadeInMs || 0) + (key === "in" ? delta : 0));
+      const fadeOut = Math.max(0, (activeAudio.fadeOutMs || 0) + (key === "out" ? delta : 0));
+      const patch = setAudioFade(activeAudio, fadeIn, fadeOut);
+      dispatch({ type:"UPDATE_AUDIO", id:activeAudio.id, patch });
+    } catch (error) { Alert.alert("Audio Fade", error.message); }
+  };
+
+  const handleExport = async () => {
+    try {
+      if (!EXPORT_ENGINE_READY) throw new Error("Real MP4 rendering engine abhi connect nahi hua. Export ko fake nahi dikhaya jayega.");
+      const output = await exportTimeline(state);
+      onComplete?.(output);
+    } catch (error) { Alert.alert("Export unavailable", error.message); }
+  };
+
+  return (
+    <View style={styles.root}>
+      <StatusBar hidden={false} backgroundColor="#10101a" barStyle="light-content" />
+      <View style={styles.header}>
+        <TouchableOpacity onPress={onClose} style={styles.headerButton}><Text style={styles.headerText}>‹</Text></TouchableOpacity>
+        <Text style={styles.heading}>VIDEO EDITOR</Text>
+        <TouchableOpacity onPress={handleExport} style={styles.exportButton}><Text style={styles.exportText}>Export</Text></TouchableOpacity>
+      </View>
+
+      <View style={styles.previewArea}>
+        {previewClip?.uri ? (
+          <Video key={previewClip.id} source={{ uri:previewClip.uri }} style={styles.preview} resizeMode={ResizeMode.CONTAIN}
+            initialStatus={{ positionMillis:previewClip.sourceStartMs || 0 }}
+            shouldPlay={playing} isLooping={false} useNativeControls={false}
+            onPlaybackStatusUpdate={status => {
+              if (status.isLoaded && typeof status.positionMillis === "number") {
+                const localMs = Math.max(0, status.positionMillis - (previewClip.sourceStartMs || 0));
+                const globalMs = Math.min(state.durationMs, (previewClip.timelineStartMs || 0) + localMs);
+                setPlaybackPosition(globalMs);
+                dispatch({ type:"SET_PLAYHEAD", timeMs:globalMs });
+                syncAudioAt(globalMs, playing);
+                const sourceEndMs = (previewClip.sourceStartMs || 0) + (previewClip.durationMs || 0);
+                if (status.didJustFinish || (sourceEndMs > 0 && status.positionMillis >= sourceEndMs)) {
+                  const next = state.clips.find(clip => clip.timelineStartMs === previewClip.timelineEndMs);
+                  if (next) {
+                    dispatch({ type:"SELECT_CLIP", id:next.id });
+                    dispatch({ type:"SET_PLAYHEAD", timeMs:next.timelineStartMs });
+                    setPlaybackPosition(next.timelineStartMs);
+                  } else {
+                    setPlaying(false);
+                    syncAudioAt(state.durationMs, false);
+                    dispatch({ type:"SET_PLAYHEAD", timeMs:state.durationMs });
+                  }
+                }
+              }
+            }} />
+        ) : (
+          <TouchableOpacity style={styles.emptyPreview} onPress={addVideos}>
+            <Text style={styles.plus}>＋</Text><Text style={styles.emptyText}>Gallery se multiple videos select karein</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={styles.transport}>
+        <TouchableOpacity onPress={() => setPlaying(!playing)}><Text style={styles.transportText}>{playing ? "Ⅱ" : "▶"}</Text></TouchableOpacity>
+        <Text style={styles.time}>{formatTime(playbackPosition)} / {formatTime(state.durationMs)}</Text>
+        <TouchableOpacity onPress={addVideos}><Text style={styles.addVideo}>＋ Video</Text></TouchableOpacity>
+      </View>
+
+      <View style={styles.timeline}>
+        <View style={styles.ruler}><Text style={styles.rulerText}>00:00</Text><Text style={styles.rulerText}>00:05</Text><Text style={styles.rulerText}>00:10</Text><Text style={styles.rulerText}>00:15</Text><Text style={styles.rulerText}>00:20</Text></View>
+        <TimelineTrack title="VIDEO" items={state.clips} tint="#5b477b" selectedId={activeClip?.id}
+          onSelect={clip => { dispatch({ type:"SELECT_CLIP", id:clip.id }); dispatch({ type:"SET_PLAYHEAD", timeMs:clip.timelineStartMs || 0 }); setPlaybackPosition(clip.timelineStartMs || 0); setPlaying(false); syncAudioAt(clip.timelineStartMs || 0, false); }} />
+        {state.audioTracks.map((track,index) => <TimelineTrack key={track.id} title={"AUDIO "+(index+1)} items={[track]} tint={index%2 ? "#57406b" : "#245a50"}
+          selectedId={activeAudio?.id} onSelect={item => dispatch({ type:"SELECT_AUDIO", id:item.id })} />)}
+        {!state.audioTracks.length && <TimelineTrack title="AUDIO" items={[]} />}
+      </View>
+
+      {settingsVisible && (
+        <View style={styles.settings}>
+          <View style={styles.settingsHeader}>
+            <Text style={styles.settingsTitle}>{activeTool.label} · {activeTool.actions.find(a=>a.id===state.selectedSubTool)?.label || ""}</Text>
+            <TouchableOpacity onPress={()=>setSettingsVisible(false)}><Text style={styles.close}>Done ✕</Text></TouchableOpacity>
+          </View>
+          {state.selectedSubTool === "trim" && activeClip ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Start {formatTime(trimStart)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimStart(v=>Math.min(trimEnd-500,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>Math.min(activeClip.durationMs,v-500))}><Text style={styles.settingText}>End −</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setTrimEnd(v=>Math.min(activeClip.durationMs,v+500))}><Text style={styles.settingText}>End +</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.applyButton} onPress={applyTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
+            </View>
+          ) : (["volume","sync"].includes(state.selectedSubTool) && activeAudio) ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Volume {Math.round((activeAudio.volume ?? 1)*100)}%</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(-0.1)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioVolume(0.1)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Start {formatTime(activeAudio.startAtMs || 0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(-500)}><Text style={styles.settingText}>◀</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>changeAudioOffset(500)}><Text style={styles.settingText}>▶</Text></TouchableOpacity>
+            </View>
+          ) : state.selectedSubTool === "audioTrim" && activeAudio ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Start {formatTime(audioTrimStart)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.max(0,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimStart(v=>Math.min(audioTrimEnd-100,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <Text style={styles.settingText}>End {formatTime(audioTrimEnd)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.max(audioTrimStart+100,v-500))}><Text style={styles.settingText}>−0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>setAudioTrimEnd(v=>Math.min(activeAudio.durationMs,v+500))}><Text style={styles.settingText}>+0.5s</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.applyButton} onPress={applyAudioTrim}><Text style={styles.settingText}>Apply</Text></TouchableOpacity>
+            </View>
+          ) : state.selectedSubTool === "fade" && activeAudio ? (
+            <View style={styles.settingRow}>
+              <Text style={styles.settingText}>Fade In {formatTime(activeAudio.fadeInMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("in",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+              <Text style={styles.settingText}>Fade Out {formatTime(activeAudio.fadeOutMs||0)}</Text>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",-500)}><Text style={styles.settingText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.adjustButton} onPress={()=>applyAudioFade("out",500)}><Text style={styles.settingText}>+</Text></TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.pendingText}>Is tool ke detailed controls aglay implementation step mein connect honge.</Text>
+          )}
+        </View>
+      )}
+
+      <InlineToolRail activeTool={state.activeTool} selectedSubTool={state.selectedSubTool} onToolPress={handleTool} onSubToolPress={handleSubTool} />
+      <View style={styles.systemHint}><Text style={styles.systemHintText}>Editor controls screen par hain — exported video ka hissa nahi.</Text></View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:"#10101a"},
+  header:{height:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:10,backgroundColor:"#151522"},
+  headerButton:{width:36,alignItems:"flex-start"},headerText:{fontSize:32,color:"#fff",lineHeight:36},
+  heading:{color:"#fff",fontWeight:"900",fontSize:13,letterSpacing:1},
+  exportButton:{backgroundColor:"#ff315f",paddingHorizontal:13,paddingVertical:7,borderRadius:8},
+  exportText:{color:"#fff",fontWeight:"800",fontSize:11},
+  previewArea:{flex:1,minHeight:120,maxHeight:SCREEN_HEIGHT*0.43,backgroundColor:"#050508",alignItems:"center",justifyContent:"center"},
+  preview:{width:"100%",height:"100%"},
+  emptyPreview:{alignItems:"center",justifyContent:"center",width:"100%",height:"100%"},
+  plus:{fontSize:40,color:"#ff4fc8"},emptyText:{color:"#aaaabd",fontSize:12,marginTop:7},
+  transport:{height:38,backgroundColor:"#11111b",flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:14},
+  transportText:{color:"#fff",fontSize:18},time:{color:"#fff",fontSize:10,fontVariant:["tabular-nums"]},
+  addVideo:{color:"#ff70d4",fontSize:11,fontWeight:"800"},
+  timeline:{height:156,backgroundColor:"#0c0c13",borderTopWidth:1,borderTopColor:"#29283a"},
+  ruler:{height:25,flexDirection:"row",justifyContent:"space-around",alignItems:"center"},
+  rulerText:{color:"#77778e",fontSize:8},
+  settings:{backgroundColor:"#1b1b2b",paddingHorizontal:9,paddingVertical:7,borderTopWidth:1,borderTopColor:"#39364c"},
+  settingsHeader:{height:24,flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
+  settingsTitle:{color:"#fff",fontSize:10,fontWeight:"800"},close:{color:"#ff70d4",fontSize:10,fontWeight:"800"},
+  settingRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:4},
+  settingText:{color:"#fff",fontSize:9,fontWeight:"700"},
+  adjustButton:{backgroundColor:"#34344b",paddingHorizontal:8,paddingVertical:7,borderRadius:6},
+  applyButton:{backgroundColor:"#b72b85",paddingHorizontal:12,paddingVertical:7,borderRadius:6},
+  pendingText:{color:"#aaaabd",fontSize:10,paddingVertical:7},
+  systemHint:{height:19,alignItems:"center",justifyContent:"center",backgroundColor:"#10101a"},
+  systemHintText:{color:"#77778e",fontSize:8}
+});
