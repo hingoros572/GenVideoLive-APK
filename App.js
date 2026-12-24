@@ -3372,21 +3372,22 @@ function AppContent() {
   }
 
   async function generatePostDescription() {
-    const idea=String(caption||"").trim();
-    if(!idea) return Alert.alert("AI Description","Pehle Description box mein video ka chhota sa idea likhein.");
+    const titleSeed=String(postTitle||"").trim();
+    const descriptionSeed=String(caption||"").trim();
+    if(!titleSeed && !descriptionSeed) return Alert.alert("AI Description","Pehle Title ya Description mein video ka topic likhein.");
     if(generatingDescription) return;
     setGeneratingDescription(true);
     try {
       const response=await fetch(AI_TRANSCRIBE_API_URL,{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"generate-description",idea})
+        body:JSON.stringify({action:"generate-description",title:titleSeed,idea:descriptionSeed})
       });
       const data=await response.json().catch(()=>({}));
       if(!response.ok || !String(data.description||"").trim()) throw new Error(data?.error||"AI description generate nahi ho saki.");
       if(String(data.title||"").trim()) setPostTitle(String(data.title).trim());
       setCaption(String(data.description).trim());
-      if(!postHashtags.trim() && Array.isArray(data.hashtags)) setPostHashtags(data.hashtags.join(" "));
-      Alert.alert("AI Description Ready","AI ne video ka title aur description tayyar kar diya hai. Aap publish se pehle edit bhi kar sakte hain.");
+      if(Array.isArray(data.hashtags) && data.hashtags.length) setPostHashtags(data.hashtags.join(" "));
+      Alert.alert("AI Description Ready","Aapke diye gaye title/topic ke mutabiq naya title, description aur hashtags tayyar hain. Publish se pehle edit kar sakte hain.");
     } catch(error) {
       Alert.alert("AI Description",String(error?.message||"AI description generate nahi ho saki.").slice(0,260));
     } finally { setGeneratingDescription(false); }
