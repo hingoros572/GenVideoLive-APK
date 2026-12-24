@@ -48,6 +48,51 @@ const LIVE_GIFTS = Object.freeze({
   "billionaire-mansion":{name:"Billionaire Mansion",coins:750000},
   "ultimate-crown":{name:"Ultimate Crown",coins:999999}
 });
+const GIFT_LEVEL_TIERS = Object.freeze([
+  {level:1,category:"Starter",minCoins:0},
+  {level:2,category:"Bronze",minCoins:500},
+  {level:3,category:"Silver",minCoins:2000},
+  {level:4,category:"Gold",minCoins:10000},
+  {level:5,category:"Platinum",minCoins:50000},
+  {level:6,category:"Diamond",minCoins:250000},
+  {level:7,category:"Royal",minCoins:1000000},
+  {level:8,category:"Legend",minCoins:5000000}
+]);
+function getGiftLevelForCoins(totalCoins){
+  const total=Math.max(0,Number(totalCoins)||0);
+  let current=GIFT_LEVEL_TIERS[0],next=null;
+  for(let i=0;i<GIFT_LEVEL_TIERS.length;i++){
+    if(total>=GIFT_LEVEL_TIERS[i].minCoins)current=GIFT_LEVEL_TIERS[i];
+    else {next=GIFT_LEVEL_TIERS[i];break;}
+  }
+  const progress=next?Math.max(0,Math.min(100,Math.round(((total-current.minCoins)/(next.minCoins-current.minCoins))*100))):100;
+  return {level:current.level,category:current.category,totalCoins:total,xp:total,nextLevelCoins:next?next.minCoins:null,progressPercent:progress};
+}
+async function applyGiftLevel(uid,track,coins,requestId,giftId){
+  const ref=db.ref("users/"+uid+"/giftLevels/"+track);
+  const result=await ref.transaction(current=>{
+    current=current||{totalCoins:0,totalGifts:0,processedRequests:{}};
+    current.processedRequests=current.processedRequests||{};
+    if(current.processedRequests[requestId])return;
+    const totalCoins=Math.max(0,Number(current.totalCoins||0))+Number(coins||0);
+    const level=getGiftLevelForCoins(totalCoins);
+    current.totalCoins=totalCoins;
+    current.xp=totalCoins;
+    current.totalGifts=Math.max(0,Number(current.totalGifts||0))+1;
+    current.level=level.level;
+    current.category=level.category;
+    current.nextLevelCoins=level.nextLevelCoins;
+    current.progressPercent=level.progressPercent;
+    current.processedRequests[requestId]={giftId,coins:Number(coins||0),createdAt:Date.now()};
+    current.updatedAt=SERVER_TIME;
+    return current;
+  },undefined,false);
+  if(!result.committed){
+    const saved=result.snapshot&&result.snapshot.val()||{};
+    if(!saved.processedRequests?.[requestId])throw new Error("Gift level update could not be committed.");
+  }
+  return result.snapshot&&result.snapshot.val()||{};
+}
 function fail(code,message){throw new functions.https.HttpsError(code,message);}
 function requireUser(context){if(!context.auth)fail("unauthenticated","Login required.");return context.auth.uid;}
 function requireAdmin(context){const uid=requireUser(context);if(context.auth.token.admin!==true)fail("permission-denied","Admin permission required.");return uid;}
@@ -164,6 +209,11 @@ exports.sendLiveGift=functions.runWith({secrets:["LIVEKIT_URL","LIVEKIT_API_KEY"
       wallets.__platform__=platform;
       return wallets;
     });
+    // Keep sender and receiver progression independent. The request key makes retries idempotent.
+    const [senderGiftLevel,receiverGiftLevel]=await Promise.all([
+      applyGiftLevel(uid,"sender",gift.coins,requestId,giftId),
+      applyGiftLevel(creatorUid,"receiver",gift.coins,requestId,giftId)
+    ]);
     const finalWallets=transactionResult.snapshot&&transactionResult.snapshot.val()||{};
     const senderWallet=finalWallets[uid]||emptyWallet();
     if(!transactionResult.committed&&!senderWallet.transactions?.[requestId]){
