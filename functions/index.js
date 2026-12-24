@@ -157,7 +157,7 @@ exports.verifyGooglePlayPurchase=functions.runWith({secrets:["GOOGLE_PLAY_SERVIC
   if(req.method!=="POST")return res.status(405).json({success:false,error:"Use POST."});
   try{
     const authHeader=String(req.get("Authorization")||"");
-    const tokenMatch=authHeader.match(/^Bearer\\s+(.+)$/i);
+    const tokenMatch=authHeader.match(/^Bearer\s+(.+)$/i);
     if(!tokenMatch)return res.status(401).json({success:false,error:"Login required."});
     const decoded=await admin.auth().verifyIdToken(tokenMatch[1],true);
     const uid=decoded.uid;
