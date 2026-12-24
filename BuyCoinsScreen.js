@@ -11,6 +11,7 @@ const PRODUCTS=[
   {id:"coins_10000",coins:10000,label:"Premium"}
 ];
 const VERIFY_URL="https://asia-southeast1-gen-video-live.cloudfunctions.net/verifyGooglePlayPurchase";
+const DATABASE_URL="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 
 export default function BuyCoinsScreen({user,onBack}){
   const [notice,setNotice]=useState("");
@@ -18,10 +19,20 @@ export default function BuyCoinsScreen({user,onBack}){
   const [coinsBalance,setCoinsBalance]=useState(null);
   const [loadingProducts,setLoadingProducts]=useState(false);
 
+  useEffect(()=>{
+    let active=true;
+    if(!user?.id||!user?.token)return()=>{active=false;};
+    fetch(DATABASE_URL+"/wallets/"+encodeURIComponent(user.id)+".json?auth="+encodeURIComponent(user.token),{headers:{"Cache-Control":"no-cache"}})
+      .then(async response=>{const data=await response.json().catch(()=>null);if(!response.ok)throw new Error("Wallet balance unavailable.");if(active)setCoinsBalance(Math.max(0,Number(data?.coinsBalance)||0));})
+      .catch(()=>{if(active)setCoinsBalance(0);});
+    return()=>{active=false;};
+  },[user?.id,user?.token]);
+
   const handlePurchaseSuccess=useCallback(async purchase=>{
     const productId=String(purchase?.productId||"");
     setBusyProduct(productId);
     setNotice("Google Play purchase verify ho rahi hai...");
+    let verifiedData=null;
     try{
       if(Platform.OS!=="android")throw new Error("Filhal Google Play coin purchase sirf Android par available hai.");
       if(!user?.token)throw new Error("Purchase verify karne ke liye login zaroori hai.");
@@ -33,21 +44,31 @@ export default function BuyCoinsScreen({user,onBack}){
       });
       const data=await response.json().catch(()=>({}));
       if(!response.ok||data.success!==true)throw new Error(data.error||"Purchase verify nahi hui.");
+      verifiedData=data;
       setCoinsBalance(Number(data.coinsBalance)||0);
-      await finishTransaction({purchase,isConsumable:true});
-      setNotice(data.duplicate?"Yeh purchase pehle hi credit ho chuki thi. Balance refresh kar diya.":Number(data.coinsAdded||0).toLocaleString()+" coins wallet mein add ho gaye.");
-      Alert.alert("Coins added",Number(data.coinsAdded||0).toLocaleString()+" coins aapke wallet mein add ho gaye.");
     }catch(error){
       setNotice(error?.message||"Purchase verification pending hai. Dobara payment na karein; app khol kar retry karein.");
       Alert.alert("Purchase verification",error?.message||"Purchase verify nahi ho saki. Payment dobara na karein.");
+      setBusyProduct("");
+      return;
+    }
+    try{
+      await finishTransaction({purchase,isConsumable:true});
+      const added=Number(verifiedData.coinsAdded||0);
+      setNotice(verifiedData.duplicate?"Yeh purchase pehle hi credit ho chuki thi. Balance refresh kar diya.":added.toLocaleString()+" coins wallet mein add ho gaye.");
+      Alert.alert("Coins added",verifiedData.duplicate?"Purchase pehle hi credit ho chuki thi. Balance refresh kar diya.":added.toLocaleString()+" coins aapke wallet mein add ho gaye.");
+    }catch(_){
+      setNotice("Coins wallet mein credit ho gaye hain, lekin Google Play transaction finalize pending hai. Dobara payment na karein; app reopen karke retry karein.");
+      Alert.alert("Coins credited","Coins wallet mein add ho gaye. Play Store confirmation pending hai; dobara payment na karein.");
     }finally{setBusyProduct("");}
   },[user?.token]);
 
   const {connected,products,fetchProducts,requestPurchase}=useIAP({
     onPurchaseSuccess:purchase=>{void handlePurchaseSuccess(purchase);},
     onPurchaseError:error=>{
-      if(error?.code===ErrorCode.UserCancelled)return;
+      if(error?.code===ErrorCode.UserCancelled){setBusyProduct("");return;}
       if(error?.code===ErrorCode.PurchaseInProgress)return;
+      setBusyProduct("");
       setNotice(error?.message||"Google Play purchase start nahi ho saki.");
     }
   });
