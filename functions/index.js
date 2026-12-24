@@ -1,0 +1,202 @@
+const functions = require("firebase-functions/v1");
+const admin = require("firebase-admin");
+const { RoomServiceClient } = require("livekit-server-sdk");
+
+admin.initializeApp({
+  databaseURL: process.env.FIREBASE_DATABASE_URL || "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app"
+});
+const db = admin.database();
+const REGION = "asia-southeast1";
+const SERVER_TIME = admin.database.ServerValue.TIMESTAMP;
+const LIVE_GIFTS = Object.freeze({
+  diamond:{name:"Diamond",coins:10}, megaphone:{name:"Megaphone",coins:20},
+  bird:{name:"Bird",coins:30}, rose:{name:"Rose",coins:50},
+  heart:{name:"Heart",coins:100}, bunny:{name:"Bunny",coins:150},
+  crown:{name:"Crown",coins:300}, car:{name:"Car",coins:600},
+  rocket:{name:"Rocket",coins:1200}, castle:{name:"Castle",coins:6000},
+  king:{name:"King",coins:12000}, lion:{name:"Lion",coins:99999}
+});
+function fail(code,message){throw new functions.https.HttpsError(code,message);}
+function requireUser(context){if(!context.auth)fail("unauthenticated","Login required.");return context.auth.uid;}
+function requireAdmin(context){const uid=requireUser(context);if(context.auth.token.admin!==true)fail("permission-denied","Admin permission required.");return uid;}
+function validKey(value){return typeof value==="string"&&/^[A-Za-z0-9_-]{12,100}$/.test(value);}
+function validUsd(value){return typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=1000000;}
+function parseMetadata(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
+function emptyWallet(){return {coinsBalance:0,creatorEarnings:{availableUsd:0,lifetimeUsd:0,pendingGiftCoins:0},transactions:{},withdrawals:{}};}
+
+exports.createWalletForNewUser=functions.region(REGION).auth.user().onCreate(async user=>{
+  const walletRef=db.ref("wallets/"+user.uid);
+  await walletRef.transaction(current=>current||{...emptyWallet(),createdAt:SERVER_TIME,updatedAt:SERVER_TIME},undefined,false);
+});
+
+// Admin-only credits. Call only after an external payment/payout event has been verified.
+exports.recordVerifiedWalletCredit=functions.region(REGION).https.onCall(async(data,context)=>{
+  requireAdmin(context);
+  const uid=String(data&&data.uid||"");
+  const amountUsd=Number(data&&data.amountUsd);
+  const idempotencyKey=data&&data.idempotencyKey;
+  const reason=String(data&&data.reason||"Verified creator credit").slice(0,120);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!validUsd(amountUsd)||!validKey(idempotencyKey))fail("invalid-argument","Valid uid, positive amountUsd and idempotencyKey are required.");
+  const walletRef=db.ref("wallets/"+uid);
+  const result=await walletRef.transaction(wallet=>{
+    wallet=wallet||emptyWallet();
+    wallet.creatorEarnings=wallet.creatorEarnings||{};
+    wallet.transactions=wallet.transactions||{};
+    if(wallet.transactions[idempotencyKey])return;
+    wallet.creatorEarnings.availableUsd=Number((Number(wallet.creatorEarnings.availableUsd||0)+amountUsd).toFixed(2));
+    wallet.creatorEarnings.lifetimeUsd=Number((Number(wallet.creatorEarnings.lifetimeUsd||0)+amountUsd).toFixed(2));
+    wallet.transactions[idempotencyKey]={type:"creator_credit",description:reason,amountUsd,status:"completed",idempotencyKey,createdAt:Date.now()};
+    wallet.updatedAt=SERVER_TIME;
+    return wallet;
+  });
+  if(!result.committed){
+    const current=await walletRef.child("transactions/"+idempotencyKey).get();
+    if(current.exists())return {success:true,duplicate:true};
+    fail("aborted","Wallet credit could not be committed.");
+  }
+  return {success:true,duplicate:false};
+});
+
+// A gift can debit coins only after the server verifies that the sender is in the
+// specified LiveKit room and that the room metadata identifies its active host.
+exports.sendLiveGift=functions.region(REGION).https.onRequest(async(req,res)=>{
+  res.set("Access-Control-Allow-Origin","*");
+  res.set("Access-Control-Allow-Methods","POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers","Authorization, Content-Type");
+  if(req.method==="OPTIONS")return res.status(204).send("");
+  if(req.method!=="POST")return res.status(405).json({success:false,error:"Use POST."});
+  try{
+    const authHeader=String(req.get("Authorization")||"");
+    const tokenMatch=authHeader.match(/^Bearer\s+(.+)$/i);
+    if(!tokenMatch)return res.status(401).json({success:false,error:"Login required."});
+    const decoded=await admin.auth().verifyIdToken(tokenMatch[1],true);
+    const uid=decoded.uid;
+    const body=typeof req.body==="string"?JSON.parse(req.body):(req.body||{});
+    const roomName=String(body.roomName||"").trim();
+    const giftId=String(body.giftId||"");
+    const requestId=String(body.requestId||"");
+    const gift=LIVE_GIFTS[giftId];
+    if(!/^[A-Za-z0-9_-]{3,64}$/.test(roomName)||!gift||!validKey(requestId))return res.status(400).json({success:false,error:"Invalid live room, gift or request ID."});
+    const livekitUrl=String(process.env.LIVEKIT_URL||"").trim();
+    const livekitKey=String(process.env.LIVEKIT_API_KEY||"").trim();
+    const livekitSecret=String(process.env.LIVEKIT_API_SECRET||"").trim();
+    if(!livekitUrl||!livekitKey||!livekitSecret)return res.status(503).json({success:false,error:"Live gift server is not configured yet."});
+    const hostUrl=livekitUrl.replace(/^wss:/i,"https:").replace(/^ws:/i,"http:");
+    const service=new RoomServiceClient(hostUrl,livekitKey,livekitSecret);
+    const rooms=await service.listRooms([roomName]);
+    const room=rooms&&rooms[0];
+    if(!room)return res.status(404).json({success:false,error:"This LIVE is no longer active."});
+    const roomMetadata=parseMetadata(room.metadata);
+    const creatorUid=String(roomMetadata.ownerUid||"");
+    if(!creatorUid||creatorUid===uid)return res.status(403).json({success:false,error:"A creator's active LIVE is required."});
+    const participants=await service.listParticipants(roomName);
+    const activeHost=(participants||[]).some(p=>{
+      const metadata=parseMetadata(p.metadata);
+      return metadata.uid===creatorUid&&metadata.role==="host";
+    });
+    const activeSender=(participants||[]).some(p=>{
+      const metadata=parseMetadata(p.metadata);
+      return metadata.uid===uid&&metadata.role==="viewer";
+    });
+    if(!activeHost||!activeSender)return res.status(403).json({success:false,error:"Join the creator's active LIVE before sending a gift."});
+    const walletsRef=db.ref("wallets");
+    let transactionResult=await walletsRef.transaction(wallets=>{
+      wallets=wallets||{};
+      const sender={...emptyWallet(),...(wallets[uid]||{})};
+      const creator={...emptyWallet(),...(wallets[creatorUid]||{})};
+      sender.creatorEarnings={...emptyWallet().creatorEarnings,...(sender.creatorEarnings||{})};
+      creator.creatorEarnings={...emptyWallet().creatorEarnings,...(creator.creatorEarnings||{})};
+      sender.transactions=sender.transactions||{};
+      creator.transactions=creator.transactions||{};
+      if(sender.transactions[requestId])return;
+      const balance=Math.max(0,Number(sender.coinsBalance||0));
+      if(balance<gift.coins)return;
+      sender.coinsBalance=balance-gift.coins;
+      sender.transactions[requestId]={type:"live_gift_sent",giftId,giftName:gift.name,coins:gift.coins,creatorUid,roomName,status:"completed",createdAt:Date.now()};
+      creator.creatorEarnings.pendingGiftCoins=Math.max(0,Number(creator.creatorEarnings.pendingGiftCoins||0))+gift.coins;
+      creator.transactions["gift_"+requestId]={type:"live_gift_received",giftId,giftName:gift.name,coins:gift.coins,senderUid:uid,status:"pending_conversion",createdAt:Date.now()};
+      sender.updatedAt=SERVER_TIME;
+      creator.updatedAt=SERVER_TIME;
+      wallets[uid]=sender;
+      wallets[creatorUid]=creator;
+      return wallets;
+    });
+    const finalWallets=transactionResult.snapshot&&transactionResult.snapshot.val()||{};
+    const senderWallet=finalWallets[uid]||emptyWallet();
+    if(!transactionResult.committed&&!senderWallet.transactions?.[requestId]){
+      const balance=Number(senderWallet.coinsBalance||0);
+      if(balance<gift.coins)return res.status(409).json({success:false,error:"Insufficient coins. Please add coins before sending this gift.",senderBalance:balance});
+      return res.status(409).json({success:false,error:"Gift transaction could not be committed."});
+    }
+    return res.status(200).json({
+      success:true,duplicate:!transactionResult.committed,
+      receiptId:requestId,senderBalance:Number(senderWallet.coinsBalance||0),
+      creatorGiftCoins:Number(finalWallets[creatorUid]?.creatorEarnings?.pendingGiftCoins||0),
+      gift:{id:giftId,name:gift.name,coins:gift.coins}
+    });
+  }catch(error){
+    console.error("sendLiveGift error:",error);
+    return res.status(500).json({success:false,error:"Secure gift transaction failed. No gift was charged unless the wallet transaction committed."});
+  }
+});
+
+exports.requestWalletWithdrawal=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context);
+  const amountUsd=Number(data&&data.amountUsd);
+  const method=String(data&&data.method||"");
+  const idempotencyKey=data&&data.idempotencyKey;
+  if(!validUsd(amountUsd)||!validKey(idempotencyKey)||!["Payoneer","Bank"].includes(method))fail("invalid-argument","Valid amount, payout method and idempotency key are required.");
+  const min=Number(process.env.MIN_WITHDRAWAL_USD);
+  if(!Number.isFinite(min)||min<=0)fail("failed-precondition","Withdrawal minimum has not been configured by the administrator.");
+  if(amountUsd<min)fail("failed-precondition","Amount is below the configured minimum withdrawal.");
+  const payout=(await db.ref("walletPayoutAccounts/"+uid+"/"+method).get()).val();
+  if(!payout||payout.verified!==true||payout.enabled!==true)fail("failed-precondition","A verified and enabled payout account is required before requesting withdrawal.");
+  const walletRef=db.ref("wallets/"+uid);
+  const existing=await walletRef.child("withdrawals/"+idempotencyKey).get();
+  if(existing.exists())return {success:true,duplicate:true,withdrawalId:idempotencyKey};
+  const now=Date.now();
+  const result=await walletRef.transaction(wallet=>{
+    if(!wallet||!wallet.creatorEarnings)return;
+    wallet.creatorEarnings.availableUsd=Number(wallet.creatorEarnings.availableUsd||0);
+    if(wallet.creatorEarnings.availableUsd<amountUsd)return;
+    wallet.withdrawals=wallet.withdrawals||{};
+    wallet.transactions=wallet.transactions||{};
+    if(wallet.withdrawals[idempotencyKey])return;
+    wallet.creatorEarnings.availableUsd=Number((wallet.creatorEarnings.availableUsd-amountUsd).toFixed(2));
+    wallet.withdrawals[idempotencyKey]={amountUsd,method,status:"pending_review",createdAt:now,payoutAccountRef:method};
+    wallet.transactions[idempotencyKey]={type:"withdrawal_request",description:"Withdrawal requested",amountUsd:-amountUsd,status:"pending_review",createdAt:now};
+    wallet.updatedAt=SERVER_TIME;
+    return wallet;
+  });
+  if(!result.committed)fail("failed-precondition","Insufficient available balance or wallet record missing.");
+  return {success:true,duplicate:false,withdrawalId:idempotencyKey};
+});
+
+exports.reviewWalletWithdrawal=functions.region(REGION).https.onCall(async(data,context)=>{
+  requireAdmin(context);
+  const uid=String(data&&data.uid||"");
+  const withdrawalId=String(data&&data.withdrawalId||"");
+  const nextStatus=String(data&&data.status||"");
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!validKey(withdrawalId)||!["approved","rejected","paid"].includes(nextStatus))fail("invalid-argument","Valid uid, withdrawalId and status are required.");
+  const walletRef=db.ref("wallets/"+uid);
+  const result=await walletRef.transaction(wallet=>{
+    const item=wallet&&wallet.withdrawals&&wallet.withdrawals[withdrawalId];
+    if(!item)return;
+    const allowed=nextStatus==="paid"?item.status==="approved":item.status==="pending_review";
+    if(!allowed)return;
+    item.status=nextStatus;
+    item.reviewedAt=Date.now();
+    wallet.transactions=wallet.transactions||{};
+    const tx=wallet.transactions[withdrawalId];
+    if(tx)tx.status=nextStatus;
+    if(nextStatus==="rejected"){
+      wallet.creatorEarnings=wallet.creatorEarnings||{};
+      wallet.creatorEarnings.availableUsd=Number((Number(wallet.creatorEarnings.availableUsd||0)+Number(item.amountUsd||0)).toFixed(2));
+      wallet.transactions["refund_"+withdrawalId]={type:"withdrawal_refund",description:"Withdrawal rejected and refunded",amountUsd:Number(item.amountUsd||0),status:"completed",createdAt:Date.now()};
+    }
+    wallet.updatedAt=SERVER_TIME;
+    return wallet;
+  });
+  if(!result.committed)fail("failed-precondition","Withdrawal is missing or has already been reviewed.");
+  return {success:true,status:nextStatus};
+});

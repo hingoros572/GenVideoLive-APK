@@ -170,7 +170,26 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
     coinBalance={coinBalance}
     initialGift="rose"
     onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Google Play coin purchase abhi integrate nahi hui.")}
-    onSend={async()=>{throw new Error("Secure wallet debit aur creator credit backend abhi activate nahi hua. Gift ko charge kiye baghair send nahi kiya gaya.");}}
+    onSend={async(gift)=>{
+      if(!user?.token||!active?.roomName) throw new Error("Live session ya login token available nahi.");
+      const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");
+      const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{
+        method:"POST",
+        headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},
+        body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data.success!==true) throw new Error(data.error||"Secure gift transaction abhi available nahi.");
+      setCoinBalance(Math.max(0,Number(data.senderBalance)||0));
+      const giftMessage={type:"live_gift",name:displayName||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId};
+      try{await send(giftMessage);}catch(_){}
+      setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift.name+" 🎁"}]);
+      setGiftNotice("You sent "+gift.name);
+      giftScale.setValue(0.55);
+      Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();
+      setTimeout(()=>setGiftNotice(""),2600);
+      return {success:true};
+    }}
   />;
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
     {isHost?fullTile(localVideo,displayName||"Host",frontFacing):fullTile(hostRemote,active.ownerName||"Host")}
