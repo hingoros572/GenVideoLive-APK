@@ -321,9 +321,9 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
         {!!startError&&<Text style={{color:"#ff9bad",textAlign:"center",fontSize:12}}>{startError}</Text>}
         <TouchableOpacity onPress={start} disabled={loading} style={{backgroundColor:loading?"#9d2445":PINK,borderRadius:30,paddingVertical:17,alignItems:"center"}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>{loading?"CONNECTING...":"Go LIVE"}</Text></TouchableOpacity>
         <View style={{flexDirection:"row",justifyContent:"space-around",paddingTop:2}}>
-          <Text style={{color:"#bbb",fontSize:11}}>☎ Voice chat</Text>
+          <TouchableOpacity onPress={()=>{setSelectedSession(null);setBroadcastMode("multi");}}><Text style={{color:"#bbb",fontSize:11}}>☎ Voice chat</Text></TouchableOpacity>
           <Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>▣ Device camera</Text>
-          <Text style={{color:"#777",fontSize:11}}>▣ Mobile gaming</Text>
+          <TouchableOpacity onPress={()=>{setSelectedSession(null);setBroadcastMode("mobile");}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>▣ Mobile gaming</Text></TouchableOpacity>
         </View>
       </View>
     </View>
