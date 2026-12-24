@@ -1,6 +1,8 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const { RoomServiceClient } = require("livekit-server-sdk");
+const crypto = require("crypto");
+const { google } = require("googleapis");
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL || "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -137,6 +139,74 @@ exports.sendLiveGift=functions.runWith({secrets:["LIVEKIT_URL","LIVEKIT_API_KEY"
   }catch(error){
     console.error("sendLiveGift error:",error);
     return res.status(500).json({success:false,error:"Secure gift transaction failed. No gift was charged unless the wallet transaction committed."});
+  }
+});
+
+
+const GOOGLE_PLAY_PRODUCTS = Object.freeze({
+  coins_100:{coins:100}, coins_500:{coins:500}, coins_1000:{coins:1000},
+  coins_5000:{coins:5000}, coins_10000:{coins:10000}
+});
+const ANDROID_PACKAGE_NAME = "com.genvideolive.app";
+
+exports.verifyGooglePlayPurchase=functions.runWith({secrets:["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]}).region(REGION).https.onRequest(async(req,res)=>{
+  res.set("Access-Control-Allow-Origin","*");
+  res.set("Access-Control-Allow-Methods","POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers","Authorization, Content-Type");
+  if(req.method==="OPTIONS")return res.status(204).send("");
+  if(req.method!=="POST")return res.status(405).json({success:false,error:"Use POST."});
+  try{
+    const authHeader=String(req.get("Authorization")||"");
+    const tokenMatch=authHeader.match(/^Bearer\\s+(.+)$/i);
+    if(!tokenMatch)return res.status(401).json({success:false,error:"Login required."});
+    const decoded=await admin.auth().verifyIdToken(tokenMatch[1],true);
+    const uid=decoded.uid;
+    const body=typeof req.body==="string"?JSON.parse(req.body):(req.body||{});
+    const productId=String(body.productId||"");
+    const purchaseToken=String(body.purchaseToken||"");
+    const product=GOOGLE_PLAY_PRODUCTS[productId];
+    if(!product||purchaseToken.length<20||purchaseToken.length>4096)return res.status(400).json({success:false,error:"Invalid Google Play product or purchase token."});
+    if(!process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)return res.status(503).json({success:false,error:"Google Play verification service is not configured yet."});
+    const credentials=JSON.parse(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
+    const auth=new google.auth.GoogleAuth({credentials,scopes:["https://www.googleapis.com/auth/androidpublisher"]});
+    const publisher=google.androidpublisher({version:"v3",auth});
+    const verified=await publisher.purchases.products.get({packageName:ANDROID_PACKAGE_NAME,productId,token:purchaseToken});
+    const purchase=verified.data||{};
+    if(Number(purchase.purchaseState)!==0)return res.status(409).json({success:false,error:"Google Play purchase is not in completed state."});
+    const receiptHash=crypto.createHash("sha256").update(purchaseToken).digest("hex");
+    const purchaseKey="gp_"+receiptHash;
+    const receiptRef=db.ref("googlePlayPurchaseReceipts/"+receiptHash);
+    const claim=await receiptRef.transaction(current=>{
+      if(!current)return {uid,productId,coins:product.coins,status:"pending",orderId:String(purchase.orderId||""),purchaseTimeMillis:Number(purchase.purchaseTimeMillis||0),createdAt:Date.now()};
+      if(current.uid!==uid||current.productId!==productId)return;
+      if(current.status==="completed")return;
+      return {...current,status:"pending"};
+    });
+    const existingReceipt=claim.snapshot&&claim.snapshot.val()||{};
+    if(!claim.committed&&existingReceipt.uid!==uid)return res.status(409).json({success:false,error:"This purchase token has already been associated with another account."});
+    if(existingReceipt.uid===uid&&existingReceipt.status==="completed"){
+      const currentWallet=(await db.ref("wallets/"+uid).get()).val()||emptyWallet();
+      return res.status(200).json({success:true,duplicate:true,coinsAdded:0,coinsBalance:Number(currentWallet.coinsBalance||0)});
+    }
+    const walletRef=db.ref("wallets/"+uid);
+    const walletResult=await walletRef.transaction(wallet=>{
+      wallet=wallet||emptyWallet();
+      wallet.transactions=wallet.transactions||{};
+      if(wallet.transactions[purchaseKey])return;
+      wallet.coinsBalance=Math.max(0,Number(wallet.coinsBalance||0))+product.coins;
+      wallet.transactions[purchaseKey]={type:"google_play_coin_purchase",productId,coins:product.coins,orderId:String(purchase.orderId||""),purchaseTokenHash:receiptHash,status:"completed",createdAt:Date.now()};
+      wallet.updatedAt=SERVER_TIME;
+      return wallet;
+    });
+    const finalWallet=walletResult.snapshot&&walletResult.snapshot.val()||{};
+    if(!walletResult.committed&&!finalWallet.transactions?.[purchaseKey]){
+      return res.status(409).json({success:false,error:"Wallet credit could not be committed. The purchase remains pending verification."});
+    }
+    await receiptRef.update({status:"completed",completedAt:Date.now()});
+    return res.status(200).json({success:true,duplicate:!walletResult.committed,coinsAdded:walletResult.committed?product.coins:0,coinsBalance:Number(finalWallet.coinsBalance||0),productId});
+  }catch(error){
+    console.error("Google Play purchase verification error:",error);
+    return res.status(500).json({success:false,error:"Google Play purchase verification failed. Do not retry payment; reopen the app and retry verification."});
   }
 });
 

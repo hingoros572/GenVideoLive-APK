@@ -26,7 +26,7 @@ function normalizeWallet(data) {
   };
 }
 
-export default function WalletEngineScreen({ user, onBack }) {
+export default function WalletEngineScreen({ user, onBack, onBuyCoins }) {
   const [wallet, setWallet] = useState(emptyWallet);
   const [loading, setLoading] = useState(true);
   const [firebaseError, setFirebaseError] = useState("");
@@ -125,7 +125,7 @@ export default function WalletEngineScreen({ user, onBack }) {
         <View style={s.sectionCard}>
           <SectionRow icon="cash-outline" title="Creator Earnings" subtitle="Firebase se USD earnings read hongi" color={GREEN} onPress={() => Alert.alert("Creator Earnings", "Earnings trusted server ledger se update hongi. App se balance edit nahi ho sakta.")}/>
           <View style={s.separator}/>
-          <SectionRow icon="logo-bitcoin" title="Coins Wallet" subtitle="Purchased Coins ka separate balance" color={GOLD} onPress={() => Alert.alert("Coins Wallet", "Coins balance creator cash earnings se alag Firebase field mein rahega.")}/>
+          <SectionRow icon="logo-bitcoin" title="Coins Wallet" subtitle="Purchased Coins ka separate balance" color={GOLD} onPress={() => onBuyCoins ? onBuyCoins() : Alert.alert("Coins Wallet", "Coin purchase screen available nahi.")}/>
           <View style={s.separator}/>
           <SectionRow icon="card-outline" title="Payout Accounts" subtitle="Provider approval ke baad connect honge" color="#62c8ff" onPress={() => Alert.alert("Payout Accounts", "Payout account details abhi save nahi ki ja rahi. Secure provider integration ke baad connect honge.")}/>
           <View style={s.separator}/>
