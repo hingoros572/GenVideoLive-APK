@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 const BG = "#10101a", CARD = "#1c1c2b", CARD2 = "#25253a", PINK = "#ff315f", MAGENTA = "#ff4fc8", GOLD = "#e7b94b", GREEN = "#38d996", WHITE = "#fff", MUTED = "#aaaabd";
 const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 const money = value => "$" + Number(value || 0).toFixed(2);
-const emptyWallet = () => ({ coins: 0, available: 0, lifetime: 0, transactions: [], withdrawals: [] });
+const emptyWallet = () => ({ coins: 0, available: 0, lifetime: 0, pendingGiftCoins: 0, transactions: [], withdrawals: [] });
 
 function listFromFirebase(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
@@ -20,6 +20,7 @@ function normalizeWallet(data) {
     coins: Number(data.coinsBalance ?? data.coins ?? 0) || 0,
     available: Number(earnings.availableUsd ?? data.availableEarnings ?? data.available ?? 0) || 0,
     lifetime: Number(earnings.lifetimeUsd ?? data.lifetimeEarnings ?? data.lifetime ?? 0) || 0,
+    pendingGiftCoins: Number(earnings.pendingGiftCoins ?? data.pendingGiftCoins ?? 0) || 0,
     transactions: listFromFirebase(data.transactions).sort((a,b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)),
     withdrawals: listFromFirebase(data.withdrawals).sort((a,b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
   };
@@ -93,6 +94,12 @@ export default function WalletEngineScreen({ user, onBack }) {
             <View style={s.balanceDivider}/>
             <View><Text style={s.miniLabel}>COINS BALANCE</Text><Text style={s.miniValue}>{Number(wallet.coins || 0).toLocaleString()} Coins</Text></View>
           </View>
+        </View>
+
+        <View style={{backgroundColor:CARD,borderRadius:15,padding:14,marginTop:12,borderWidth:1,borderColor:"#49334e"}}>
+          <Text style={{color:GOLD,fontSize:10,fontWeight:"900",letterSpacing:1}}>PENDING LIVE GIFT COINS</Text>
+          <Text style={{color:WHITE,fontSize:22,fontWeight:"900",marginTop:5}}>{Number(wallet.pendingGiftCoins||0).toLocaleString()} Coins</Text>
+          <Text style={{color:MUTED,fontSize:10,marginTop:4,lineHeight:15}}>Received gifts are recorded as coins first. USD conversion and cash-out stay disabled until the creator share, exchange rate and payout rules are approved and configured.</Text>
         </View>
 
         <View style={s.actionRow}>
