@@ -11,12 +11,42 @@ const db = admin.database();
 const REGION = "asia-southeast1";
 const SERVER_TIME = admin.database.ServerValue.TIMESTAMP;
 const LIVE_GIFTS = Object.freeze({
-  diamond:{name:"Diamond",coins:10}, megaphone:{name:"Megaphone",coins:20},
-  bird:{name:"Bird",coins:30}, rose:{name:"Rose",coins:50},
-  heart:{name:"Heart",coins:100}, bunny:{name:"Bunny",coins:150},
-  crown:{name:"Crown",coins:300}, car:{name:"Car",coins:600},
-  rocket:{name:"Rocket",coins:1200}, castle:{name:"Castle",coins:6000},
-  king:{name:"King",coins:12000}, lion:{name:"Lion",coins:99999}
+  "diamond":{name:"Diamond",coins:10},
+  "megaphone":{name:"Megaphone",coins:20},
+  "bird":{name:"Bird",coins:30},
+  "rose":{name:"Rose",coins:50},
+  "heart":{name:"Heart",coins:100},
+  "bunny":{name:"Bunny",coins:150},
+  "chocolate":{name:"Chocolate",coins:200},
+  "coffee":{name:"Coffee",coins:250},
+  "flower-bouquet":{name:"Flower Bouquet",coins:300},
+  "teddy-bear":{name:"Teddy Bear",coins:350},
+  "music-box":{name:"Music Box",coins:400},
+  "gift-box":{name:"Gift Box",coins:450},
+  "crown":{name:"Crown",coins:300},
+  "car":{name:"Car",coins:600},
+  "rocket":{name:"Rocket",coins:1200},
+  "castle":{name:"Castle",coins:6000},
+  "king":{name:"King",coins:12000},
+  "dragon":{name:"Dragon",coins:15000},
+  "super-bike":{name:"Super Bike",coins:18000},
+  "yacht":{name:"Yacht",coins:20000},
+  "private-jet":{name:"Private Jet",coins:25000},
+  "phoenix":{name:"Phoenix",coins:30000},
+  "royal-palace":{name:"Royal Palace",coins:40000},
+  "galaxy":{name:"Galaxy",coins:50000},
+  "lion":{name:"Lion",coins:99999},
+  "golden-dragon":{name:"Golden Dragon",coins:120000},
+  "diamond-throne":{name:"Diamond Throne",coins:150000},
+  "luxury-yacht":{name:"Luxury Yacht",coins:180000},
+  "golden-castle":{name:"Golden Castle",coins:200000},
+  "royal-elephant":{name:"Royal Elephant",coins:250000},
+  "super-aircraft":{name:"Super Aircraft",coins:300000},
+  "golden-phoenix":{name:"Golden Phoenix",coins:350000},
+  "royal-kingdom":{name:"Royal Kingdom",coins:400000},
+  "galaxy-universe":{name:"Galaxy Universe",coins:500000},
+  "billionaire-mansion":{name:"Billionaire Mansion",coins:750000},
+  "ultimate-crown":{name:"Ultimate Crown",coins:999999}
 });
 function fail(code,message){throw new functions.https.HttpsError(code,message);}
 function requireUser(context){if(!context.auth)fail("unauthenticated","Login required.");return context.auth.uid;}
