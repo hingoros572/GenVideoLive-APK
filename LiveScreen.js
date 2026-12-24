@@ -3,9 +3,11 @@ import { ActivityIndicator, Alert, Animated, Image, ScrollView, Share, Text, Tex
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, registerGlobals, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import { CameraView } from "expo-camera";
+import LiveGiftingPage from "./LiveGiftingPage";
 
 registerGlobals();
 const API = "https://gen-live-background-api.vercel.app";
+const DATABASE_URL = "https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 const BG="#10101a", CARD="#1c1c2b", PINK="#ff315f", GOLD="#e7b94b", MUTED="#aaaabd";
 const TOPIC = "gvl-live-guest";
 function Btn({title,onPress,color=PINK,disabled=false}) {
@@ -23,9 +25,24 @@ async function readLiveApiJson(response,fallback) {
   }
 }
 
-function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave}) {
+function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,onLeave}) {
   const tracks=useTracks([Track.Source.Camera]);
   const room=useRoomContext();
+  const [coinBalance,setCoinBalance]=useState(0);
+  useEffect(()=>{
+    let alive=true;
+    const loadBalance=async()=>{
+      if(!user?.id||!user?.token){if(alive)setCoinBalance(0);return;}
+      try{
+        const response=await fetch(`${DATABASE_URL}/wallets/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`,{headers:{"Cache-Control":"no-cache"}});
+        const data=await response.json().catch(()=>null);
+        if(!response.ok)throw new Error(data?.error||"Wallet balance unavailable.");
+        if(alive)setCoinBalance(Math.max(0,Number(data?.coinsBalance??data?.coins??0)||0));
+      }catch(_){if(alive)setCoinBalance(0);}
+    };
+    loadBalance();
+    return()=>{alive=false;};
+  },[user?.id,user?.token]);
   const [micOn,setMicOn]=useState(role==="host");
   const [cameraOn,setCameraOn]=useState(role==="host");
   const [frontFacing,setFrontFacing]=useState(true);
@@ -148,6 +165,13 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
   const sendGift=async(gift)=>{try{await send({type:"live_gift",name:displayName||"Viewer",gift});setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift+" 🎁"}]);setGiftNotice("You sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}};
   const fullTile=(ref,label,mirror=false)=> <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<Text style={{color:"#fff",fontWeight:"800"}}>{label}</Text>}</View>;
   const miniTile=(ref,label,mirror=false)=> <View style={{width:112,height:154,borderRadius:14,overflow:"hidden",borderWidth:1.5,borderColor:"#fff",backgroundColor:"#171721"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff"}}>{label}</Text></View>}<Text style={{position:"absolute",bottom:5,left:6,color:"#fff",fontSize:11,fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:5,borderRadius:5}}>{label}</Text></View>;
+  if(giftPanelOpen) return <LiveGiftingPage
+    onClose={()=>setGiftPanelOpen(false)}
+    coinBalance={coinBalance}
+    initialGift="rose"
+    onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Google Play coin purchase abhi integrate nahi hui.")}
+    onSend={async()=>{throw new Error("Secure wallet debit aur creator credit backend abhi activate nahi hua. Gift ko charge kiye baghair send nahi kiya gaya.");}}
+  />;
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
     {isHost?fullTile(localVideo,displayName||"Host",frontFacing):fullTile(hostRemote,active.ownerName||"Host")}
     <TouchableOpacity activeOpacity={1} onPress={handleVideoTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
@@ -208,7 +232,7 @@ function RoomContent({role,displayName,profileImage,active,headers,onEnd,onLeave
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-around",backgroundColor:"#0005",borderRadius:18,paddingVertical:6}}>
         <TouchableOpacity onPress={()=>setInviteNotice("Emoji reactions coming soon.")} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>😊</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>isHost?setGuestPanelOpen(v=>!v):requestJoin()} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>👥</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{isHost?"Guests":"Join"}</Text></TouchableOpacity>
-        <TouchableOpacity onPress={()=>sendGift("🌹 Rose")} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>🌹</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Rose</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>setGiftPanelOpen(true)} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>🌹</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Rose</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>setGiftPanelOpen(v=>!v)} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>🎁</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Gift</Text></TouchableOpacity>
         <TouchableOpacity onPress={async()=>{try{await Share.share({message:"Join "+creatorName+"'s LIVE on Gen-Live!"});}catch(e){Alert.alert("Share",e.message||"Share nahi hua.");}}} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>➤</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>Share</Text></TouchableOpacity>
       </View>
@@ -235,7 +259,7 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
   const join=async(item)=>{setJoining(true);try{const d=await token("viewer",item.roomName);setRole("viewer");setActive({...d,ownerName:item.ownerName||"Creator",profileImage:item.profileImage||""});setConnected(false);}catch(e){Alert.alert("Join Live",e.message||"Live join nahi hui.");loadSessions();}finally{setJoining(false);}};
   const end=async()=>{if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});const d=await readLiveApiJson(r,"LIVE end server response invalid hai.");if(!r.ok)throw new Error(errorText(d.error||d.message,"Live end nahi hui."));setActive(null);setRole(null);setConnected(false);if(embedded){onBack?.();return;}loadSessions();}catch(e){Alert.alert("End Live",errorText(e?.message||e,"Live end nahi hui."));}};
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
-  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
+  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} user={user} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
   if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
     <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
     <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>

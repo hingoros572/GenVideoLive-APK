@@ -5,20 +5,7 @@ import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
 
 const PINK = "#ff315f";
 const GOLD = "#e7b94b";
-const GIFTS = [
-  { id:"diamond", emoji:"💎", name:"Diamond", coins:10, category:"Popular", color:"#43c8ff", effect:"sparkle" },
-  { id:"megaphone", emoji:"📣", name:"Megaphone", coins:20, category:"Popular", color:"#ff9d42", effect:"wave" },
-  { id:"bird", emoji:"🐦", name:"Bird", coins:30, category:"Popular", color:"#65d6a6", effect:"float" },
-  { id:"rose", emoji:"🌹", name:"Rose", coins:50, category:"Popular", color:"#ff5d83", effect:"petals" },
-  { id:"heart", emoji:"❤️", name:"Heart", coins:100, category:"Popular", color:"#ff416c", effect:"pulse" },
-  { id:"bunny", emoji:"🐰", name:"Bunny", coins:150, category:"Popular", color:"#e9a8ff", effect:"bounce" },
-  { id:"crown", emoji:"👑", name:"Crown", coins:300, category:"Premium", color:"#ffd34e", effect:"shine" },
-  { id:"car", emoji:"🏎️", name:"Car", coins:600, category:"Premium", color:"#ff8a45", effect:"speed" },
-  { id:"rocket", emoji:"🚀", name:"Rocket", coins:1200, category:"Premium", color:"#8b83ff", effect:"launch" },
-  { id:"castle", emoji:"🏰", name:"Castle", coins:6000, category:"Premium", color:"#c7a6ff", effect:"glow" },
-  { id:"king", emoji:"🤴", name:"King", coins:12000, category:"Premium", color:"#f6ca55", effect:"royal" },
-  { id:"lion", emoji:"🦁", name:"Lion", coins:99999, category:"Luxury", color:"#ffb02e", effect:"legendary" }
-];
+import { LIVE_GIFTS as GIFTS } from "./src/wallet/giftCatalog";
 
 const formatCoins = value => Number(value || 0).toLocaleString("en-US");
 

@@ -142,6 +142,18 @@
     },
     "audioLibraryAdmins": {
       ".read": "auth != null && auth.uid === $uid"
+    },
+    "wallets": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "walletPayoutAccounts": {
+      "$uid": {
+        ".read": false,
+        ".write": false
+      }
     }
   }
 }
