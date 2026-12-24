@@ -15,12 +15,36 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const previewScale = useRef(new Animated.Value(1)).current;
+  const demoScale = useRef(new Animated.Value(1)).current;
+  const demoY = useRef(new Animated.Value(0)).current;
+  const demoRotate = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0.35)).current;
   const soundRef = useRef(null);
   const selectedGift = useMemo(() => GIFTS.find(g => g.id === selectedId) || GIFTS[3], [selectedId]);
   const visibleGifts = useMemo(() => category === "All" ? GIFTS : GIFTS.filter(g => g.category === category), [category]);
 
   useEffect(() => {
+    demoScale.stopAnimation();
+    demoY.stopAnimation();
+    demoRotate.stopAnimation();
+    demoScale.setValue(1);
+    demoY.setValue(0);
+    demoRotate.setValue(0);
+    const premium = selectedGift.category === "Premium";
+    const luxury = selectedGift.category === "Luxury";
+    const motion = Animated.loop(Animated.sequence([
+      Animated.parallel([
+        Animated.timing(demoScale, { toValue: luxury ? 1.28 : premium ? 1.18 : 1.12, duration: 650, useNativeDriver: true }),
+        Animated.timing(demoY, { toValue: luxury ? -18 : premium ? -12 : -7, duration: 650, useNativeDriver: true }),
+        Animated.timing(demoRotate, { toValue: 1, duration: 650, useNativeDriver: true })
+      ]),
+      Animated.parallel([
+        Animated.timing(demoScale, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(demoY, { toValue: 0, duration: 650, useNativeDriver: true }),
+        Animated.timing(demoRotate, { toValue: 0, duration: 650, useNativeDriver: true })
+      ])
+    ]));
+    motion.start();
     const pulse = Animated.loop(Animated.sequence([
       Animated.timing(glow, { toValue: 1, duration: 850, useNativeDriver: true }),
       Animated.timing(glow, { toValue: 0.35, duration: 850, useNativeDriver: true })
@@ -33,9 +57,10 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
     return () => {
       alive = false;
       pulse.stop();
+      motion.stop();
       if (soundRef.current) { soundRef.current.unloadAsync().catch(() => {}); soundRef.current = null; }
     };
-  }, [glow]);
+  }, [glow, selectedGift.id]);
 
   const chooseGift = gift => {
     setSelectedId(gift.id);
@@ -104,13 +129,13 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
         <View style={{ backgroundColor:"#1c1c2b", borderRadius:20, padding:15, alignItems:"center", borderWidth:1, borderColor:"#49334e", overflow:"hidden" }}>
           <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:selectedGift.color, opacity:glow, top:-75 }} />
-          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>GIFT PREVIEW</Text>
+          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>GIFT PREVIEW · DEMO ANIMATION</Text>
           <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:selectedGift.color, alignItems:"center", justifyContent:"center", transform:[{scale:previewScale}] }}>
-            <Text style={{ fontSize:64 }}>{selectedGift.emoji}</Text>
+            <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{selectedGift.emoji}</Animated.Text>
           </Animated.View>
           <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{selectedGift.name}</Text>
           <Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>
-          <Text style={{ color:"#bcb4c5", fontSize:10, marginTop:5 }}>Animated gift • Sound effect on successful send</Text>
+          <Text style={{ color:"#bcb4c5", fontSize:10, marginTop:5 }}>Temporary demo motion • Final original animation will replace this</Text>
         </View>
 
         <View style={{ flexDirection:"row", gap:8, marginTop:15, marginBottom:12 }}>
