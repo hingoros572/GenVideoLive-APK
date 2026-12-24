@@ -2501,7 +2501,7 @@ function AppContent() {
   },[]);
 
   useEffect(()=>{
-    if(!pendingSharedVideoId||!user?.id||!Array.isArray(posts)||!posts.length) return;
+    if(!pendingSharedVideoId||!Array.isArray(posts)||!posts.length) return;
     const sharedPost=posts.find(item=>String(item.id)===String(pendingSharedVideoId));
     if(!sharedPost) return;
     setPendingSharedVideoId("");
@@ -2509,11 +2509,14 @@ function AppContent() {
       Alert.alert("Video unavailable","Yeh video public sharing ke liye available nahi hai.");
       return;
     }
-    setSelectedVideoDetails(sharedPost);
-    setVideoDetailsReturnPage("Home");
-    setPlayingPost(null);
-    setPage("VideoDetails");
-  },[pendingSharedVideoId,user?.id,posts]);
+    // A shared video link must open the actual reel player, not the analytics/details page.
+    // Public links also work in guest mode; view/history helpers safely no-op without login.
+    addToWatchHistory(sharedPost);
+    recordPostView(sharedPost);
+    setSelectedVideoDetails(null);
+    setPlayingPost(sharedPost);
+    setPage("Home");
+  },[pendingSharedVideoId,posts]);
 
   useEffect(()=>{
     if(!pendingSharedProfileId||!user?.token) return;
