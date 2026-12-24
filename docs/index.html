@@ -25,7 +25,7 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  const status=document.getElementById('status');
  const app=document.getElementById('openApp');
  if(!id || !['video','story','profile'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Valid profile, video ya story link kholein.';return;}
- app.href='intent://'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
+ app.href='intent://genvideolive.online/'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
  const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
  fetch(api,{cache:'no-store'})
  .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:data.post;})

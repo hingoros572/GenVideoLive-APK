@@ -21,10 +21,10 @@ The host is read from `EXPO_PUBLIC_SHARE_BASE_URL`; it is deliberately not guess
 
 ## Implementation status
 - [x] Central URL builders and strict route parser added; base domain is environment-configured and fails closed when missing.
-- [ ] Connect profile Share button and copy-link action.
+- [x] Connect profile Share button to immutable Firebase UID links.
 - [ ] Connect video Share and Copy link actions (replace raw Cloudinary URLs).
 - [ ] Implement story IDs and story sharing if/when story publishing exists in this branch.
-- [ ] Add Android App Links and pending-link navigation after authentication.
-- [ ] Build the website resolver and deploy it on the verified custom domain.
+- [x] Add profile/video Android App Links and pending profile navigation after authentication.
+- [x] Add website profile resolver with a strict public-field allowlist; deployment is triggered by the repository workflow.
 - [ ] Add secure private-B2 media delivery and test privacy behavior.
 - [ ] Verify old profile links after username changes and test app-installed / app-not-installed flows.

@@ -6546,7 +6546,7 @@ function AppContent() {
           <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
             <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
             <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
-            <TouchableOpacity onPress={()=>{const link=getGenVideoShareUrl("profile",selectedProfileId);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\\n${link}`,url:link});}}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>{const link=getGenVideoShareUrl("profile",selectedProfileId);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
           </View>
           {shownProfile.coverVideoUrl?<Video source={{uri:shownProfile.coverVideoUrl}} style={{width:"100%",height:118}} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>:shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
           <View style={{paddingHorizontal:18,paddingTop:18}}>
@@ -6647,7 +6647,7 @@ function AppContent() {
                 </TouchableOpacity>
               </>
             )}
-            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{const link=getGenVideoShareUrl("profile",user?.id);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\\n${link}`,url:link});}}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{const link=getGenVideoShareUrl("profile",user?.id);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
           </View>
         </View>
 
