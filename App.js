@@ -2443,22 +2443,13 @@ function AppContent() {
   }
 
   async function refreshAllFeeds() {
-    if(!user?.token) return;
-    const nextFeedIndex=visibleReels.length>1?(activeReelIndex+1)%visibleReels.length:0;
     setRefreshing(true);
     try {
-      await Promise.all([
-        loadPosts(),
-        loadFollowing(),
-        loadFollowerCount(),
-        loadLikeSave(),
-        loadEngagementCounts(),
-        loadSocialRecords(),
-        loadMyProfile()
-      ]);
-      const safeNextIndex=Math.min(nextFeedIndex,Math.max(0,visibleReels.length-1));
-      setActiveReelIndex(safeNextIndex);
-      feedScrollRef.current?.scrollTo({y:safeNextIndex*reelHeight,animated:false});
+      const tasks=[loadPosts()];
+      if(user?.token) tasks.push(loadFollowing(),loadFollowerCount(),loadLikeSave(),loadEngagementCounts(),loadSocialRecords(),loadMyProfile());
+      await Promise.all(tasks);
+      setActiveReelIndex(0);
+      requestAnimationFrame(()=>feedScrollRef.current?.scrollTo({y:0,animated:false}));
     } finally {
       setRefreshing(false);
     }
@@ -3980,6 +3971,7 @@ function AppContent() {
       setFeedTab("For You");
       setActiveReelIndex(0);
       setPage("Home");
+      requestAnimationFrame(()=>feedScrollRef.current?.scrollTo({y:0,animated:false}));
       await updateUploadNotification("Gen Video Live: Upload complete","Aapki video post publish ho gayi hai.");
       showUploadToast("Uploaded Complete");
 
@@ -5299,7 +5291,7 @@ function AppContent() {
             decelerationRate="fast"
             disableIntervalMomentum
             showsVerticalScrollIndicator={false}
-            refreshControl={Platform.OS === "android" ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAllFeeds} tintColor={C.magenta} colors={[C.pink,C.magenta]} />}
             onMomentumScrollEnd={event=>{
               const index=Math.round(event.nativeEvent.contentOffset.y/reelHeight);
               setActiveReelIndex(Math.max(0,Math.min(index,visibleReels.length-1)));
