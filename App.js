@@ -6591,6 +6591,18 @@ function AppContent() {
             </View>
             {!!shownProfile.bio&&<Text style={{color:C.white,fontSize:14,lineHeight:20,marginBottom:10}}>{shownProfile.bio}</Text>}
             {!!shownProfile.location&&<Text style={{color:C.gray,fontSize:12,marginBottom:12}}>📍 {shownProfile.location}</Text>}
+          {(Array.isArray(shownProfile.profileLinks)?shownProfile.profileLinks:[]).filter(item=>item&&item.url).map((item,index)=>{
+            const raw=String(item.url).trim(),lower=raw.toLowerCase();
+            const kind=/wa\\.me|whatsapp\\.com/.test(lower)?"whatsapp":/facebook\\.com|fb\\.com/.test(lower)?"facebook":/instagram\\.com/.test(lower)?"instagram":/youtube\\.com|youtu\\.be/.test(lower)?"youtube":/tiktok\\.com/.test(lower)?"tiktok":/x\\.com|twitter\\.com/.test(lower)?"x":/linkedin\\.com/.test(lower)?"linkedin":/t\\.me|telegram\\.me/.test(lower)?"telegram":"website";
+            const icon=kind==="whatsapp"?"logo-whatsapp":kind==="facebook"?"logo-facebook":kind==="instagram"?"logo-instagram":kind==="youtube"?"logo-youtube":kind==="tiktok"?"musical-note":kind==="x"?"logo-twitter":kind==="linkedin"?"logo-linkedin":kind==="telegram"?"paper-plane":"globe-outline";
+            const label=String(item.label||"").trim()||({whatsapp:"WhatsApp",facebook:"Facebook",instagram:"Instagram",youtube:"YouTube",tiktok:"TikTok",x:"X",linkedin:"LinkedIn",telegram:"Telegram",website:"Website"}[kind]);
+            const target=/^https?:\\/\\//i.test(raw)?raw:"https://"+raw;
+            return <TouchableOpacity key={"public-profile-link-"+index} onPress={()=>Linking.openURL(target).catch(()=>Alert.alert("Open link","Yeh link open nahi ho saka."))} style={{flexDirection:"row",alignItems:"center",gap:10,backgroundColor:C.card,borderWidth:1,borderColor:C.card2,borderRadius:12,padding:12,marginBottom:8}}>
+              <Ionicons name={icon} size={22} color={kind==="whatsapp"?"#25D366":kind==="facebook"?"#1877F2":kind==="instagram"?"#E1306C":C.gold}/>
+              <View style={{flex:1}}><Text style={{color:C.white,fontWeight:"900",fontSize:13}}>{label}</Text><Text numberOfLines={1} style={{color:C.gray,fontSize:10,marginTop:3}}>{raw}</Text></View>
+              <Ionicons name="open-outline" size={17} color={C.gray}/>
+            </TouchableOpacity>;
+          })}
           </View>
           <View style={{flexDirection:"row",borderBottomWidth:1,borderBottomColor:"#302d43",marginTop:4}}>
             <View style={{flex:1,alignItems:"center",paddingVertical:12,borderBottomWidth:3,borderBottomColor:C.pink}}><Text style={{color:C.white,fontSize:13,fontWeight:"800"}} translate>▦ Videos</Text></View>
