@@ -1,53 +1,88 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10101a"><meta name="description" content="Watch videos on Gen Video Live.">
-<title>Gen Video Live</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10101a">
+<meta name="description" content="Gen Video Live is a social video platform to watch, create and connect with creators and communities.">
+<title>Gen Video Live — Watch • Create • Connect</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#10101a;color:#fff;font:16px Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:28px 16px}
-main{width:100%;max-width:720px;margin:auto}.brand{font-weight:800;font-size:23px;color:#ff4fc8;letter-spacing:.2px}.tag{color:#aaa;font-size:13px;margin-top:6px}
-.card{margin-top:24px;background:#1c1c2b;border:1px solid #303047;border-radius:18px;padding:18px;box-shadow:0 12px 35px #0005}
-video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:block}.avatar{width:112px;height:112px;border-radius:56px;object-fit:cover;border:2px solid #ff4fc8;display:block;margin:8px auto 14px}h1{font-size:21px;margin:18px 0 8px;overflow-wrap:anywhere}.muted{color:#aaa;line-height:1.5}.btn{display:inline-block;background:#ff315f;color:#fff;text-decoration:none;padding:13px 18px;border-radius:11px;font-weight:700;margin-top:15px}.status{padding:14px;border-radius:10px;background:#25253a;color:#ddd;line-height:1.5}.footer{color:#777;font-size:12px;margin-top:22px;text-align:center}
-</style></head>
-<body><main>
-<div class="brand">👑 Gen Video Live</div><div class="tag">Watch • Create • Connect</div>
-<section class="card">
-<div id="status" class="status">Video load ho rahi hai... (updated share page)</div>
-<div id="media"></div><h1 id="caption"></h1><div id="creator" class="muted"></div>
-<a id="openApp" class="btn" href="https://genvideolive.online/">Open Gen Video Live</a>
-</section><div class="footer">Gen Video Live · Share videos with your community</div>
+:root{color-scheme:dark;--bg:#10101a;--card:#1c1c2b;--pink:#ff315f;--magenta:#ff4fc8;--muted:#b9b9c8}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#392044 0%,var(--bg) 55%);color:#fff;font:16px/1.6 Arial,Helvetica,sans-serif}
+a{color:inherit}
+.wrap{width:min(100% - 36px,1000px);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 0}
+.brand{font-size:21px;font-weight:800;color:var(--magenta);letter-spacing:.2px}
+nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+nav a{text-decoration:none}
+.hero{text-align:center;padding:74px 0 58px}
+.crown{font-size:44px}
+h1{font-size:clamp(38px,7vw,66px);line-height:1.08;margin:12px 0;background:linear-gradient(90deg,#fff,#ff9bdc);background-clip:text;-webkit-background-clip:text;color:transparent}
+.tag{font-size:clamp(16px,3vw,21px);color:#ddd;letter-spacing:2px;margin:14px 0}
+.intro{max-width:690px;margin:18px auto;color:var(--muted);font-size:17px}
+.actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:28px}
+.btn{display:inline-block;padding:13px 21px;border-radius:12px;text-decoration:none;font-weight:700;background:linear-gradient(100deg,var(--pink),var(--magenta));color:#fff}
+.btn.secondary{background:#25253a;border:1px solid #45455d}
+section{padding:28px 0 48px}
+h2{text-align:center;font-size:28px;margin:0 0 22px}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.feature{background:var(--card);border:1px solid #303047;border-radius:17px;padding:22px}
+.feature .emoji{font-size:28px}
+.feature h3{margin:9px 0 5px;font-size:18px}
+.feature p{margin:0;color:var(--muted);font-size:14px}
+.contact{background:var(--card);border:1px solid #303047;border-radius:18px;padding:26px;text-align:center}
+.contact p{color:var(--muted);margin:6px 0}
+.contact a{color:#ff83cf}
+footer{border-top:1px solid #29293b;padding:22px 0 30px;color:#858598;font-size:13px;text-align:center}
+footer a{color:#c5c5d4;margin:0 8px;text-decoration:none}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}.hero{padding:48px 0 38px}nav{gap:13px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">👑 GEN VIDEO LIVE</div>
+  <nav aria-label="Main navigation">
+    <a href="#features">Features</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+  </nav>
+</header>
+<main>
+  <section class="hero" id="about">
+    <div class="crown" aria-hidden="true">👑</div>
+    <h1>GEN VIDEO LIVE</h1>
+    <div class="tag">WATCH • CREATE • CONNECT</div>
+    <p class="intro">A social video platform built to bring creators and communities together. Discover videos, share your creativity, connect with people and enjoy live experiences.</p>
+    <div class="actions">
+      <a class="btn" href="mailto:payments@genvideolive.online?subject=Gen%20Video%20Live%20App%20Access">Contact Our Team</a>
+      <a class="btn secondary" href="#features">Explore Features</a>
+    </div>
+  </section>
+  <section id="features">
+    <h2>One platform. More ways to connect.</h2>
+    <div class="features">
+      <article class="feature"><div class="emoji">▶️</div><h3>Watch</h3><p>Discover videos and explore content shared by the creator community.</p></article>
+      <article class="feature"><div class="emoji">🎬</div><h3>Create</h3><p>Make and share your own videos and express your creativity.</p></article>
+      <article class="feature"><div class="emoji">🔴</div><h3>Go Live</h3><p>Connect with viewers through live video and interactive experiences.</p></article>
+      <article class="feature"><div class="emoji">💬</div><h3>Connect</h3><p>Follow creators, interact with the community and share your profile.</p></article>
+    </div>
+  </section>
+  <section id="contact">
+    <div class="contact">
+      <h2>Contact Gen Video Live</h2>
+      <p>For business, creator payments and platform enquiries:</p>
+      <p><a href="mailto:payments@genvideolive.online">payments@genvideolive.online</a></p>
+      <p><a href="https://genvideolive.online">genvideolive.online</a></p>
+    </div>
+  </section>
 </main>
-<script>
-(function(){
- const parts=location.pathname.split('/').filter(Boolean);
- const kind=parts[0], id=parts[1] ? decodeURIComponent(parts[1]) : '';
- const status=document.getElementById('status');
- const app=document.getElementById('openApp');
- if(!id || !['video','story','profile'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Valid profile, video ya story link kholein.';return;}
- app.href='intent://genvideolive.online/'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
- const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
- fetch(api,{cache:'no-store'})
- .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:data.post;})
- .then(item=>{
-   if(!item)throw new Error('Yeh profile, video ya story mojood nahi ya remove ho chuki hai.');
-   if(kind==='profile'){
-     if(item.profileImage){const img=document.createElement('img');img.className='avatar';img.alt='Profile photo';img.src=item.profileImage;document.getElementById('media').appendChild(img);}
-     document.getElementById('caption').textContent='@'+(item.username||'User');
-     document.getElementById('creator').textContent=item.bio||'Gen Video Live creator';
-     status.textContent='Public creator profile · Gen Video Live';
-     document.title='@'+(item.username||'User')+' | Gen Video Live';
-     return;
-   }
-   if(item.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
-   const url=item.videoUrl||item.mediaUrl||item.url;
-   if(!url || !/^https:\/\//i.test(url))throw new Error('Is content ka playable media link available nahi.');
-   const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
-   document.getElementById('media').appendChild(v);
-   document.getElementById('caption').textContent=item.caption||item.title||(kind==='story'?'Gen Video Live Story':'Gen Video Live Video');
-   const c=item.creator;document.getElementById('creator').textContent=typeof c==='string'?'By '+c:(c&&c.username?'By '+c.username:'');
-   status.textContent='Shared '+kind+' · Gen Video Live';
-   document.title=(item.caption||'Video')+' | Gen Video Live';
- }).catch(e=>{status.textContent=e.message||'Content load nahi ho saka. Dobara try karein.';});
-})();
-</script></body></html>
+<footer>
+  <div>© <span id="year">2026</span> Gen Video Live. All rights reserved.</div>
+  <p><a href="/privacy-policy.html">Privacy Policy</a><a href="/data-deletion.html">Data Deletion</a></p>
+  <div>Watch • Create • Connect</div>
+</footer>
+</div>
+</body>
+</html>
