@@ -68,6 +68,8 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const [giftNotice,setGiftNotice]=useState("");
   const [guestPanelOpen,setGuestPanelOpen]=useState(false);
   const [hostControlsOpen,setHostControlsOpen]=useState(false);
+  const [giftLevelDashboardOpen,setGiftLevelDashboardOpen]=useState(false);
+  const [giftLevelDashboard,setGiftLevelDashboard]=useState({sender:null,receiver:null,loading:false,error:""});
   const [giftPanelOpen,setGiftPanelOpen]=useState(false);
   const [selectedGift,setSelectedGift]=useState("Rose");
   const giftScale=useRef(new Animated.Value(0.6)).current;
@@ -76,6 +78,18 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const localVideo=videoRefs.find(x=>x.participant?.isLocal);
   const remoteVideos=videoRefs.filter(x=>!x.participant?.isLocal);
   const count=1+(room?.remoteParticipants?.size||0);
+
+  const loadGiftLevelDashboard=useCallback(async()=>{
+    if(!user?.id||!user?.token){setGiftLevelDashboard({sender:null,receiver:null,loading:false,error:"Login required to load gift levels."});return;}
+    setGiftLevelDashboard(previous=>({...previous,loading:true,error:""}));
+    try{
+      const response=await fetch(`${DATABASE_URL}/users/${encodeURIComponent(user.id)}/giftLevels.json?auth=${encodeURIComponent(user.token)}`,{headers:{"Cache-Control":"no-cache"}});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error(data?.error||"Gift levels load nahi ho sake.");
+      setGiftLevelDashboard({sender:data?.sender||{},receiver:data?.receiver||{},loading:false,error:""});
+    }catch(error){setGiftLevelDashboard(previous=>({...previous,loading:false,error:error?.message||"Gift levels load nahi ho sake."}));}
+  },[user?.id,user?.token]);
+  useEffect(()=>{if(role==="host")loadGiftLevelDashboard();},[role,loadGiftLevelDashboard]);
 
   const send=useCallback(async(message,identity)=> {
     if(!room?.localParticipant) return;
@@ -230,7 +244,25 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
       <TouchableOpacity onPress={mic} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>{micOn?"🎙 Mute mic":"🔇 Unmute mic"}</Text></TouchableOpacity>
       <TouchableOpacity onPress={cam} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>{cameraOn?"📷 Camera off":"📷 Camera on"}</Text></TouchableOpacity>
       <TouchableOpacity onPress={()=>setGuestPanelOpen(v=>!v)} style={{padding:7}}><Text style={{color:"#fff",fontWeight:"800"}}>👥 Guest controls</Text></TouchableOpacity>
+      <TouchableOpacity onPress={()=>{setGiftLevelDashboardOpen(v=>!v);setHostControlsOpen(false);loadGiftLevelDashboard();}} style={{padding:7}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>🎁 Gift Levels Dashboard</Text></TouchableOpacity>
       <TouchableOpacity onPress={onEnd} style={{padding:7}}><Text style={{color:"#ff6680",fontWeight:"900"}}>End LIVE</Text></TouchableOpacity>
+    </View>}
+    {!!giftLevelDashboardOpen&&isHost&&<View style={{position:"absolute",top:82,left:12,right:12,maxHeight:360,backgroundColor:"#17131ef5",borderRadius:18,borderWidth:1,borderColor:"#8d5acb",padding:14,gap:10,zIndex:30}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:"#fff",fontSize:16,fontWeight:"900"}}>🎁 LIVE GIFT LEVELS</Text><TouchableOpacity onPress={()=>setGiftLevelDashboardOpen(false)}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>×</Text></TouchableOpacity></View>
+      <Text style={{color:"#aaaabd",fontSize:11}}>Host dashboard · aapke gift activity levels</Text>
+      {giftLevelDashboard.loading&&<Text style={{color:"#e7b94b",fontSize:12}}>Loading levels…</Text>}
+      {!!giftLevelDashboard.error&&<Text style={{color:"#ff8ca3",fontSize:11}}>{giftLevelDashboard.error}</Text>}
+      {[
+        {key:"sender",label:"🎁 GIFT SENDER",color:"#b78cff"},
+        {key:"receiver",label:"🏆 GIFT RECEIVER",color:"#e7b94b"}
+      ].map(track=>{const item=giftLevelDashboard[track.key]||{};const progress=Math.max(0,Math.min(100,Number(item.progressPercent||0)));return <View key={track.key} style={{backgroundColor:"#25253a",borderRadius:13,padding:11,borderWidth:1,borderColor:track.color,gap:5}}>
+        <Text style={{color:"#aaaabd",fontSize:10,fontWeight:"900"}}>{track.label}</Text>
+        <Text style={{color:"#fff",fontSize:15,fontWeight:"900"}}>Level {Number(item.level||1)} · {item.category||"Starter"}</Text>
+        <Text style={{color:track.color,fontSize:12,fontWeight:"800"}}>{Number(item.totalCoins||0).toLocaleString("en-US")} gift coins</Text>
+        <View style={{height:6,backgroundColor:"#11101a",borderRadius:5,overflow:"hidden"}}><View style={{height:6,width:progress+"%",backgroundColor:track.color,borderRadius:5}}/></View>
+        <Text style={{color:"#aaaabd",fontSize:10}}>{item.nextLevelCoins?Math.max(0,Number(item.nextLevelCoins)-Number(item.totalCoins||0)).toLocaleString("en-US")+" coins to next level":"Maximum level reached"} · {progress}%</Text>
+      </View>;})}
+      <TouchableOpacity onPress={loadGiftLevelDashboard} style={{backgroundColor:"#ff315f",padding:10,borderRadius:11,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>↻ Refresh levels</Text></TouchableOpacity>
     </View>}
     {!!guestPanelOpen&&isHost&&<View style={{position:"absolute",right:12,top:190,width:210,maxHeight:230,backgroundColor:"#17131eee",borderRadius:14,padding:10,gap:7}}>
       <Text style={{color:"#fff",fontWeight:"900"}}>Invite viewers</Text>
