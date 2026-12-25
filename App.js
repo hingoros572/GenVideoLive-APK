@@ -1020,6 +1020,7 @@ function AppContent() {
   const [editCoverVideoUrl,setEditCoverVideoUrl] = useState("");
   const [youtubeLink,setYoutubeLink] = useState("");
   const [editYoutubeLink,setEditYoutubeLink] = useState("");
+  const [editProfileLinks,setEditProfileLinks] = useState([]);
   const [userProfiles,setUserProfiles] = useState({});
   const [selectedProfileId,setSelectedProfileId] = useState(null);
   const [selectedProfileData,setSelectedProfileData] = useState(null);
@@ -1933,6 +1934,7 @@ function AppContent() {
         setEditCoverVideoUrl(data.coverVideoUrl||"");
         setYoutubeLink(data.youtubeLink||"");
         setEditYoutubeLink(data.youtubeLink||"");
+        setEditProfileLinks(Array.isArray(data.profileLinks)?data.profileLinks:[]);
         setUserProfiles(old=>({...old,[user.id]:data}));
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...user,username:data.username||username||user.email?.split("@")[0]||"User"
@@ -4068,6 +4070,7 @@ function AppContent() {
         coverImage:finalCoverImage||"",
         coverVideoUrl:finalCoverVideoUrl||"",
         youtubeLink:editYoutubeLink.trim(),
+        profileLinks:editProfileLinks.map(item=>({label:String(item.label||"").trim(),url:String(item.url||"").trim()})).filter(item=>item.url),
         updatedAt:Date.now()
       };
 
@@ -4093,6 +4096,7 @@ function AppContent() {
       setCoverImage(profileData.coverImage);
       setCoverVideoUrl(profileData.coverVideoUrl||"");
       setYoutubeLink(profileData.youtubeLink);
+      setEditProfileLinks(profileData.profileLinks);
       setEditProfileImage(profileData.profileImage);
       setEditCoverImage(profileData.coverImage);
       setEditCoverVideoUrl(profileData.coverVideoUrl||"");
@@ -6637,6 +6641,18 @@ function AppContent() {
           </View>
           <Text style={styles.profileName}>@{shownUsername}</Text>
           {shownProfile.location ? <Text style={styles.profileLocation}>📍 {shownProfile.location}</Text> : null}
+          {(Array.isArray(shownProfile.profileLinks)?shownProfile.profileLinks:[]).filter(item=>item&&item.url).map((item,index)=>{
+            const raw=String(item.url).trim(),lower=raw.toLowerCase();
+            const kind=/wa\.me|whatsapp\.com/.test(lower)?"whatsapp":/facebook\.com|fb\.com/.test(lower)?"facebook":/instagram\.com/.test(lower)?"instagram":/youtube\.com|youtu\.be/.test(lower)?"youtube":/tiktok\.com/.test(lower)?"tiktok":/x\.com|twitter\.com/.test(lower)?"x":/linkedin\.com/.test(lower)?"linkedin":/t\.me|telegram\.me/.test(lower)?"telegram":"website";
+            const icon=kind==="whatsapp"?"logo-whatsapp":kind==="facebook"?"logo-facebook":kind==="instagram"?"logo-instagram":kind==="youtube"?"logo-youtube":kind==="tiktok"?"musical-note":kind==="x"?"logo-twitter":kind==="linkedin"?"logo-linkedin":kind==="telegram"?"paper-plane":"globe-outline";
+            const label=String(item.label||"").trim()||({whatsapp:"WhatsApp",facebook:"Facebook",instagram:"Instagram",youtube:"YouTube",tiktok:"TikTok",x:"X",linkedin:"LinkedIn",telegram:"Telegram",website:"Website"}[kind]);
+            const target=/^https?:\/\//i.test(raw)?raw:"https://"+raw;
+            return <TouchableOpacity key={"social-link-"+index} onPress={()=>Linking.openURL(target).catch(()=>Alert.alert("Open link","Yeh link open nahi ho saka."))} style={{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:C.card,borderWidth:1,borderColor:C.card2,borderRadius:11,padding:11,marginTop:7}}>
+              <Ionicons name={icon} size={21} color={kind==="whatsapp"?"#25D366":kind==="facebook"?"#1877F2":kind==="instagram"?"#E1306C":C.gold}/>
+              <View style={{flex:1}}><Text style={{color:C.white,fontWeight:"900",fontSize:12}}>{label}</Text><Text numberOfLines={1} style={{color:C.gray,fontSize:10,marginTop:2}}>{raw}</Text></View>
+              <Ionicons name="open-outline" size={16} color={C.gray}/>
+            </TouchableOpacity>;
+          })}
           <Text style={styles.profileBio}>{shownProfile.bio||"Welcome to my Gen Video Live profile! 👑"}</Text>
 
           <View style={styles.statsRow}>
@@ -6658,7 +6674,7 @@ function AppContent() {
               </>
             ) : (
               <>
-                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{setEditUsername(username);setEditBio(bio);setEditLocation(location);setEditProfileImage(profileImage);setEditCoverImage(coverImage);setEditYoutubeLink(youtubeLink);setPage("EditProfile");}}><Text style={styles.profileActionText} translate>Edit Profile</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{setEditUsername(username);setEditBio(bio);setEditLocation(location);setEditProfileImage(profileImage);setEditCoverImage(coverImage);setEditYoutubeLink(youtubeLink);setEditProfileLinks(Array.isArray(shownProfile.profileLinks)?shownProfile.profileLinks:[]);setPage("EditProfile");}}><Text style={styles.profileActionText} translate>Edit Profile</Text></TouchableOpacity>
                 <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>youtubeLink?Linking.openURL(youtubeLink.startsWith("http")?youtubeLink:`https://${youtubeLink}`).catch(()=>Alert.alert("YouTube","YouTube link open nahi hua.")):Alert.alert("YouTube","Edit Profile mein pehle apna YouTube channel link save karein.")}>
                   <Text style={styles.profileActionText} translate>▶ YouTube</Text>
                 </TouchableOpacity>
@@ -6824,6 +6840,22 @@ function AppContent() {
 
           <Text style={styles.fieldLabel} translate>YouTube Channel Link</Text>
           <TextInput style={styles.input} value={editYoutubeLink} onChangeText={setEditYoutubeLink} placeholder="https://www.youtube.com/@YourChannel" placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} keyboardType="url"/>
+
+          <Text style={[styles.fieldLabel,{marginTop:22}]}>Social & Website Links</Text>
+          <Text style={{color:C.gray,fontSize:11,marginBottom:10}}>WhatsApp, Facebook, Instagram, TikTok ya kisi bhi website ke multiple links add karein.</Text>
+          {editProfileLinks.map((item,index)=>(
+            <View key={"profile-link-"+index} style={{backgroundColor:C.card,borderRadius:12,padding:10,marginBottom:10,borderWidth:1,borderColor:C.card2}}>
+              <View style={{flexDirection:"row",alignItems:"center",marginBottom:8}}>
+                <Text style={{color:C.gold,fontSize:12,fontWeight:"900",flex:1}}>LINK {index+1}</Text>
+                <TouchableOpacity onPress={()=>setEditProfileLinks(old=>old.filter((_,i)=>i!==index))}><Text style={{color:"#ff718b",fontWeight:"900"}}>Remove ×</Text></TouchableOpacity>
+              </View>
+              <TextInput style={[styles.input,{marginBottom:8}]} value={item.label||""} onChangeText={value=>setEditProfileLinks(old=>old.map((entry,i)=>i===index?{...entry,label:value}:entry))} placeholder="Name (optional)" placeholderTextColor={C.gray}/>
+              <TextInput style={styles.input} value={item.url||""} onChangeText={value=>setEditProfileLinks(old=>old.map((entry,i)=>i===index?{...entry,url:value}:entry))} placeholder="https://... or https://wa.me/..." placeholderTextColor={C.gray} autoCapitalize="none" autoCorrect={false} keyboardType="url"/>
+            </View>
+          ))}
+          <TouchableOpacity disabled={editProfileLinks.length>=10} onPress={()=>setEditProfileLinks(old=>[...old,{label:"",url:""}])} style={{padding:14,borderRadius:12,borderWidth:1,borderColor:C.gold,alignItems:"center",marginBottom:18,opacity:editProfileLinks.length>=10?0.5:1}}>
+            <Text style={{color:C.gold,fontWeight:"900"}}>＋ Add Another Link ({editProfileLinks.length}/10)</Text>
+          </TouchableOpacity>
 
           <Button title={loading?"Saving...":"Save Profile"} onPress={saveProfile} disabled={loading}/>
           {loading&&<ActivityIndicator color={C.magenta} style={{marginTop:12}}/>}
