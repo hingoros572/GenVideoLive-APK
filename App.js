@@ -6528,25 +6528,6 @@ function AppContent() {
     const viewingOther=!!selectedProfileId&&selectedProfileId!==user?.id;
     const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{...(userProfiles[user?.id]||{}),username,bio,location,profileImage,coverImage,coverVideoUrl};
     const shownUsername=shownProfile.username||"User";
-    const senderGiftLevel=shownProfile.giftLevels?.sender||{};
-    const receiverGiftLevel=shownProfile.giftLevels?.receiver||{};
-    const renderGiftLevelCards=()=>(
-      <View style={{flexDirection:"row",gap:8,marginBottom:17}}>
-        {[
-          {key:"sender",label:"GIFT SENDER",icon:"🎁",data:senderGiftLevel},
-          {key:"receiver",label:"GIFT RECEIVER",icon:"🏆",data:receiverGiftLevel}
-        ].map(track=>(
-          <View key={track.key} style={{flex:1,minWidth:0,backgroundColor:C.card,borderRadius:13,padding:11,borderWidth:1,borderColor:track.key==="sender"?"#8d5acb":"#b68b36"}}>
-            <Text style={{color:C.gray,fontSize:9,fontWeight:"900",letterSpacing:0.5}}>{track.icon} {track.label}</Text>
-            <Text style={{color:C.white,fontSize:14,fontWeight:"900",marginTop:6}}>Level {Number(track.data.level||1)} · {track.data.category||"Starter"}</Text>
-            <Text style={{color:C.gold,fontSize:10,fontWeight:"800",marginTop:4}}>{Number(track.data.totalCoins||0).toLocaleString("en-US")} gift coins</Text>
-            <View style={{height:4,backgroundColor:C.card2,borderRadius:3,marginTop:8,overflow:"hidden"}}>
-              <View style={{height:4,width:(Math.max(0,Math.min(100,Number(track.data.progressPercent||0)))+"%"),backgroundColor:track.key==="sender"?"#b78cff":C.gold,borderRadius:3}}/>
-            </View>
-          </View>
-        ))}
-      </View>
-    );
     const profileIsBlocked=viewingOther&&(blockedUsers.some(item=>item.id===selectedProfileId)||!!blockedByUsers[selectedProfileId]);
     const shownPosts=viewingOther?(profileIsBlocked?[]:posts.filter(post=>post.ownerId===selectedProfileId&&post.privacy!=="Private"&&isRealVideoPost(post))):myPosts;
     const profileVideos=viewingOther?shownPosts:(profileTab==="Videos"?myPublicPosts:profileTab==="Private"?privatePosts:profileTab==="Reposted"?myRepostedPosts:profileTab==="Drafts"?[]:allReels.filter(post=>!!liked[post.id]&&isRealVideoPost(post)));
@@ -6583,8 +6564,7 @@ function AppContent() {
               <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{selectedProfileFollowerCount}</Text><Text style={{color:C.gray,fontSize:12}} translate>Followers</Text></View>
               <View style={{flex:1}}><Text style={{color:C.white,fontSize:20,fontWeight:"900"}}>{otherLikes}</Text><Text style={{color:C.gray,fontSize:12}} translate>Likes</Text></View>
             </View>
-            {renderGiftLevelCards()}
-            <View style={{flexDirection:"row",gap:8,marginBottom:17}}>
+<View style={{flexDirection:"row",gap:8,marginBottom:17}}>
               <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed,{paddingVertical:12}]} onPress={()=>toggleFollow({ownerId:selectedProfileId,creator:shownUsername})}><Text style={styles.profileActionText}>{otherFollowing?"Following":"Follow"}</Text></TouchableOpacity>
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>Message</Text></TouchableOpacity>
               <TouchableOpacity style={[styles.profileActionButton,{backgroundColor:"#efeff2",paddingVertical:12}]} onPress={openOtherYoutube}><Text style={{color:"#111",fontSize:12,fontWeight:"900"}} translate>▶ YouTube</Text></TouchableOpacity>
@@ -6676,9 +6656,7 @@ function AppContent() {
             <View style={styles.statDivider}/>
             <View style={styles.stat}><Text style={styles.statNumber}>{shownPosts.reduce((total,post)=>total+(likeCounts[post.id]||0),0)}</Text><Text style={styles.statLabel} translate>Likes</Text></View>
           </View>
-
-          {renderGiftLevelCards()}
-          <View style={styles.profileButtons}>
+<View style={styles.profileButtons}>
             {viewingOther ? (
               <>
                 <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>openDirectMessage(selectedProfileId,shownProfile)}><Text style={styles.profileActionText} translate>Message</Text></TouchableOpacity>
