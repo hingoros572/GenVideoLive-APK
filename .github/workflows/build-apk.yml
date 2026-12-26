@@ -12,6 +12,9 @@ on:
       - main
       - feature/share-repost-inbox
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build Standalone Android APK
@@ -95,3 +98,15 @@ jobs:
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish public Android APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Gen Video Live Android — Latest
+          body: |
+            Official Gen Video Live Android APK.
+            Download app-release.apk and install it on your Android device.
+          files: android/app/build/outputs/apk/release/app-release.apk
+          overwrite_files: true
+          make_latest: true
