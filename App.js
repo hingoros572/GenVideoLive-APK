@@ -5243,7 +5243,7 @@ function AppContent() {
     const isRecovery=authPage==="recover";
     const isProviderUsername=authPage==="providerUsername";
     const isWelcome=authPage==="welcome";
-    const isLegacy=isProviderUsername||isWelcome;
+    const isLegacy=isProviderUsername;
     const cyan="#00d9e8";
     const field=(icon,placeholder,value,onChange,props={})=>(
       <View style={authDesign.fieldRow}>
@@ -5346,6 +5346,16 @@ function AppContent() {
                 {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
                 {recoveryStep!=="email"&&<TouchableOpacity onPress={sendRecoveryCode} disabled={loading} style={{marginTop:14,alignItems:"center"}}><Text style={authDesign.signupLoginLink}>Resend Code</Text></TouchableOpacity>}
                 <TouchableOpacity onPress={goToLogin} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Back to <Text style={authDesign.signupLoginAccent}>Log In</Text></Text></TouchableOpacity>
+              </View>
+            </View>
+          ):isWelcome?(
+            <View style={authDesign.signupPage}>
+              {hero("Welcome\\nBack!","Watch, create and connect with Gen Video Live.")}
+              <View style={authDesign.signupCard}>
+                <Text style={authDesign.signupFormTitle}>Welcome to Gen Video Live</Text>
+                <Text style={authDesign.signupFormHint}>Sign in to continue or create a new account.</Text>
+                <TouchableOpacity style={authDesign.signupButton} onPress={goToLogin}><Text style={authDesign.signupButtonText}>Log In</Text></TouchableOpacity>
+                <TouchableOpacity style={[authDesign.signupButton,{backgroundColor:"#fff",borderWidth:1,borderColor:"#5146cf"}]} onPress={goToSignup}><Text style={[authDesign.signupButtonText,{color:"#5146cf"}]}>Create Account</Text></TouchableOpacity>
               </View>
             </View>
           ):!isLegacy?(
