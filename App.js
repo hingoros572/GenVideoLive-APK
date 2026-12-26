@@ -5211,6 +5211,8 @@ function AppContent() {
                 <View style={authDesign.signupWaveOne}/>
                 <View style={authDesign.signupWaveTwo}/>
                 <View style={authDesign.signupWaveThree}/>
+                <View style={authDesign.signupWaveFour}/>
+                <View style={authDesign.signupWaveFive}/>
                 <View style={authDesign.signupBrandRow}>
                   <TouchableOpacity onPress={goToLogin} style={authDesign.signupBack}><Ionicons name="arrow-back" size={20} color="#fff"/></TouchableOpacity>
                   <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
@@ -8156,10 +8158,12 @@ const authDesign = StyleSheet.create({
 
     signupScreen:{flex:1,backgroundColor:"#312ed0"},
     signupScrollContent:{flexGrow:1,paddingHorizontal:0,paddingTop:0,paddingBottom:18,justifyContent:"center"},
-    signupHero:{height:365,overflow:"hidden",backgroundColor:"#3734d5",paddingHorizontal:25,paddingTop:54,paddingBottom:24,justifyContent:"space-between"},
-    signupWaveOne:{position:"absolute",width:510,height:265,borderRadius:190,backgroundColor:"#5147e7",top:-110,right:-185,transform:[{rotate:"-32deg"}]},
-    signupWaveTwo:{position:"absolute",width:510,height:180,borderRadius:160,backgroundColor:"#7b73f3",top:-52,right:-205,transform:[{rotate:"-32deg"}],opacity:0.96},
-    signupWaveThree:{position:"absolute",width:530,height:125,borderRadius:150,backgroundColor:"#d27be9",top:-4,right:-230,transform:[{rotate:"-32deg"}],opacity:0.9},
+    signupHero:{height:382,overflow:"hidden",backgroundColor:"#302cc8",paddingHorizontal:25,paddingTop:48,paddingBottom:28,justifyContent:"space-between"},
+    signupWaveOne:{position:"absolute",width:620,height:300,borderRadius:210,backgroundColor:"#4840dc",top:-155,right:-205,transform:[{rotate:"-27deg"}]},
+    signupWaveTwo:{position:"absolute",width:610,height:220,borderRadius:180,backgroundColor:"#7168ed",top:-82,right:-220,transform:[{rotate:"-27deg"}],opacity:0.98},
+    signupWaveThree:{position:"absolute",width:600,height:155,borderRadius:150,backgroundColor:"#b66de5",top:-24,right:-238,transform:[{rotate:"-27deg"}],opacity:0.94},
+    signupWaveFour:{position:"absolute",width:560,height:100,borderRadius:120,backgroundColor:"#e58bdc",top:28,right:-260,transform:[{rotate:"-27deg"}],opacity:0.82},
+    signupWaveFive:{position:"absolute",width:520,height:58,borderRadius:90,backgroundColor:"#9b9aff",top:72,right:-255,transform:[{rotate:"-27deg"}],opacity:0.72},
     signupBrandRow:{flexDirection:"row",alignItems:"center",gap:8},
     signupBack:{width:30,height:34,alignItems:"flex-start",justifyContent:"center"},
     signupLogo:{width:31,height:31},
@@ -8167,7 +8171,7 @@ const authDesign = StyleSheet.create({
     signupTagline:{color:"#f6c8f0",fontSize:7,fontWeight:"900",letterSpacing:0.9,marginTop:2},
     signupHeroTitle:{color:"#fff",fontSize:34,lineHeight:42,fontWeight:"400",letterSpacing:-0.7},
     signupHeroText:{color:"#eeeaff",fontSize:12,marginTop:8},
-    signupCard:{marginTop:-28,marginHorizontal:0,zIndex:2,backgroundColor:"#fff",borderTopLeftRadius:35,borderTopRightRadius:35,borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:25,paddingTop:34,paddingBottom:28,minHeight:500,shadowColor:"#000",shadowOpacity:0.14,shadowRadius:14,elevation:8},
+    signupCard:{marginTop:-34,marginHorizontal:0,zIndex:2,backgroundColor:"#fff",borderTopLeftRadius:38,borderTopRightRadius:38,borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:25,paddingTop:32,paddingBottom:30,minHeight:510,shadowColor:"#17104b",shadowOpacity:0.16,shadowRadius:16,elevation:9},
     signupFormTitle:{color:"#171525",fontSize:23,fontWeight:"900"},
     signupFormHint:{color:"#777587",fontSize:11,marginTop:5,marginBottom:15},
     signupFieldRow:{height:53,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:"#e6e5ed",backgroundColor:"#fff",marginBottom:7,paddingHorizontal:3},
