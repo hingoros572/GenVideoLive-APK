@@ -886,6 +886,41 @@ function VoiceMessagePlayer({ uri, durationMs=0 }) {
   </View>;
 }
 
+function AuthIntroAnimation() {
+  const fade=useRef(new Animated.Value(1)).current;
+  const scale=useRef(new Animated.Value(0.35)).current;
+  const spin=useRef(new Animated.Value(0)).current;
+  const [visible,setVisible]=useState(true);
+  useEffect(()=>{
+    Animated.parallel([
+      Animated.sequence([
+        Animated.timing(scale,{toValue:1.12,duration:850,useNativeDriver:true}),
+        Animated.spring(scale,{toValue:1,damping:8,stiffness:115,useNativeDriver:true})
+      ]),
+      Animated.timing(spin,{toValue:1,duration:1450,useNativeDriver:true})
+    ]).start();
+    const timer=setTimeout(()=>{
+      Animated.timing(fade,{toValue:0,duration:650,useNativeDriver:true}).start(()=>setVisible(false));
+    },1900);
+    return ()=>clearTimeout(timer);
+  },[fade,scale,spin]);
+  if(!visible) return null;
+  const rotate=spin.interpolate({inputRange:[0,1],outputRange:["-35deg","325deg"]});
+  return (
+    <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,top:0,bottom:0,backgroundColor:"#3734d0",alignItems:"center",justifyContent:"center",zIndex:1000,elevation:1000,opacity:fade}}>
+      <Animated.View style={{width:92,height:92,alignItems:"center",justifyContent:"center",transform:[{scale},{rotate}]}}>
+        <View style={{position:"absolute",width:88,height:88,borderRadius:28,borderWidth:3,borderColor:"#ffffffa8"}}/>
+        <Image source={require("./assets/icon.png")} style={{width:72,height:72,borderRadius:20}} resizeMode="contain"/>
+      </Animated.View>
+      <Text style={{color:"#fff",fontSize:19,fontWeight:"900",letterSpacing:1.1,marginTop:20}}>GEN VIDEO LIVE</Text>
+      <Text style={{color:"#e7dcff",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:6}}>WATCH • CREATE • CONNECT</Text>
+      <View style={{width:42,height:3,borderRadius:3,backgroundColor:"#ffffff55",marginTop:24,overflow:"hidden"}}>
+        <Animated.View style={{height:3,width:24,backgroundColor:"#fff",borderRadius:3,transform:[{translateX:spin.interpolate({inputRange:[0,1],outputRange:[-24,42]})}]}}/>
+      </View>
+    </Animated.View>
+  );
+}
+
 function AppContent() {
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -898,7 +933,17 @@ function AppContent() {
   const [pendingFacebookEmail,setPendingFacebookEmail] = useState("");
   const [providerUsername,setProviderUsername] = useState("");
   const [isSignup,setIsSignup] = useState(false);
-  const [authPage,setAuthPage] = useState("welcome");
+  const [authPage,setAuthPage] = useState("login");
+  const authWaveMotion = useRef(new Animated.Value(0)).current;
+  useEffect(()=>{
+    if(user || !["login","signup"].includes(authPage)) return;
+    const waveLoop=Animated.loop(Animated.sequence([
+      Animated.timing(authWaveMotion,{toValue:1,duration:4200,useNativeDriver:true}),
+      Animated.timing(authWaveMotion,{toValue:0,duration:4200,useNativeDriver:true})
+    ]));
+    waveLoop.start();
+    return ()=>waveLoop.stop();
+  },[authPage,user,authWaveMotion]);
   const [recoveryEmail,setRecoveryEmail] = useState("");
   const [recoveryCode,setRecoveryCode] = useState("");
   const [recoveryPassword,setRecoveryPassword] = useState("");
@@ -5203,16 +5248,19 @@ function AppContent() {
     );
     return (
       <KeyboardAvoidingView collapsable={false} style={isSignup?authDesign.signupScreen:authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+        {!isRecovery&&!isProviderUsername&&<AuthIntroAnimation/>}
         <StatusBar backgroundColor="#000000" barStyle="light-content"/>
         <ScrollView removeClippedSubviews={false} contentContainerStyle={isSignup?authDesign.signupScrollContent:authDesign.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
           {isSignup?(
             <View style={authDesign.signupPage}>
               <View style={authDesign.signupHero}>
-                <View pointerEvents="none" style={authDesign.signupWaveOne}/>
-                <View pointerEvents="none" style={authDesign.signupWaveTwo}/>
-                <View pointerEvents="none" style={authDesign.signupWaveThree}/>
-                <View pointerEvents="none" style={authDesign.signupWaveFour}/>
-                <View pointerEvents="none" style={authDesign.signupWaveFive}/>
+                <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
+                  <View style={authDesign.signupWaveOne}/>
+                  <View style={authDesign.signupWaveTwo}/>
+                  <View style={authDesign.signupWaveThree}/>
+                  <View style={authDesign.signupWaveFour}/>
+                  <View style={authDesign.signupWaveFive}/>
+                </Animated.View>
                 <View style={authDesign.signupBrandRow}>
                   <TouchableOpacity onPress={goToLogin} style={authDesign.signupBack} accessibilityLabel="Back to login"><Ionicons name="arrow-back" size={21} color="#fff"/></TouchableOpacity>
                   <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
@@ -5252,6 +5300,61 @@ function AppContent() {
               </View>
             </View>
           ):(
+            !isRecovery&&!isProviderUsername&&!isWelcome ? (
+              <View style={authDesign.signupPage}>
+                <View style={authDesign.signupHero}>
+                  <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
+                    <View style={authDesign.signupWaveOne}/>
+                    <View style={authDesign.signupWaveTwo}/>
+                    <View style={authDesign.signupWaveThree}/>
+                    <View style={authDesign.signupWaveFour}/>
+                    <View style={authDesign.signupWaveFive}/>
+                  </Animated.View>
+                  <View style={authDesign.signupBrandRow}>
+                    <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
+                    <View style={authDesign.signupBrandCopy}>
+                      <Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text>
+                      <Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text>
+                    </View>
+                  </View>
+                  <View style={authDesign.signupHeroCopy}>
+                    <Text style={authDesign.signupHeroTitle}>Welcome{ "\n" }Back!</Text>
+                    <Text style={authDesign.signupHeroText}>Good to see you again. Let's get you in.</Text>
+                  </View>
+                </View>
+                <View style={authDesign.signupCard}>
+                  <Text style={authDesign.signupFormTitle}>Log In</Text>
+                  <Text style={authDesign.signupFormHint}>Continue to your Gen Video Live account.</Text>
+                  <View style={authDesign.signupFieldRow}>
+                    <Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
+                    <TextInput style={authDesign.signupFieldInput} placeholder="Email address" placeholderTextColor="#9695a5" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" selectionColor="#5146cf"/>
+                  </View>
+                  <View style={authDesign.signupFieldRow}>
+                    <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
+                    <TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} secureTextEntry={!signupPasswordVisible} textContentType="password" selectionColor="#5146cf"/>
+                    <TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity>
+                  </View>
+                  <TouchableOpacity onPress={goToRecovery} style={{alignSelf:"flex-end",marginTop:5,marginBottom:17}}>
+                    <Text style={{color:"#6948d3",fontSize:12,fontWeight:"800"}}>Forgot Password?</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}>
+                    <Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Log In"}</Text>
+                  </TouchableOpacity>
+                  {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
+                  <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>or continue with</Text><View style={authDesign.signupDividerLine}/></View>
+                  <View style={authDesign.signupSocialRow}>
+                    <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Google"><Ionicons name="logo-google" size={21} color="#4285F4"/></TouchableOpacity>
+                    <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Facebook"><Ionicons name="logo-facebook" size={22} color="#1877F2"/></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>Alert.alert("Apple sign-in","Apple sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Apple sign-in unavailable"><Ionicons name="logo-apple" size={22} color="#171525"/></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>Alert.alert("Discord sign-in","Discord sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Discord sign-in unavailable"><Ionicons name="logo-discord" size={22} color="#5865F2"/></TouchableOpacity>
+                    <TouchableOpacity onPress={()=>Alert.alert("TikTok sign-in","TikTok sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="TikTok sign-in unavailable"><Ionicons name="logo-tiktok" size={21} color="#171525"/></TouchableOpacity>
+                  </View>
+                  <TouchableOpacity onPress={goToSignup} style={authDesign.signupLoginAction}>
+                    <Text style={authDesign.signupLoginLink}>Don't have an account? <Text style={authDesign.signupLoginAccent}>Sign Up</Text></Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
             <>
           <View style={authDesign.brand}>
             <Image source={require("./assets/icon.png")} style={authDesign.logo} resizeMode="contain"/>
@@ -5326,6 +5429,7 @@ function AppContent() {
           </View>
           <Text style={authDesign.footer}>Urdu • English</Text>
             </>
+            )
           )}
         </ScrollView>
       </KeyboardAvoidingView>
