@@ -4,7 +4,7 @@ import {
   View, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, StatusBar, Alert as RNAlert, Text as RNText, I18nManager, Image, Animated, RefreshControl,
   KeyboardAvoidingView, Platform, ActivityIndicator, Modal,
-  Share, Dimensions, Linking, findNodeHandle
+  Share, Dimensions, Linking, findNodeHandle, BackHandler, ToastAndroid
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -1114,6 +1114,52 @@ function AppContent() {
   const [aiCallRequesting,setAiCallRequesting] = useState(false);
   const [aiCallError,setAiCallError] = useState("");
   const [page,setPage] = useState("Home");
+
+  const pageHistoryRef = useRef([]);
+  const currentPageRef = useRef("Home");
+  const lastHomeBackPressRef = useRef(0);
+  useEffect(()=>{
+    if(currentPageRef.current!==page){
+      if(page==="Home") pageHistoryRef.current=[];
+      else pageHistoryRef.current.push(currentPageRef.current);
+      currentPageRef.current=page;
+    }
+  },[page]);
+  useEffect(()=>{
+    if(Platform.OS!=="android") return;
+    const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(page!=="Home"){
+        if(page==="Profile" || page==="UserProfile" || page==="MyProfile"){
+          pageHistoryRef.current=[];
+          setPage("Home");
+        } else {
+          const previous=pageHistoryRef.current.pop();
+          setPage(previous && previous!=="Home" ? previous : "Home");
+        }
+        return true;
+      }
+      if(!user && !guestMode) return true;
+      const now=Date.now();
+      if(now-lastHomeBackPressRef.current<2000){
+        lastHomeBackPressRef.current=0;
+        RNAlert.alert(
+          "Exit Gen Video Live?",
+          "Kya aap app band karna chahte hain?",
+          [
+            {text:"Cancel",style:"cancel"},
+            {text:"Exit",style:"destructive",onPress:()=>BackHandler.exitApp()}
+          ],
+          {cancelable:true}
+        );
+      } else {
+        lastHomeBackPressRef.current=now;
+        ToastAndroid.show("Exit ke liye Back dobara dabayein",ToastAndroid.SHORT);
+      }
+      return true;
+    });
+    return ()=>subscription.remove();
+  },[page,user,guestMode]);
+
   const [pendingSharedVideoId,setPendingSharedVideoId] = useState("");
   const [pendingSharedProfileId,setPendingSharedProfileId] = useState("");
   const [liveReturnPage,setLiveReturnPage] = useState("Home");
