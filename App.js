@@ -910,7 +910,7 @@ function AuthIntroAnimation() {
     <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,top:0,bottom:0,backgroundColor:"#3734d0",alignItems:"center",justifyContent:"center",zIndex:1000,elevation:1000,opacity:fade}}>
       <Animated.View style={{width:92,height:92,alignItems:"center",justifyContent:"center",transform:[{scale},{rotate}]}}>
         <View style={{position:"absolute",width:88,height:88,borderRadius:28,borderWidth:3,borderColor:"#ffffffa8"}}/>
-        <Image source={require("./assets/icon.png")} style={{width:72,height:72,borderRadius:20}} resizeMode="contain"/>
+        <Animated.View style={{width:66,height:66,borderRadius:33,borderWidth:4,borderColor:"#ffffff",borderTopColor:"#ff8fc9",borderRightColor:"#9ddcff",backgroundColor:"#ffffff18",transform:[{rotate}]}}/>
       </Animated.View>
       <Text style={{color:"#fff",fontSize:19,fontWeight:"900",letterSpacing:1.1,marginTop:20}}>GEN VIDEO LIVE</Text>
       <Text style={{color:"#e7dcff",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:6}}>WATCH • CREATE • CONNECT</Text>
@@ -4440,7 +4440,7 @@ function AppContent() {
       <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12,paddingBottom:Platform.OS==="android"?36:12}}>
         <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
         <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}>
-          <Image source={require("./assets/icon.png")} style={{width:76,height:76,alignSelf:"center",marginBottom:10}} resizeMode="contain"/>
+          <View style={{width:76,height:76,alignSelf:"center",marginBottom:10,borderRadius:24,backgroundColor:"#5146cf",alignItems:"center",justifyContent:"center"}}><Ionicons name="globe-outline" size={36} color="#ffffff"/></View>
           <Text style={{color:C.white,fontSize:25,fontWeight:"900",textAlign:"center"}} translate>Choose Your Language</Text>
           <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
           <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
@@ -5247,10 +5247,10 @@ function AppContent() {
       </View>
     );
     return (
-      <KeyboardAvoidingView collapsable={false} style={isSignup?authDesign.signupScreen:authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
-        {!isRecovery&&!isProviderUsername&&<AuthIntroAnimation/>}
+      <KeyboardAvoidingView collapsable={false} style={isSignup||isRecovery?authDesign.signupScreen:authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+        {!isProviderUsername&&<AuthIntroAnimation/>}
         <StatusBar backgroundColor="#000000" barStyle="light-content"/>
-        <ScrollView removeClippedSubviews={false} contentContainerStyle={isSignup?authDesign.signupScrollContent:authDesign.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={isSignup||isRecovery?authDesign.signupScrollContent:authDesign.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
           {isSignup?(
             <View style={authDesign.signupPage}>
               <View style={authDesign.signupHero}>
@@ -5381,25 +5381,34 @@ function AppContent() {
                     <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}}><Text style={authDesign.linkText}>Back</Text></TouchableOpacity>
                   </>
                 ) : isRecovery ? (
-                  <>
-                    {recoveryStep==="email" ? (
-                      <>
-                        <Text style={authDesign.helper}>Apna registered email enter karein. 6-digit recovery code email par aayega. App se bahar jane ki zaroorat nahi.</Text>
-                        {field("mail-outline","Registered email address",recoveryEmail,setRecoveryEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false})}
-                        <TouchableOpacity style={authDesign.cyanButton} onPress={sendRecoveryCode} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Send 6-Digit Code"}</Text></TouchableOpacity>
-                      </>
-                    ) : (
-                      <>
-                        <Text style={authDesign.helper}>Email mein aaya hua 6-digit code aur apna naya password enter karein. Code 5 minutes tak valid hai.</Text>
-                        {field("keypad-outline","6-digit email code",recoveryCode,setRecoveryCode,{keyboardType:"number-pad",maxLength:6})}
-                        {field("lock-closed-outline","New password",recoveryPassword,setRecoveryPassword,{secureTextEntry:true,textContentType:"newPassword"})}
-                        {field("lock-closed-outline","Confirm new password",recoveryConfirmPassword,setRecoveryConfirmPassword,{secureTextEntry:true,textContentType:"newPassword"})}
-                        <TouchableOpacity style={authDesign.cyanButton} onPress={verifyRecoveryCodeAndReset} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Verify Code & Reset Password"}</Text></TouchableOpacity>
-                        <TouchableOpacity onPress={sendRecoveryCode} disabled={loading}><Text style={authDesign.linkText}>Resend Code</Text></TouchableOpacity>
-                      </>
-                    )}
-                    <TouchableOpacity onPress={goToLogin}><Text style={authDesign.linkText}>Back to Login</Text></TouchableOpacity>
-                  </>
+                  <View style={authDesign.signupPage}>
+                    <View style={authDesign.signupHero}>
+                      <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
+                        <View style={authDesign.signupWaveOne}/><View style={authDesign.signupWaveTwo}/><View style={authDesign.signupWaveThree}/><View style={authDesign.signupWaveFour}/><View style={authDesign.signupWaveFive}/>
+                      </Animated.View>
+                      <View style={authDesign.signupBrandRow}>
+                        <TouchableOpacity onPress={goToLogin} style={authDesign.signupBack}><Ionicons name="arrow-back" size={21} color="#fff"/></TouchableOpacity>
+                        <View style={authDesign.signupBrandCopy}><Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text><Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text></View>
+                      </View>
+                      <View style={authDesign.signupHeroCopy}><Text style={authDesign.signupHeroTitle}>Reset Your{ "\n" }Password</Text><Text style={authDesign.signupHeroText}>Securely restore access to your account.</Text></View>
+                    </View>
+                    <View style={authDesign.signupCard}>
+                      <Text style={authDesign.signupFormTitle}>{recoveryStep==="email"?"Forgot Password?":"Create New Password"}</Text>
+                      <Text style={authDesign.signupFormHint}>{recoveryStep==="email"?"Enter your registered email to receive a 6-digit code.":"Enter the code sent to your email and choose a new password."}</Text>
+                      {recoveryStep==="email" ? (
+                        <View style={authDesign.signupFieldRow}><Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Registered email address" placeholderTextColor="#9695a5" value={recoveryEmail} onChangeText={setRecoveryEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}/></View>
+                      ) : (
+                        <>
+                          <View style={authDesign.signupFieldRow}><Ionicons name="key-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="6-digit email code" placeholderTextColor="#9695a5" value={recoveryCode} onChangeText={setRecoveryCode} keyboardType="number-pad" maxLength={6}/></View>
+                          <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="New password" placeholderTextColor="#9695a5" value={recoveryPassword} onChangeText={setRecoveryPassword} secureTextEntry textContentType="newPassword"/></View>
+                          <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Confirm new password" placeholderTextColor="#9695a5" value={recoveryConfirmPassword} onChangeText={setRecoveryConfirmPassword} secureTextEntry textContentType="newPassword"/></View>
+                        </>
+                      )}
+                      <TouchableOpacity style={authDesign.signupButton} onPress={recoveryStep==="email"?sendRecoveryCode:verifyRecoveryCodeAndReset} disabled={loading}><Text style={authDesign.signupButtonText}>{loading?"Please wait...":recoveryStep==="email"?"Send 6-Digit Code":"Verify Code & Reset Password"}</Text></TouchableOpacity>
+                      {recoveryStep!=="email"&&<TouchableOpacity onPress={sendRecoveryCode} disabled={loading} style={{marginTop:14}}><Text style={authDesign.signupLoginLink}>Resend Code</Text></TouchableOpacity>}
+                      <TouchableOpacity onPress={goToLogin} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Back to <Text style={authDesign.signupLoginAccent}>Log In</Text></Text></TouchableOpacity>
+                    </View>
+                  </View>
                 ) : (
                   <>
                     {isSignup&&field("person-outline","Username",signupUsername,setSignupUsername,{autoCapitalize:"none",autoCorrect:false})}
@@ -7516,9 +7525,13 @@ function AppContent() {
   );
 
   if(!languageReady) return renderStableRoot(
-    <View collapsable={false} style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
-      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
-      <Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/>
+    <View collapsable={false} style={{flex:1,backgroundColor:"#3734d0",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+      <StatusBar backgroundColor="#3734d0" barStyle="light-content"/>
+      <View pointerEvents="none" style={{position:"absolute",width:"150%",height:150,borderRadius:100,backgroundColor:"#a36cff",opacity:.55,transform:[{rotate:"-24deg"},{translateY:-95}]}}/>
+      <View pointerEvents="none" style={{position:"absolute",width:"150%",height:115,borderRadius:100,borderWidth:28,borderColor:"#ff9bcf",opacity:.72,transform:[{rotate:"-24deg"},{translateY:85}]}}/>
+      <ActivityIndicator size="large" color="#ffffff"/>
+      <Text style={{color:"#fff",fontSize:19,fontWeight:"900",letterSpacing:1.1,marginTop:20}}>GEN VIDEO LIVE</Text>
+      <Text style={{color:"#e7dcff",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:6}}>WATCH • CREATE • CONNECT</Text>
     </View>
   );
 
