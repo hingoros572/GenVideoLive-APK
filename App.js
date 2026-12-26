@@ -891,7 +891,6 @@ function AppContent() {
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
   const [signupFullName,setSignupFullName] = useState("");
-  const [signupLocation,setSignupLocation] = useState("");
   const [signupPasswordVisible,setSignupPasswordVisible] = useState(false);
   const [signupConfirmPassword,setSignupConfirmPassword] = useState("");
   const [pendingProviderUser,setPendingProviderUser] = useState(null);
@@ -1576,6 +1575,12 @@ function AppContent() {
     if(isSignup&&!signupFullName.trim())
       return Alert.alert("Full name required","Apna full name likhein.");
 
+    if(isSignup&&!signupConfirmPassword.trim())
+      return Alert.alert("Confirm password required","Apna password dobara enter karein.");
+
+    if(isSignup&&password!==signupConfirmPassword)
+      return Alert.alert("Password mismatch","Password aur Confirm Password match nahi karte.");
+
     if(!email.trim()||!password.trim())
       return Alert.alert("Required","Email aur password dono likhein.");
 
@@ -1647,7 +1652,6 @@ function AppContent() {
             body:JSON.stringify({
               username:finalUsername,
               fullName:signupFullName.trim(),
-              location:signupLocation.trim(),
               usernameLastChangedAt:initialUsernameSetAt,
               createdAt:initialUsernameSetAt
             })
@@ -5197,13 +5201,6 @@ function AppContent() {
         <TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity>
       </View>
     );
-    const signupLocationField=(
-      <View style={authDesign.signupFieldRow}>
-        <Ionicons name="location-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
-        <TextInput style={authDesign.signupFieldInput} placeholder="Location" placeholderTextColor="#9695a5" value={signupLocation} onChangeText={setSignupLocation} selectionColor="#5146cf" autoCapitalize="words" returnKeyType="done"/>
-        <Ionicons name="chevron-down" size={17} color="#77758a"/>
-      </View>
-    );
     return (
       <KeyboardAvoidingView collapsable={false} style={isSignup?authDesign.signupScreen:authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         <StatusBar backgroundColor="#000000" barStyle="light-content"/>
@@ -5225,7 +5222,10 @@ function AppContent() {
                 {field("person-outline","Full Name",signupFullName,setSignupFullName,{autoCapitalize:"words",autoCorrect:false,textContentType:"name"})}
                 {field("mail-outline","Email",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
                 {signupPasswordField}
-                {signupLocationField}
+                <View style={authDesign.signupFieldRow}>
+                  <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
+                  <TextInput style={authDesign.signupFieldInput} placeholder="Confirm Password" placeholderTextColor="#9695a5" value={signupConfirmPassword} onChangeText={setSignupConfirmPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword" returnKeyType="done"/>
+                </View>
                 <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}>
                   <Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Create Account"}</Text>
                 </TouchableOpacity>
@@ -8167,7 +8167,7 @@ const authDesign = StyleSheet.create({
     signupTagline:{color:"#f6c8f0",fontSize:7,fontWeight:"900",letterSpacing:0.9,marginTop:2},
     signupHeroTitle:{color:"#fff",fontSize:34,lineHeight:42,fontWeight:"400",letterSpacing:-0.7},
     signupHeroText:{color:"#eeeaff",fontSize:12,marginTop:8},
-    signupCard:{marginTop:-28,marginHorizontal:0,zIndex:2,backgroundColor:"#fff",borderTopLeftRadius:35,borderTopRightRadius:35,borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:25,paddingTop:34,paddingBottom:28,minHeight:440,shadowColor:"#000",shadowOpacity:0.14,shadowRadius:14,elevation:8},
+    signupCard:{marginTop:-28,marginHorizontal:0,zIndex:2,backgroundColor:"#fff",borderTopLeftRadius:35,borderTopRightRadius:35,borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:25,paddingTop:34,paddingBottom:28,minHeight:500,shadowColor:"#000",shadowOpacity:0.14,shadowRadius:14,elevation:8},
     signupFormTitle:{color:"#171525",fontSize:23,fontWeight:"900"},
     signupFormHint:{color:"#777587",fontSize:11,marginTop:5,marginBottom:15},
     signupFieldRow:{height:53,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:"#e6e5ed",backgroundColor:"#fff",marginBottom:7,paddingHorizontal:3},
