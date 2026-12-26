@@ -1,18 +1,59 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="index,follow">
-<title>Gen Video Live</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100d20">
+<meta name="description" content="Gen Video Live — Watch, Create and Connect. Discover videos, create content and connect with creators through live experiences.">
+<meta property="og:title" content="Gen Video Live — Watch • Create • Connect">
+<meta property="og:description" content="A social video platform for creators and communities.">
+<title>Gen Video Live — Watch • Create • Connect</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#10101a;color:#fff;font:16px Arial,sans-serif}.card{width:min(100%,560px);padding:32px;border:1px solid #303047;border-radius:22px;background:#1c1c2b;text-align:center}h1{margin:0 0 10px;color:#ff4fc8}p{color:#c9c9d8;line-height:1.6}a{display:block;margin:14px 0;padding:14px;border-radius:12px;background:#292940;color:#fff;text-decoration:none}a:hover{background:#383853}.tag{color:#ff8bb5;font-size:13px;letter-spacing:1px}
+:root{--bg:#100d20;--panel:#1b1730;--panel2:#241d3d;--pink:#ff315f;--magenta:#ff4fc8;--purple:#7555ff;--text:#fff;--muted:#c4bfd5;--line:#ffffff18}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:86px}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif}a{color:inherit}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
+header{position:sticky;top:0;z-index:20;background:#100d20eF;backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}.nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:900;letter-spacing:.4px}.crown{width:40px;height:40px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(135deg,var(--pink),var(--purple));font-size:22px;box-shadow:0 8px 28px #ff315f38}.brand span:last-child{font-size:17px}.links{display:flex;align-items:center;gap:24px}.links a{text-decoration:none;color:var(--muted);font-size:14px}.links a:hover{color:#fff}.nav-cta,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:13px;padding:13px 20px;background:linear-gradient(105deg,var(--pink),var(--magenta));color:#fff;text-decoration:none;font-weight:800;box-shadow:0 10px 30px #ff315f30}.nav-cta{padding:10px 16px;font-size:13px}
+.hero{position:relative;overflow:hidden;padding:96px 0 86px;text-align:center;background:radial-gradient(ellipse at 50% 0%,#7134a64d,transparent 58%),radial-gradient(ellipse at 0% 70%,#ff315f17,transparent 40%)}.hero:before,.hero:after{content:"";position:absolute;width:460px;height:180px;border:2px solid #ff70d033;border-radius:50%;filter:blur(1px);transform:rotate(-15deg);pointer-events:none}.hero:before{top:45px;left:-240px}.hero:after{right:-240px;bottom:20px;border-color:#8e79ff44}.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid #ffffff20;border-radius:99px;background:#ffffff09;color:#f4c6e9;font-size:12px;font-weight:800;letter-spacing:1.5px}.dot{width:7px;height:7px;border-radius:50%;background:#38d996;box-shadow:0 0 12px #38d996}h1{max-width:850px;margin:22px auto 14px;font-size:clamp(42px,8vw,78px);line-height:1.03;letter-spacing:-3px}.gradient{background:linear-gradient(95deg,#fff 10%,#ff9edc 55%,#a89aff);-webkit-background-clip:text;background-clip:text;color:transparent}.tagline{margin:0;color:#f2d9f0;font-size:clamp(14px,2.3vw,19px);font-weight:800;letter-spacing:3px}.intro{max-width:660px;margin:22px auto 30px;color:var(--muted);font-size:17px}.actions{display:flex;justify-content:center;gap:13px;flex-wrap:wrap}.btn.secondary{background:#ffffff0c;border:1px solid #ffffff25;box-shadow:none}.hero-note{margin-top:20px;color:#8f89a5;font-size:12px}
+section{padding:76px 0}.section-head{text-align:center;max-width:700px;margin:0 auto 36px}.kicker{color:#ff82ca;text-transform:uppercase;letter-spacing:2px;font-weight:900;font-size:11px}.section-head h2{font-size:clamp(29px,5vw,43px);line-height:1.12;margin:10px 0}.section-head p{color:var(--muted);margin:0}.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.feature{padding:24px;border:1px solid var(--line);border-radius:19px;background:linear-gradient(145deg,#ffffff0c,#ffffff04);min-height:190px}.feature-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(135deg,#ff315f33,#855bff40);font-size:24px}.feature h3{margin:17px 0 6px;font-size:18px}.feature p{margin:0;color:var(--muted);font-size:14px}
+.showcase{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}.showcase-copy h2{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:10px 0 16px}.showcase-copy p{color:var(--muted)}.checklist{list-style:none;padding:0;margin:22px 0}.checklist li{margin:11px 0;color:#e8e3f2}.checklist li:before{content:"✓";color:#38d996;font-weight:900;margin-right:10px}.phone-stage{min-height:440px;display:grid;place-items:center;position:relative;border:1px solid var(--line);border-radius:28px;background:radial-gradient(circle at 50% 40%,#8c45b63b,transparent 58%),#17132a}.phone{width:220px;padding:10px;border:2px solid #766b91;border-radius:32px;background:#080711;box-shadow:0 30px 80px #0008;transform:rotate(5deg)}.screen{height:390px;border-radius:23px;overflow:hidden;background:linear-gradient(160deg,#3a174d,#17152e 50%,#111);padding:15px;display:flex;flex-direction:column;justify-content:space-between}.screen-brand{font-size:11px;font-weight:900;letter-spacing:1px}.screen-video{flex:1;margin:15px 0;border-radius:16px;background:radial-gradient(circle at 65% 28%,#ff9eaf,transparent 24%),linear-gradient(145deg,#ff4c83,#6541a7 58%,#16132d);display:grid;place-items:center;font-size:40px}.screen-bottom{font-size:10px;color:#fff}.pill-row{display:flex;gap:6px;margin-top:8px}.pill{border-radius:30px;padding:4px 8px;background:#ffffff25;font-size:9px}
+.download{padding:55px 0}.download-panel{padding:48px 30px;text-align:center;border:1px solid #ffffff24;border-radius:26px;background:radial-gradient(ellipse at 50% 0%,#a14bca55,transparent 65%),linear-gradient(130deg,#29183e,#1b1730)}.download-panel h2{font-size:clamp(29px,5vw,44px);margin:10px 0}.download-panel p{max-width:620px;margin:0 auto 22px;color:var(--muted)}.soon{display:inline-block;margin-top:14px;color:#f2c6e7;font-size:12px}
+footer{border-top:1px solid var(--line);padding:34px 0;color:#918ba5}.footer-inner{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.footer-links{display:flex;gap:18px;flex-wrap:wrap}.footer-links a{font-size:13px;color:#c4bfd5;text-decoration:none}.copyright{font-size:12px}
+@media(max-width:760px){.links{gap:12px}.links a:not(.nav-cta){display:none}.hero{padding:75px 0 68px}.feature-grid{grid-template-columns:1fr 1fr}.showcase{grid-template-columns:1fr;gap:28px}.phone-stage{min-height:420px}.showcase-copy{text-align:center}.checklist{display:inline-block;text-align:left}}
+@media(max-width:480px){.wrap{width:min(100% - 30px,1120px)}.nav{height:66px}.brand span:last-child{font-size:14px}.nav-cta{padding:9px 12px}.hero{padding:62px 0 55px}h1{letter-spacing:-1.8px}.intro{font-size:15px}.feature-grid{grid-template-columns:1fr}.feature{min-height:0}.feature h3{margin-top:12px}section{padding:58px 0}.download-panel{padding:36px 18px}.footer-inner{flex-direction:column}}
 </style>
 </head>
-<body><main class="card">
-<div class="tag">WATCH • CREATE • CONNECT</div>
-<h1>Gen Video Live</h1>
-<p>Welcome to Gen Video Live. Read our privacy and account data deletion information below.</p>
-<a href="./privacy-policy.html">Privacy Policy</a>
-<a href="./data-deletion.html">User Data Deletion</a>
-</main></body></html>
+<body>
+<header><div class="wrap nav">
+<a class="brand" href="#home"><span class="crown">♛</span><span>GEN VIDEO LIVE</span></a>
+<nav class="links" aria-label="Main navigation"><a href="#features">Features</a><a href="#about">About</a><a href="#download">Download</a><a class="nav-cta" href="#contact">Contact Us</a></nav>
+</div></header>
+<main id="home">
+<div class="hero"><div class="wrap">
+<div class="eyebrow"><span class="dot"></span> YOUR CREATIVE COMMUNITY</div>
+<h1><span class="gradient">Your World.</span><br>Your Stories. Your Live.</h1>
+<p class="tagline">WATCH • CREATE • CONNECT</p>
+<p class="intro">Discover videos, express your creativity and connect with people through live experiences. Your next story starts with Gen Video Live.</p>
+<div class="actions"><a class="btn" href="#download">Explore the App <span aria-hidden="true">→</span></a><a class="btn secondary" href="#features">Discover Features</a></div>
+<div class="hero-note">A home for creators, viewers and communities.</div>
+</div></div>
+<section id="features"><div class="wrap">
+<div class="section-head"><div class="kicker">Made to connect</div><h2>More ways to watch, create and connect</h2><p>Everything begins with your creativity. Explore the experiences being built into Gen Video Live.</p></div>
+<div class="feature-grid">
+<article class="feature"><div class="feature-icon">▶</div><h3>Watch</h3><p>Explore videos, discover new creators and enjoy a personalised content experience.</p></article>
+<article class="feature"><div class="feature-icon">🎬</div><h3>Create</h3><p>Bring your ideas to life with video creation and editing tools.</p></article>
+<article class="feature"><div class="feature-icon">🔴</div><h3>Go Live</h3><p>Share live moments and interact with your audience in real time.</p></article>
+<article class="feature"><div class="feature-icon">🎙</div><h3>Voice & Video Chat</h3><p>Connect with people through conversations and multi-person live experiences.</p></article>
+<article class="feature"><div class="feature-icon">🎮</div><h3>Mobile Gaming</h3><p>Share your mobile gameplay and connect with viewers while you play.</p></article>
+<article class="feature"><div class="feature-icon">🎁</div><h3>Gifts & Community</h3><p>Celebrate creators and make live interactions more engaging.</p></article>
+</div>
+</div></section>
+<section id="about"><div class="wrap showcase">
+<div class="showcase-copy"><div class="kicker">The Gen Video Live experience</div><h2>One community.<br><span class="gradient">Endless expression.</span></h2><p>Gen Video Live is being built to bring viewers and creators closer together. Whether you love discovering content, sharing your own videos or joining a live conversation, there is a place for you here.</p>
+<ul class="checklist"><li>Discover and follow creators</li><li>Create and share your videos</li><li>Join live experiences and conversations</li><li>Connect with a growing community</li></ul>
+<a class="btn secondary" href="#contact">Get in touch</a></div>
+<div class="phone-stage" aria-label="Illustrative Gen Video Live app preview"><div class="phone"><div class="screen"><div class="screen-brand">♛ GEN VIDEO LIVE</div><div class="screen-video">▶</div><div class="screen-bottom">WATCH • CREATE • CONNECT<div class="pill-row"><span class="pill">For You</span><span class="pill">Following</span><span class="pill">LIVE</span></div></div></div></div></div>
+</div></section>
+<section class="download" id="download"><div class="wrap"><div class="download-panel"><div class="kicker">Take it with you</div><h2>Ready to join Gen Video Live?</h2><p>Our official Android download will be published here when the release build is ready. Visit again for the verified app download.</p><a class="btn" href="mailto:payments@genvideolive.online?subject=Gen%20Video%20Live%20App%20Download">Get launch updates</a><div class="soon">Official APK download link will appear here after release verification.</div></div></div></section>
+<section id="contact"><div class="wrap"><div class="section-head"><div class="kicker">We are here to help</div><h2>Connect with our team</h2><p>For platform, business and support enquiries, contact the Gen Video Live team.</p><p style="margin-top:18px"><a class="btn secondary" href="mailto:payments@genvideolive.online">payments@genvideolive.online</a></p></div></div></section>
+</main>
+<footer><div class="wrap footer-inner"><div><a class="brand" href="#home"><span class="crown">♛</span><span>GEN VIDEO LIVE</span></a><div class="copyright">© <span id="year">2026</span> Gen Video Live. All rights reserved.</div></div><nav class="footer-links" aria-label="Legal links"><a href="./privacy-policy.html">Privacy Policy</a><a href="./terms.html">Terms & Conditions</a><a href="./data-deletion.html">Data Deletion</a><a href="./support.html">Help & Support</a></nav></div></footer>
+<script>document.getElementById("year").textContent=new Date().getFullYear();</script>
+</body></html>
