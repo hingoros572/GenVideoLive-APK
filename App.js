@@ -890,6 +890,9 @@ function AppContent() {
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [signupUsername,setSignupUsername] = useState("");
+  const [signupFullName,setSignupFullName] = useState("");
+  const [signupLocation,setSignupLocation] = useState("");
+  const [signupPasswordVisible,setSignupPasswordVisible] = useState(false);
   const [signupConfirmPassword,setSignupConfirmPassword] = useState("");
   const [pendingProviderUser,setPendingProviderUser] = useState(null);
   const [pendingFacebookCredential,setPendingFacebookCredential] = useState(null);
@@ -1570,14 +1573,11 @@ function AppContent() {
 
   // Authentication
   async function authenticate() {
-    if(isSignup&&!signupUsername.trim())
-      return Alert.alert("Username required","Apna username likhein.");
+    if(isSignup&&!signupFullName.trim())
+      return Alert.alert("Full name required","Apna full name likhein.");
 
     if(!email.trim()||!password.trim())
       return Alert.alert("Required","Email aur password dono likhein.");
-
-    if(isSignup&&password!==signupConfirmPassword)
-      return Alert.alert("Password","Password aur confirm password match nahi karte.");
 
     if(password.length<6)
       return Alert.alert("Password","Password kam az kam 6 characters ka hona chahiye.");
@@ -1621,7 +1621,7 @@ function AppContent() {
       let finalUsername = data.displayName||"";
 
       if(isSignup) {
-        finalUsername = signupUsername.trim();
+        finalUsername = signupFullName.trim();
         const updateResponse = await fetchWithTimeout(
           `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`,
           {
@@ -1646,6 +1646,8 @@ function AppContent() {
             headers:{"Content-Type":"application/json"},
             body:JSON.stringify({
               username:finalUsername,
+              fullName:signupFullName.trim(),
+              location:signupLocation.trim(),
               usernameLastChangedAt:initialUsernameSetAt,
               createdAt:initialUsernameSetAt
             })
@@ -5176,16 +5178,30 @@ function AppContent() {
     const cyan="#00d9e8";
     const field=(icon,placeholder,value,onChange,props={})=>(
       <View style={isSignup?authDesign.signupFieldRow:authDesign.fieldRow}>
-        <Ionicons name={icon} size={17} color="#d7e7ee" style={{marginRight:9}}/>
+        <Ionicons name={icon} size={17} color={isSignup?"#5146cf":"#d7e7ee"} style={{marginRight:9}}/>
         <TextInput
           style={isSignup?authDesign.signupFieldInput:authDesign.fieldInput}
           placeholder={placeholder}
-          placeholderTextColor="#aeb3c3"
+          placeholderTextColor={isSignup?"#9695a5":"#aeb3c3"}
           value={value}
           onChangeText={onChange}
-          selectionColor={cyan}
+          selectionColor={isSignup?"#5146cf":cyan}
           {...props}
         />
+      </View>
+    );
+    const signupPasswordField=(
+      <View style={authDesign.signupFieldRow}>
+        <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
+        <TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword"/>
+        <TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity>
+      </View>
+    );
+    const signupLocationField=(
+      <View style={authDesign.signupFieldRow}>
+        <Ionicons name="location-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
+        <TextInput style={authDesign.signupFieldInput} placeholder="Location" placeholderTextColor="#9695a5" value={signupLocation} onChangeText={setSignupLocation} selectionColor="#5146cf" autoCapitalize="words" returnKeyType="done"/>
+        <Ionicons name="chevron-down" size={17} color="#77758a"/>
       </View>
     );
     return (
@@ -5197,31 +5213,33 @@ function AppContent() {
               <View style={authDesign.signupHero}>
                 <View style={authDesign.signupWaveOne}/>
                 <View style={authDesign.signupWaveTwo}/>
+                <View style={authDesign.signupWaveThree}/>
                 <View style={authDesign.signupBrandRow}>
+                  <TouchableOpacity onPress={goToLogin} style={authDesign.signupBack}><Ionicons name="arrow-back" size={20} color="#fff"/></TouchableOpacity>
                   <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
                   <View><Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text><Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text></View>
                 </View>
-                <View><Text style={authDesign.signupHeroTitle}>Create Something{ "\n" }New</Text><Text style={authDesign.signupHeroText}>Join the community. Watch, create and connect.</Text></View>
+                <View><Text style={authDesign.signupHeroTitle}>Create{ "\n" }Something{ "\n" }New</Text></View>
               </View>
               <View style={authDesign.signupCard}>
-                <Text style={authDesign.signupFormTitle}>Create Account</Text>
-                <Text style={authDesign.signupFormHint}>Sign up to start your Gen Video Live journey.</Text>
-                {field("person-outline","Username",signupUsername,setSignupUsername,{autoCapitalize:"none",autoCorrect:false})}
-                {field("mail-outline","Email address",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
-                {field("lock-closed-outline","Password",password,setPassword,{secureTextEntry:true,textContentType:"newPassword"})}
-                {field("shield-checkmark-outline","Confirm password",signupConfirmPassword,setSignupConfirmPassword,{secureTextEntry:true,textContentType:"newPassword"})}
+                {field("person-outline","Full Name",signupFullName,setSignupFullName,{autoCapitalize:"words",autoCorrect:false,textContentType:"name"})}
+                {field("mail-outline","Email",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
+                {signupPasswordField}
+                {signupLocationField}
                 <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}>
                   <Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Create Account"}</Text>
                 </TouchableOpacity>
-                {loading&&<ActivityIndicator color="#ff315f" style={{marginTop:10}}/>}
-                <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>OR SIGN UP WITH</Text><View style={authDesign.signupDividerLine}/></View>
-                <View style={authDesign.socialRow}>
-                  <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialButton}><Ionicons name="logo-google" size={20} color="#4285F4"/><Text style={authDesign.signupSocialText}>Google</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialButton}><Ionicons name="logo-facebook" size={20} color="#1877F2"/><Text style={authDesign.signupSocialText}>Facebook</Text></TouchableOpacity>
+                {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
+                <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>or continue with</Text><View style={authDesign.signupDividerLine}/></View>
+                <View style={authDesign.signupSocialRow}>
+                  <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Google"><Ionicons name="logo-google" size={21} color="#4285F4"/></TouchableOpacity>
+                  <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Facebook"><Ionicons name="logo-facebook" size={22} color="#1877F2"/></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>Alert.alert("Apple sign-in","Apple sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Apple sign-in unavailable"><Ionicons name="logo-apple" size={22} color="#171525"/></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>Alert.alert("Discord sign-in","Discord sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Discord sign-in unavailable"><Ionicons name="logo-discord" size={22} color="#5865F2"/></TouchableOpacity>
+                  <TouchableOpacity onPress={()=>Alert.alert("TikTok sign-in","TikTok sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="TikTok sign-in unavailable"><Ionicons name="logo-tiktok" size={21} color="#171525"/></TouchableOpacity>
                 </View>
-                <TouchableOpacity onPress={goToLogin} style={{marginTop:19}}><Text style={authDesign.signupLoginLink}>Already have an account? <Text style={{color:"#ff315f",fontWeight:"900"}}>Login</Text></Text></TouchableOpacity>
+                <TouchableOpacity onPress={goToLogin} style={{marginTop:22}}><Text style={authDesign.signupLoginLink}>Already have an account? <Text style={{color:"#5146cf",fontWeight:"900"}}>Log in</Text></Text></TouchableOpacity>
               </View>
-              <Text style={authDesign.signupFooter}>By creating an account, you agree to use Gen Video Live respectfully.</Text>
             </>
           ):(
             <>
@@ -8136,30 +8154,32 @@ const createStyles=()=>StyleSheet.create({
 });
 const authDesign = StyleSheet.create({
 
-    signupScreen:{flex:1,backgroundColor:"#11101a"},
-    signupScrollContent:{flexGrow:1,paddingHorizontal:18,paddingTop:24,paddingBottom:28,justifyContent:"center"},
-    signupHero:{height:260,borderRadius:25,overflow:"hidden",backgroundColor:"#342b9d",padding:22,justifyContent:"space-between"},
-    signupWaveOne:{position:"absolute",width:390,height:230,borderRadius:150,backgroundColor:"#5549d5",top:-105,right:-90,transform:[{rotate:"-13deg"}]},
-    signupWaveTwo:{position:"absolute",width:390,height:200,borderRadius:150,backgroundColor:"#a83ab4",top:-145,right:-125,transform:[{rotate:"-16deg"}],opacity:0.8},
-    signupBrandRow:{flexDirection:"row",alignItems:"center",gap:10},
-    signupLogo:{width:42,height:42},
-    signupBrandTitle:{color:"#fff",fontSize:15,fontWeight:"900",letterSpacing:1},
-    signupTagline:{color:"#f6c8f0",fontSize:8,fontWeight:"900",letterSpacing:1.3,marginTop:3},
-    signupHeroTitle:{color:"#fff",fontSize:31,lineHeight:36,fontWeight:"900",letterSpacing:-0.5},
+    signupScreen:{flex:1,backgroundColor:"#312ed0"},
+    signupScrollContent:{flexGrow:1,paddingHorizontal:0,paddingTop:0,paddingBottom:18,justifyContent:"center"},
+    signupHero:{height:365,overflow:"hidden",backgroundColor:"#3734d5",paddingHorizontal:25,paddingTop:54,paddingBottom:24,justifyContent:"space-between"},
+    signupWaveOne:{position:"absolute",width:510,height:265,borderRadius:190,backgroundColor:"#5147e7",top:-110,right:-185,transform:[{rotate:"-32deg"}]},
+    signupWaveTwo:{position:"absolute",width:510,height:180,borderRadius:160,backgroundColor:"#7b73f3",top:-52,right:-205,transform:[{rotate:"-32deg"}],opacity:0.96},
+    signupWaveThree:{position:"absolute",width:530,height:125,borderRadius:150,backgroundColor:"#d27be9",top:-4,right:-230,transform:[{rotate:"-32deg"}],opacity:0.9},
+    signupBrandRow:{flexDirection:"row",alignItems:"center",gap:8},
+    signupBack:{width:30,height:34,alignItems:"flex-start",justifyContent:"center"},
+    signupLogo:{width:31,height:31},
+    signupBrandTitle:{color:"#fff",fontSize:12,fontWeight:"900",letterSpacing:0.8},
+    signupTagline:{color:"#f6c8f0",fontSize:7,fontWeight:"900",letterSpacing:0.9,marginTop:2},
+    signupHeroTitle:{color:"#fff",fontSize:34,lineHeight:42,fontWeight:"400",letterSpacing:-0.7},
     signupHeroText:{color:"#eeeaff",fontSize:12,marginTop:8},
-    signupCard:{marginTop:-34,marginHorizontal:7,zIndex:2,backgroundColor:"#fff",borderRadius:24,padding:19,shadowColor:"#000",shadowOpacity:0.22,shadowRadius:16,elevation:8},
+    signupCard:{marginTop:-28,marginHorizontal:0,zIndex:2,backgroundColor:"#fff",borderTopLeftRadius:35,borderTopRightRadius:35,borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:25,paddingTop:34,paddingBottom:28,minHeight:440,shadowColor:"#000",shadowOpacity:0.14,shadowRadius:14,elevation:8},
     signupFormTitle:{color:"#171525",fontSize:23,fontWeight:"900"},
     signupFormHint:{color:"#777587",fontSize:11,marginTop:5,marginBottom:15},
-    signupFieldRow:{height:48,flexDirection:"row",alignItems:"center",borderRadius:12,backgroundColor:"#f3f2f8",marginBottom:11,paddingHorizontal:12,borderWidth:1,borderColor:"#eceaf2"},
+    signupFieldRow:{height:53,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:"#e6e5ed",backgroundColor:"#fff",marginBottom:7,paddingHorizontal:3},
     signupFieldInput:{flex:1,color:"#191727",fontSize:13,paddingVertical:8},
-    signupButton:{height:48,borderRadius:13,backgroundColor:"#ff315f",alignItems:"center",justifyContent:"center",marginTop:4,shadowColor:"#ff315f",shadowOpacity:0.25,shadowRadius:8,elevation:4},
-    signupButtonText:{color:"#fff",fontSize:14,fontWeight:"900",letterSpacing:0.3},
-    signupDivider:{flexDirection:"row",alignItems:"center",gap:9,marginTop:19},
+    signupButton:{height:48,borderRadius:12,backgroundColor:"#5142dc",alignItems:"center",justifyContent:"center",marginTop:12,shadowColor:"#5142dc",shadowOpacity:0.22,shadowRadius:8,elevation:4},
+    signupButtonText:{color:"#fff",fontSize:14,fontWeight:"800",letterSpacing:0.2},
+    signupDivider:{flexDirection:"row",alignItems:"center",gap:9,marginTop:20},
     signupDividerLine:{height:1,flex:1,backgroundColor:"#e5e3eb"},
-    signupOr:{color:"#858294",fontSize:9,fontWeight:"900",letterSpacing:0.7},
-    signupSocialButton:{flex:1,minHeight:43,borderRadius:11,backgroundColor:"#f5f4f8",borderWidth:1,borderColor:"#e8e6ee",flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8},
-    signupSocialText:{color:"#282638",fontSize:12,fontWeight:"800"},
-    signupLoginLink:{color:"#777587",fontSize:11,fontWeight:"700",textAlign:"center"},
+    signupOr:{color:"#858294",fontSize:10,fontWeight:"600"},
+    signupSocialRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:17,gap:10},
+    signupSocialIcon:{width:39,height:39,borderRadius:20,backgroundColor:"#fff",alignItems:"center",justifyContent:"center"},
+    signupLoginLink:{color:"#777587",fontSize:11,fontWeight:"600",textAlign:"center"},
     signupFooter:{color:"#aaa7b6",fontSize:9,textAlign:"center",marginTop:17,lineHeight:14},
     screen:{flex:1,backgroundColor:"#000000"},
     scrollContent:{flexGrow:1,justifyContent:"center",paddingHorizontal:18,paddingTop:18,paddingBottom:28},
