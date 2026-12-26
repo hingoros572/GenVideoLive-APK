@@ -5350,7 +5350,7 @@ function AppContent() {
             </View>
           ):isWelcome?(
             <View style={authDesign.signupPage}>
-              {hero("Welcome\\nBack!","Watch, create and connect with Gen Video Live.")}
+              {hero("Welcome\nBack!","Watch, create and connect with Gen Video Live.")}
               <View style={authDesign.signupCard}>
                 <Text style={authDesign.signupFormTitle}>Welcome to Gen Video Live</Text>
                 <Text style={authDesign.signupFormHint}>Sign in to continue or create a new account.</Text>
