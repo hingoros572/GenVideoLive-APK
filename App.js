@@ -4436,31 +4436,51 @@ function AppContent() {
 
   function renderLanguageSelection(isFirstRun=false) {
     const selected=languageDraft||appLanguage;
+    const languageNames=["Automatic (Device)",...APP_LANGUAGES];
     return (
-      <View style={{flex:1,backgroundColor:C.bg,paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12,paddingBottom:Platform.OS==="android"?36:12}}>
-        <StatusBar backgroundColor={C.bg} barStyle="light-content"/>
-        <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}>
-          <View style={{width:76,height:76,alignSelf:"center",marginBottom:10,borderRadius:24,backgroundColor:"#5146cf",alignItems:"center",justifyContent:"center"}}><Ionicons name="globe-outline" size={36} color="#ffffff"/></View>
-          <Text style={{color:C.white,fontSize:25,fontWeight:"900",textAlign:"center"}} translate>Choose Your Language</Text>
-          <Text style={{color:C.gray,fontSize:13,textAlign:"center",marginTop:7}} translate>Select the language you want Gen Video Live to use.</Text>
-          <Text style={{color:C.gray,fontSize:11,textAlign:"center",marginTop:6}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
+      <View style={{flex:1,backgroundColor:"#3734d0",paddingTop:Platform.OS==="android"?(StatusBar.currentHeight||0):12,overflow:"hidden"}}>
+        <StatusBar backgroundColor="#3734d0" barStyle="light-content"/>
+        <View pointerEvents="none" style={{position:"absolute",top:170,left:-90,width:560,height:150,borderRadius:100,backgroundColor:"#a36cff",opacity:.48,transform:[{rotate:"-19deg"}]}}/>
+        <View pointerEvents="none" style={{position:"absolute",top:225,left:-110,width:560,height:115,borderRadius:100,borderWidth:25,borderColor:"#ff9bcf",opacity:.62,transform:[{rotate:"-19deg"}]}}/>
+        <View pointerEvents="none" style={{position:"absolute",top:270,left:-95,width:550,height:90,borderRadius:100,borderWidth:17,borderColor:"#9bd7ff",opacity:.58,transform:[{rotate:"-19deg"}]}}/>
+        <View style={{paddingHorizontal:22,paddingTop:24,paddingBottom:18}}>
+          <View style={{width:58,height:58,alignSelf:"center",marginBottom:15,borderRadius:19,backgroundColor:"#ffffff20",borderWidth:1,borderColor:"#ffffff65",alignItems:"center",justifyContent:"center"}}>
+            <Ionicons name="globe-outline" size={29} color="#ffffff"/>
+          </View>
+          <Text style={{color:"#ffffff",fontSize:27,fontWeight:"900",textAlign:"center",letterSpacing:-.5}} translate>Choose Your Language</Text>
+          <Text style={{color:"#eee8ff",fontSize:13,textAlign:"center",marginTop:8,lineHeight:19}} translate>Select the language you want Gen Video Live to use.</Text>
+          <Text style={{color:"#e2d9ff",fontSize:11,textAlign:"center",marginTop:7,lineHeight:16}} translate>For supported languages, connect to Wi-Fi once to download the translation model. Later translations work offline.</Text>
         </View>
-        <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingHorizontal:16,paddingBottom:36}} showsVerticalScrollIndicator>
-          <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{padding:14,borderRadius:12,marginBottom:8,backgroundColor:selected==="auto"?"#3a2440":C.card,borderWidth:1,borderColor:selected==="auto"?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-            <View><Text style={{color:C.white,fontSize:15,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:C.gray,fontSize:12,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
-            <Text style={{color:C.magenta,fontSize:20,fontWeight:"900"}}>{selected==="auto"?"✓":"○"}</Text>
-          </TouchableOpacity>
-          {APP_LANGUAGES.map(language=>(
-            <TouchableOpacity key={language} onPress={()=>setLanguageDraft(language)} style={{padding:13,borderRadius:10,marginBottom:6,backgroundColor:selected===language?"#3a2440":C.card,borderWidth:1,borderColor:selected===language?C.magenta:C.card2,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-              <Text style={{color:C.white,fontSize:14,fontWeight:selected===language?"800":"500"}}>{language}</Text>
-              <Text style={{color:C.magenta,fontSize:18,fontWeight:"900"}}>{selected===language?"✓":"○"}</Text>
+        <View style={{flex:1,backgroundColor:"#ffffff",borderTopLeftRadius:34,borderTopRightRadius:34,paddingTop:18,overflow:"hidden"}}>
+          <View style={{paddingHorizontal:21,paddingBottom:11,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+            <Text style={{color:"#29243e",fontSize:15,fontWeight:"900"}}>Available Languages</Text>
+            <Text style={{color:"#77738b",fontSize:11,fontWeight:"700"}}>{APP_LANGUAGES.length+1} options</Text>
+          </View>
+          <ScrollView removeClippedSubviews={false} style={{flex:1}} contentContainerStyle={{paddingHorizontal:17,paddingBottom:22}} showsVerticalScrollIndicator={false}>
+            <TouchableOpacity onPress={()=>setLanguageDraft("auto")} style={{paddingHorizontal:15,paddingVertical:14,borderRadius:14,marginBottom:8,backgroundColor:selected==="auto"?"#f1edff":"#faf9fd",borderWidth:1.5,borderColor:selected==="auto"?"#7050d8":"#eeecf4",flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+              <View style={{flexDirection:"row",alignItems:"center",flex:1}}>
+                <View style={{width:35,height:35,borderRadius:11,backgroundColor:selected==="auto"?"#e2d9ff":"#efedf5",alignItems:"center",justifyContent:"center",marginRight:11}}><Ionicons name="phone-portrait-outline" size={18} color="#6146c9"/></View>
+                <View style={{flex:1}}><Text style={{color:"#29243e",fontSize:14,fontWeight:"800"}} translate>Automatic (Device)</Text><Text style={{color:"#858196",fontSize:11,marginTop:3}}>Use {detectDeviceLanguage()} when supported</Text></View>
+              </View>
+              <Ionicons name={selected==="auto"?"checkmark-circle":"ellipse-outline"} size={21} color={selected==="auto"?"#7050d8":"#b9b5c5"}/>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <View style={{padding:16,paddingBottom:Platform.OS==="android"?30:16,backgroundColor:C.bg,borderTopWidth:1,borderTopColor:C.card2}}>
-          <TouchableOpacity onPress={()=>saveAppLanguage(selected,isFirstRun)} style={{backgroundColor:C.pink,borderRadius:12,paddingVertical:15,alignItems:"center"}}>
-            <Text style={{color:C.white,fontSize:16,fontWeight:"900"}}>{isFirstRun?"Continue":"Save Language"}</Text>
-          </TouchableOpacity>
+            {APP_LANGUAGES.map((language,index)=>(
+              <TouchableOpacity key={language} onPress={()=>setLanguageDraft(language)} style={{paddingHorizontal:15,paddingVertical:12,borderRadius:13,marginBottom:7,backgroundColor:selected===language?"#f1edff":"#faf9fd",borderWidth:1.5,borderColor:selected===language?"#7050d8":"#eeecf4",flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+                <View style={{flexDirection:"row",alignItems:"center",flex:1}}>
+                  <View style={{width:34,height:34,borderRadius:10,backgroundColor:selected===language?"#e2d9ff":"#efedf5",alignItems:"center",justifyContent:"center",marginRight:11}}>
+                    <Text style={{color:"#6146c9",fontSize:11,fontWeight:"900"}}>{String(index+1).padStart(2,"0")}</Text>
+                  </View>
+                  <Text style={{color:"#29243e",fontSize:14,fontWeight:selected===language?"800":"600"}}>{language}</Text>
+                </View>
+                <Ionicons name={selected===language?"checkmark-circle":"ellipse-outline"} size={21} color={selected===language?"#7050d8":"#b9b5c5"}/>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <View style={{paddingHorizontal:19,paddingTop:12,paddingBottom:Platform.OS==="android"?27:16,backgroundColor:"#ffffff",borderTopWidth:1,borderTopColor:"#efedf4"}}>
+            <TouchableOpacity onPress={()=>saveAppLanguage(selected,isFirstRun)} style={{backgroundColor:"#7050d8",borderRadius:15,paddingVertical:16,alignItems:"center",shadowColor:"#7050d8",shadowOpacity:.22,shadowRadius:10,elevation:4}}>
+              <Text style={{color:"#ffffff",fontSize:16,fontWeight:"900"}}>{isFirstRun?"Continue":"Save Language"}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
@@ -7518,9 +7538,13 @@ function AppContent() {
   );
 
   if(sessionLoading) return renderStableRoot(
-    <View collapsable={false} style={{flex:1,backgroundColor:"#000000",alignItems:"center",justifyContent:"center"}}>
-      <StatusBar backgroundColor="#000000" barStyle="light-content"/>
-      <Image source={require("./assets/icon.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"/>
+    <View collapsable={false} style={{flex:1,backgroundColor:"#3734d0",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+      <StatusBar backgroundColor="#3734d0" barStyle="light-content"/>
+      <View pointerEvents="none" style={{position:"absolute",width:"150%",height:150,borderRadius:100,backgroundColor:"#a36cff",opacity:.55,transform:[{rotate:"-24deg"},{translateY:-95}]}}/>
+      <View pointerEvents="none" style={{position:"absolute",width:"150%",height:115,borderRadius:100,borderWidth:28,borderColor:"#ff9bcf",opacity:.72,transform:[{rotate:"-24deg"},{translateY:85}]}}/>
+      <ActivityIndicator size="large" color="#ffffff"/>
+      <Text style={{color:"#ffffff",fontSize:19,fontWeight:"900",letterSpacing:1.1,marginTop:20}}>GEN VIDEO LIVE</Text>
+      <Text style={{color:"#e7dcff",fontSize:9,fontWeight:"800",letterSpacing:2,marginTop:6}}>WATCH • CREATE • CONNECT</Text>
     </View>
   );
 
