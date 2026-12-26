@@ -5243,34 +5243,54 @@ function AppContent() {
     const isRecovery=authPage==="recover";
     const isProviderUsername=authPage==="providerUsername";
     const isWelcome=authPage==="welcome";
-    const heading=isRecovery?"Recover Account":isProviderUsername?"Choose Username":isSignup?"Create Account":"Login";
+    const isLegacy=isProviderUsername||isWelcome;
     const cyan="#00d9e8";
     const field=(icon,placeholder,value,onChange,props={})=>(
-      <View style={isSignup?authDesign.signupFieldRow:authDesign.fieldRow}>
-        <Ionicons name={icon} size={17} color={isSignup?"#5146cf":"#d7e7ee"} style={{marginRight:9}}/>
-        <TextInput
-          style={isSignup?authDesign.signupFieldInput:authDesign.fieldInput}
-          placeholder={placeholder}
-          placeholderTextColor={isSignup?"#9695a5":"#aeb3c3"}
-          value={value}
-          onChangeText={onChange}
-          selectionColor={isSignup?"#5146cf":cyan}
-          {...props}
-        />
+      <View style={authDesign.fieldRow}>
+        <Ionicons name={icon} size={17} color="#d7e7ee" style={{marginRight:9}}/>
+        <TextInput style={authDesign.fieldInput} placeholder={placeholder} placeholderTextColor="#aeb3c3" value={value} onChangeText={onChange} selectionColor={cyan} {...props}/>
       </View>
     );
-    const signupPasswordField=(
-      <View style={authDesign.signupFieldRow}>
-        <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
-        <TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword"/>
-        <TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity>
+    const hero=(title,subtitle,showBack=false)=>(
+      <View style={authDesign.signupHero}>
+        <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
+          <View style={authDesign.signupWaveOne}/>
+          <View style={authDesign.signupWaveTwo}/>
+          <View style={authDesign.signupWaveThree}/>
+          <View style={authDesign.signupWaveFour}/>
+          <View style={authDesign.signupWaveFive}/>
+        </Animated.View>
+        <View style={authDesign.signupBrandRow}>
+          {showBack&&<TouchableOpacity onPress={goToLogin} style={authDesign.signupBack} accessibilityLabel="Back to login"><Ionicons name="arrow-back" size={21} color="#fff"/></TouchableOpacity>}
+          <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
+          <View style={authDesign.signupBrandCopy}>
+            <Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text>
+            <Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text>
+          </View>
+        </View>
+        <View style={authDesign.signupHeroCopy}>
+          <Text style={authDesign.signupHeroTitle}>{title}</Text>
+          <Text style={authDesign.signupHeroText}>{subtitle}</Text>
+        </View>
       </View>
+    );
+    const socialOptions=(
+      <>
+        <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>or continue with</Text><View style={authDesign.signupDividerLine}/></View>
+        <View style={authDesign.signupSocialRow}>
+          <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Google"><Ionicons name="logo-google" size={21} color="#4285F4"/></TouchableOpacity>
+          <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Facebook"><Ionicons name="logo-facebook" size={22} color="#1877F2"/></TouchableOpacity>
+          <TouchableOpacity onPress={()=>Alert.alert("Apple sign-in","Apple sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Apple sign-in unavailable"><Ionicons name="logo-apple" size={22} color="#171525"/></TouchableOpacity>
+          <TouchableOpacity onPress={()=>Alert.alert("Discord sign-in","Discord sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Discord sign-in unavailable"><Ionicons name="logo-discord" size={22} color="#5865F2"/></TouchableOpacity>
+          <TouchableOpacity onPress={()=>Alert.alert("TikTok sign-in","TikTok sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="TikTok sign-in unavailable"><Ionicons name="logo-tiktok" size={21} color="#171525"/></TouchableOpacity>
+        </View>
+      </>
     );
     return (
-      <KeyboardAvoidingView collapsable={false} style={isSignup||isRecovery?authDesign.signupScreen:authDesign.screen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
+      <KeyboardAvoidingView collapsable={false} style={isLegacy?authDesign.screen:authDesign.signupScreen} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
         {!isProviderUsername&&<AuthIntroAnimation/>}
-        <StatusBar backgroundColor="#000000" barStyle="light-content"/>
-        <ScrollView removeClippedSubviews={false} contentContainerStyle={isSignup||isRecovery?authDesign.signupScrollContent:authDesign.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <StatusBar backgroundColor={isLegacy?"#000000":"#332fc9"} barStyle="light-content"/>
+        <ScrollView removeClippedSubviews={false} contentContainerStyle={isLegacy?authDesign.scrollContent:authDesign.signupScrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
           {isSignup?(
             <View style={authDesign.signupPage}>
               <View style={authDesign.signupHero}>
@@ -5290,180 +5310,98 @@ function AppContent() {
                   </View>
                 </View>
                 <View style={authDesign.signupHeroCopy}>
-                  <Text style={authDesign.signupHeroTitle}>Create{ "\n" }Something New</Text>
+                  <Text style={authDesign.signupHeroTitle}>Create{"\n"}Something New</Text>
                   <Text style={authDesign.signupHeroText}>Share your world. Create your story.</Text>
                 </View>
               </View>
               <View style={authDesign.signupCard}>
                 <Text style={authDesign.signupFormTitle}>Create Account</Text>
                 <Text style={authDesign.signupFormHint}>Join Gen Video Live and start creating today.</Text>
-                {field("person-outline","Full Name",signupFullName,setSignupFullName,{autoCapitalize:"words",autoCorrect:false,textContentType:"name"})}
-                {field("mail-outline","Email",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
-                {signupPasswordField}
-                <View style={authDesign.signupFieldRow}>
-                  <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
-                  <TextInput style={authDesign.signupFieldInput} placeholder="Confirm Password" placeholderTextColor="#9695a5" value={signupConfirmPassword} onChangeText={setSignupConfirmPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword" returnKeyType="done"/>
-                </View>
-                <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}>
-                  <Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Create Account"}</Text>
-                </TouchableOpacity>
+                <View style={authDesign.signupFieldRow}><Ionicons name="person-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Full Name" placeholderTextColor="#9695a5" value={signupFullName} onChangeText={setSignupFullName} autoCapitalize="words" autoCorrect={false} textContentType="name"/></View>
+                <View style={authDesign.signupFieldRow}><Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Email" placeholderTextColor="#9695a5" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress"/></View>
+                <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword"/><TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity></View>
+                <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Confirm Password" placeholderTextColor="#9695a5" value={signupConfirmPassword} onChangeText={setSignupConfirmPassword} selectionColor="#5146cf" secureTextEntry={!signupPasswordVisible} textContentType="newPassword" returnKeyType="done"/></View>
+                <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}><Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Create Account"}</Text></TouchableOpacity>
                 {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
-                <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>or continue with</Text><View style={authDesign.signupDividerLine}/></View>
-                <View style={authDesign.signupSocialRow}>
-                  <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Google"><Ionicons name="logo-google" size={21} color="#4285F4"/></TouchableOpacity>
-                  <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Facebook"><Ionicons name="logo-facebook" size={22} color="#1877F2"/></TouchableOpacity>
-                  <TouchableOpacity onPress={()=>Alert.alert("Apple sign-in","Apple sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Apple sign-in unavailable"><Ionicons name="logo-apple" size={22} color="#171525"/></TouchableOpacity>
-                  <TouchableOpacity onPress={()=>Alert.alert("Discord sign-in","Discord sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Discord sign-in unavailable"><Ionicons name="logo-discord" size={22} color="#5865F2"/></TouchableOpacity>
-                  <TouchableOpacity onPress={()=>Alert.alert("TikTok sign-in","TikTok sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="TikTok sign-in unavailable"><Ionicons name="logo-tiktok" size={21} color="#171525"/></TouchableOpacity>
-                </View>
+                {socialOptions}
                 <TouchableOpacity onPress={goToLogin} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Already have an account? <Text style={authDesign.signupLoginAccent}>Log in</Text></Text></TouchableOpacity>
               </View>
             </View>
-          ):(
-            !isRecovery&&!isProviderUsername&&!isWelcome ? (
-              <View style={authDesign.signupPage}>
-                <View style={authDesign.signupHero}>
-                  <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
-                    <View style={authDesign.signupWaveOne}/>
-                    <View style={authDesign.signupWaveTwo}/>
-                    <View style={authDesign.signupWaveThree}/>
-                    <View style={authDesign.signupWaveFour}/>
-                    <View style={authDesign.signupWaveFive}/>
-                  </Animated.View>
-                  <View style={authDesign.signupBrandRow}>
-                    <Image source={require("./assets/icon.png")} style={authDesign.signupLogo} resizeMode="contain"/>
-                    <View style={authDesign.signupBrandCopy}>
-                      <Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text>
-                      <Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text>
-                    </View>
-                  </View>
-                  <View style={authDesign.signupHeroCopy}>
-                    <Text style={authDesign.signupHeroTitle}>Welcome{ "\n" }Back!</Text>
-                    <Text style={authDesign.signupHeroText}>Good to see you again. Let's get you in.</Text>
-                  </View>
-                </View>
-                <View style={authDesign.signupCard}>
-                  <Text style={authDesign.signupFormTitle}>Log In</Text>
-                  <Text style={authDesign.signupFormHint}>Continue to your Gen Video Live account.</Text>
-                  <View style={authDesign.signupFieldRow}>
-                    <Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
-                    <TextInput style={authDesign.signupFieldInput} placeholder="Email address" placeholderTextColor="#9695a5" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" selectionColor="#5146cf"/>
-                  </View>
-                  <View style={authDesign.signupFieldRow}>
-                    <Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/>
-                    <TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} secureTextEntry={!signupPasswordVisible} textContentType="password" selectionColor="#5146cf"/>
-                    <TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity>
-                  </View>
-                  <TouchableOpacity onPress={goToRecovery} style={{alignSelf:"flex-end",marginTop:5,marginBottom:17}}>
-                    <Text style={{color:"#6948d3",fontSize:12,fontWeight:"800"}}>Forgot Password?</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}>
-                    <Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Log In"}</Text>
-                  </TouchableOpacity>
-                  {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
-                  <View style={authDesign.signupDivider}><View style={authDesign.signupDividerLine}/><Text style={authDesign.signupOr}>or continue with</Text><View style={authDesign.signupDividerLine}/></View>
-                  <View style={authDesign.signupSocialRow}>
-                    <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Google"><Ionicons name="logo-google" size={21} color="#4285F4"/></TouchableOpacity>
-                    <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.signupSocialIcon} accessibilityLabel="Continue with Facebook"><Ionicons name="logo-facebook" size={22} color="#1877F2"/></TouchableOpacity>
-                    <TouchableOpacity onPress={()=>Alert.alert("Apple sign-in","Apple sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Apple sign-in unavailable"><Ionicons name="logo-apple" size={22} color="#171525"/></TouchableOpacity>
-                    <TouchableOpacity onPress={()=>Alert.alert("Discord sign-in","Discord sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="Discord sign-in unavailable"><Ionicons name="logo-discord" size={22} color="#5865F2"/></TouchableOpacity>
-                    <TouchableOpacity onPress={()=>Alert.alert("TikTok sign-in","TikTok sign-in abhi app mein configured nahi hai.")} style={authDesign.signupSocialIcon} accessibilityLabel="TikTok sign-in unavailable"><Ionicons name="logo-tiktok" size={21} color="#171525"/></TouchableOpacity>
-                  </View>
-                  <TouchableOpacity onPress={goToSignup} style={authDesign.signupLoginAction}>
-                    <Text style={authDesign.signupLoginLink}>Don't have an account? <Text style={authDesign.signupLoginAccent}>Sign Up</Text></Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-            <>
-          <View style={authDesign.brand}>
-            <Image source={require("./assets/icon.png")} style={authDesign.logo} resizeMode="contain"/>
-            <Text style={authDesign.brandTitle}>GEN VIDEO LIVE</Text>
-            <Text style={authDesign.brandTagline}>WATCH • CREATE • CONNECT</Text>
-          </View>
-          <View style={authDesign.panel}>
-            <View pointerEvents="none" style={authDesign.cyanSlant}/>
-            <View style={authDesign.panelContent}>
-              <View style={authDesign.formColumn}>
-                <Text style={authDesign.formTitle}>{heading}</Text>
-                {isWelcome ? (
+          ):isRecovery?(
+            <View style={authDesign.signupPage}>
+              {hero("Reset Your\nPassword","Securely restore access to your account.",true)}
+              <View style={authDesign.signupCard}>
+                <Text style={authDesign.signupFormTitle}>{recoveryStep==="email"?"Forgot Password?":"Create New Password"}</Text>
+                <Text style={authDesign.signupFormHint}>{recoveryStep==="email"?"Enter your registered email to receive a 6-digit code.":"Enter the code sent to your email and choose a new password."}</Text>
+                {recoveryStep==="email"?(
+                  <View style={authDesign.signupFieldRow}><Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Registered email address" placeholderTextColor="#9695a5" value={recoveryEmail} onChangeText={setRecoveryEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress"/></View>
+                ):(
                   <>
-                    <Text style={authDesign.helper}>Welcome to Gen Video Live</Text>
-                    <TouchableOpacity style={authDesign.cyanButton} onPress={goToLogin}><Text style={authDesign.cyanButtonText}>Login</Text></TouchableOpacity>
-                    <TouchableOpacity style={authDesign.outlineButton} onPress={goToSignup}><Text style={authDesign.outlineButtonText}>Sign Up</Text></TouchableOpacity>
-                    <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}><Text style={authDesign.linkText}>Recover Account</Text></TouchableOpacity>
-                  </>
-                ) : isProviderUsername ? (
-                  <>
-                    <Text style={authDesign.helper}>Google account connect ho gaya. Apna username banayein.</Text>
-                    {field("person-outline","Username",providerUsername,setProviderUsername,{autoCapitalize:"none",autoCorrect:false})}
-                    <TouchableOpacity style={authDesign.cyanButton} onPress={completeGoogleUsername} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Continue"}</Text></TouchableOpacity>
-                    <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}}><Text style={authDesign.linkText}>Back</Text></TouchableOpacity>
-                  </>
-                ) : isRecovery ? (
-                  <View style={authDesign.signupPage}>
-                    <View style={authDesign.signupHero}>
-                      <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
-                        <View style={authDesign.signupWaveOne}/><View style={authDesign.signupWaveTwo}/><View style={authDesign.signupWaveThree}/><View style={authDesign.signupWaveFour}/><View style={authDesign.signupWaveFive}/>
-                      </Animated.View>
-                      <View style={authDesign.signupBrandRow}>
-                        <TouchableOpacity onPress={goToLogin} style={authDesign.signupBack}><Ionicons name="arrow-back" size={21} color="#fff"/></TouchableOpacity>
-                        <View style={authDesign.signupBrandCopy}><Text style={authDesign.signupBrandTitle}>GEN VIDEO LIVE</Text><Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text></View>
-                      </View>
-                      <View style={authDesign.signupHeroCopy}><Text style={authDesign.signupHeroTitle}>Reset Your{ "\n" }Password</Text><Text style={authDesign.signupHeroText}>Securely restore access to your account.</Text></View>
-                    </View>
-                    <View style={authDesign.signupCard}>
-                      <Text style={authDesign.signupFormTitle}>{recoveryStep==="email"?"Forgot Password?":"Create New Password"}</Text>
-                      <Text style={authDesign.signupFormHint}>{recoveryStep==="email"?"Enter your registered email to receive a 6-digit code.":"Enter the code sent to your email and choose a new password."}</Text>
-                      {recoveryStep==="email" ? (
-                        <View style={authDesign.signupFieldRow}><Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Registered email address" placeholderTextColor="#9695a5" value={recoveryEmail} onChangeText={setRecoveryEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}/></View>
-                      ) : (
-                        <>
-                          <View style={authDesign.signupFieldRow}><Ionicons name="key-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="6-digit email code" placeholderTextColor="#9695a5" value={recoveryCode} onChangeText={setRecoveryCode} keyboardType="number-pad" maxLength={6}/></View>
-                          <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="New password" placeholderTextColor="#9695a5" value={recoveryPassword} onChangeText={setRecoveryPassword} secureTextEntry textContentType="newPassword"/></View>
-                          <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Confirm new password" placeholderTextColor="#9695a5" value={recoveryConfirmPassword} onChangeText={setRecoveryConfirmPassword} secureTextEntry textContentType="newPassword"/></View>
-                        </>
-                      )}
-                      <TouchableOpacity style={authDesign.signupButton} onPress={recoveryStep==="email"?sendRecoveryCode:verifyRecoveryCodeAndReset} disabled={loading}><Text style={authDesign.signupButtonText}>{loading?"Please wait...":recoveryStep==="email"?"Send 6-Digit Code":"Verify Code & Reset Password"}</Text></TouchableOpacity>
-                      {recoveryStep!=="email"&&<TouchableOpacity onPress={sendRecoveryCode} disabled={loading} style={{marginTop:14}}><Text style={authDesign.signupLoginLink}>Resend Code</Text></TouchableOpacity>}
-                      <TouchableOpacity onPress={goToLogin} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Back to <Text style={authDesign.signupLoginAccent}>Log In</Text></Text></TouchableOpacity>
-                    </View>
-                  </View>
-                ) : (
-                  <>
-                    {isSignup&&field("person-outline","Username",signupUsername,setSignupUsername,{autoCapitalize:"none",autoCorrect:false})}
-                    <Text style={authDesign.emailLabel}>CONTINUE WITH EMAIL</Text>
-                    {field("mail-outline","Email address",email,setEmail,{keyboardType:"email-address",autoCapitalize:"none",autoCorrect:false,textContentType:"emailAddress"})}
-                    {field("lock-closed-outline","Password",password,setPassword,{secureTextEntry:true,textContentType:isSignup?"newPassword":"password"})}
-                    <TouchableOpacity style={authDesign.cyanButton} onPress={authenticate} disabled={loading}>
-                      <Text style={authDesign.cyanButtonText}>{loading?"Please wait...":isSignup?"Sign Up":"Login"}</Text>
-                    </TouchableOpacity>
-                    {loading&&<ActivityIndicator color={cyan} style={{marginTop:10}}/>}
-                    <TouchableOpacity onPress={isSignup?goToLogin:goToSignup} style={{marginTop:17}}>
-                      <Text style={authDesign.linkText}>{isSignup?"Already have an account? Login":"Don't have an account? Sign Up"}</Text>
-                    </TouchableOpacity>
-                    {!isSignup&&<TouchableOpacity onPress={goToRecovery} style={{marginTop:12}}><Text style={authDesign.linkText}>Forgot Password?</Text></TouchableOpacity>}
-                    <View style={authDesign.socialDivider}><View style={authDesign.dividerLine}/><Text style={authDesign.orText}>OR</Text><View style={authDesign.dividerLine}/></View>
-                    <View style={authDesign.socialRow}>
-                      <TouchableOpacity onPress={signInWithGoogle} disabled={loading} style={authDesign.socialButton}><Ionicons name="logo-google" size={21} color="#4285F4"/><Text style={authDesign.socialText}>Google</Text></TouchableOpacity>
-                      <TouchableOpacity onPress={signInWithFacebook} disabled={loading} style={authDesign.socialButton}><Ionicons name="logo-facebook" size={22} color="#1877F2"/><Text style={authDesign.socialText}>Facebook</Text></TouchableOpacity>
-                    </View>
+                    <View style={authDesign.signupFieldRow}><Ionicons name="key-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="6-digit email code" placeholderTextColor="#9695a5" value={recoveryCode} onChangeText={setRecoveryCode} keyboardType="number-pad" maxLength={6}/></View>
+                    <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="New password" placeholderTextColor="#9695a5" value={recoveryPassword} onChangeText={setRecoveryPassword} secureTextEntry textContentType="newPassword"/></View>
+                    <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Confirm new password" placeholderTextColor="#9695a5" value={recoveryConfirmPassword} onChangeText={setRecoveryConfirmPassword} secureTextEntry textContentType="newPassword"/></View>
                   </>
                 )}
-              </View>
-              <View pointerEvents="none" style={authDesign.welcomeSide}>
-                <Text style={authDesign.welcomeSideText}>{isSignup?"JOIN US!":isRecovery?"ACCOUNT":"WELCOME BACK!"}</Text>
+                <TouchableOpacity style={authDesign.signupButton} onPress={recoveryStep==="email"?sendRecoveryCode:verifyRecoveryCodeAndReset} disabled={loading}><Text style={authDesign.signupButtonText}>{loading?"Please wait...":recoveryStep==="email"?"Send 6-Digit Code":"Verify Code & Reset Password"}</Text></TouchableOpacity>
+                {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
+                {recoveryStep!=="email"&&<TouchableOpacity onPress={sendRecoveryCode} disabled={loading} style={{marginTop:14,alignItems:"center"}}><Text style={authDesign.signupLoginLink}>Resend Code</Text></TouchableOpacity>}
+                <TouchableOpacity onPress={goToLogin} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Back to <Text style={authDesign.signupLoginAccent}>Log In</Text></Text></TouchableOpacity>
               </View>
             </View>
-          </View>
-          <Text style={authDesign.footer}>Urdu • English</Text>
+          ):!isLegacy?(
+            <View style={authDesign.signupPage}>
+              {hero("Welcome\nBack!","Good to see you again. Let's get you in.")}
+              <View style={authDesign.signupCard}>
+                <Text style={authDesign.signupFormTitle}>Log In</Text>
+                <Text style={authDesign.signupFormHint}>Continue to your Gen Video Live account.</Text>
+                <View style={authDesign.signupFieldRow}><Ionicons name="mail-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Email address" placeholderTextColor="#9695a5" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" selectionColor="#5146cf"/></View>
+                <View style={authDesign.signupFieldRow}><Ionicons name="lock-closed-outline" size={17} color="#5146cf" style={{marginRight:9}}/><TextInput style={authDesign.signupFieldInput} placeholder="Password" placeholderTextColor="#9695a5" value={password} onChangeText={setPassword} secureTextEntry={!signupPasswordVisible} textContentType="password" selectionColor="#5146cf"/><TouchableOpacity onPress={()=>setSignupPasswordVisible(value=>!value)} accessibilityLabel={signupPasswordVisible?"Hide password":"Show password"}><Ionicons name={signupPasswordVisible?"eye-off-outline":"eye-outline"} size={18} color="#77758a"/></TouchableOpacity></View>
+                <TouchableOpacity onPress={goToRecovery} style={{alignSelf:"flex-end",marginTop:5,marginBottom:17}}><Text style={{color:"#6948d3",fontSize:12,fontWeight:"800"}}>Forgot Password?</Text></TouchableOpacity>
+                <TouchableOpacity style={authDesign.signupButton} onPress={authenticate} disabled={loading}><Text style={authDesign.signupButtonText}>{loading?"Please wait...":"Log In"}</Text></TouchableOpacity>
+                {loading&&<ActivityIndicator color="#5146cf" style={{marginTop:10}}/>}
+                {socialOptions}
+                <TouchableOpacity onPress={goToSignup} style={authDesign.signupLoginAction}><Text style={authDesign.signupLoginLink}>Don't have an account? <Text style={authDesign.signupLoginAccent}>Sign Up</Text></Text></TouchableOpacity>
+              </View>
+            </View>
+          ):(
+            <>
+              <View style={authDesign.brand}>
+                <Image source={require("./assets/icon.png")} style={authDesign.logo} resizeMode="contain"/>
+                <Text style={authDesign.brandTitle}>GEN VIDEO LIVE</Text>
+                <Text style={authDesign.brandTagline}>WATCH • CREATE • CONNECT</Text>
+              </View>
+              <View style={authDesign.panel}>
+                <View pointerEvents="none" style={authDesign.cyanSlant}/>
+                <View style={authDesign.panelContent}>
+                  <View style={authDesign.formColumn}>
+                    <Text style={authDesign.formTitle}>{isWelcome?"Welcome":"Choose Username"}</Text>
+                    {isWelcome?(
+                      <>
+                        <Text style={authDesign.helper}>Welcome to Gen Video Live</Text>
+                        <TouchableOpacity style={authDesign.cyanButton} onPress={goToLogin}><Text style={authDesign.cyanButtonText}>Login</Text></TouchableOpacity>
+                        <TouchableOpacity style={authDesign.outlineButton} onPress={goToSignup}><Text style={authDesign.outlineButtonText}>Sign Up</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={goToRecovery} style={{marginTop:16}}><Text style={authDesign.linkText}>Recover Account</Text></TouchableOpacity>
+                      </>
+                    ):(
+                      <>
+                        <Text style={authDesign.helper}>Google account connect ho gaya. Apna username banayein.</Text>
+                        {field("person-outline","Username",providerUsername,setProviderUsername,{autoCapitalize:"none",autoCorrect:false})}
+                        <TouchableOpacity style={authDesign.cyanButton} onPress={completeGoogleUsername} disabled={loading}><Text style={authDesign.cyanButtonText}>{loading?"Please wait...":"Continue"}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={async()=>{setPendingProviderUser(null);setAuthPage("signup");await signOut(getAuth()).catch(()=>{});}}><Text style={authDesign.linkText}>Back</Text></TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+                  <View pointerEvents="none" style={authDesign.welcomeSide}><Text style={authDesign.welcomeSideText}>{isWelcome?"WELCOME":"ACCOUNT"}</Text></View>
+                </View>
+              </View>
+              <Text style={authDesign.footer}>Urdu • English</Text>
             </>
-            )
           )}
         </ScrollView>
       </KeyboardAvoidingView>
     );
   }
+
   function renderHome() {
     return (
       <View collapsable={false} style={styles.screen}>
