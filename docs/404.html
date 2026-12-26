@@ -26,9 +26,9 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  const app=document.getElementById('openApp');
  if(!id || !['video','story','profile'].includes(kind)){status.textContent='Gen Video Live mein khush aamdeed. Valid profile, video ya story link kholein.';return;}
  app.href='intent://genvideolive.online/'+kind+'/'+encodeURIComponent(id)+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
- const api='https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
+ const api=kind==='video'?'https://gen-live-background-api.vercel.app/api/public-videos':'https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
  fetch(api,{cache:'no-store'})
- .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:data.post;})
+ .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:(kind==='video'?(data.videos||[]).find(v=>String(v.id)===id):data.post);})
  .then(item=>{
    if(!item)throw new Error('Yeh profile, video ya story mojood nahi ya remove ho chuki hai.');
    if(kind==='profile'){
@@ -39,7 +39,7 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
      document.title='@'+(item.username||'User')+' | Gen Video Live';
      return;
    }
-   if(item.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
+   if(kind!=='video'&&item.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
    const url=item.videoUrl||item.mediaUrl||item.url;
    if(!url || !/^https:\/\//i.test(url))throw new Error('Is content ka playable media link available nahi.');
    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
@@ -49,5 +49,6 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
    status.textContent='Shared '+kind+' · Gen Video Live';
    document.title=(item.caption||'Video')+' | Gen Video Live';
  }).catch(e=>{status.textContent=e.message||'Content load nahi ho saka. Dobara try karein.';});
+function shareCurrentVideo(){const url=location.href;if(navigator.share){navigator.share({title:'Gen Video Live video',url}).catch(()=>{});return;}if(navigator.clipboard){navigator.clipboard.writeText(url).then(()=>{status.textContent='Video link copied.'}).catch(()=>{status.textContent=url});}else{status.textContent=url}}
 })();
 </script></body></html>
