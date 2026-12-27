@@ -30,13 +30,18 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room]);
 
- const toggleMic=async()=>{try{const next=!micOn;await room.localParticipant.setMicrophoneEnabled(next);setMicOn(next);}catch(e){Alert.alert("Microphone",e.message||"Mic setting change nahi hui.");}};
+ const ensureHostMic=useCallback(async()=>{if(!isHost)return true;try{const enabled=await room.localParticipant.setMicrophoneEnabled(true);if(enabled===false)throw new Error("Android ne microphone ko LIVE ke liye enable nahi kiya.");setMicOn(true);return true;}catch(e){setMicOn(false);Alert.alert("Microphone ON nahi hua",e?.message||"Microphone permission check karein aur dobara koshish karein.");return false;}},[room,isHost]);
+ useEffect(()=>{if(!isHost)return;let alive=true;const enable=async()=>{try{const enabled=await room.localParticipant.setMicrophoneEnabled(true);if(alive)setMicOn(enabled!==false);}catch(_){if(alive)setMicOn(false);}};if(room.state==="connected")enable();room.on(RoomEvent.Connected,enable);return()=>{alive=false;room.off(RoomEvent.Connected,enable);};},[room,isHost]);
+ const toggleMic=async()=>{try{const next=!micOn;const enabled=await room.localParticipant.setMicrophoneEnabled(next);if(enabled===false)throw new Error("Microphone state change nahi hui.");setMicOn(next);}catch(e){Alert.alert("Microphone",e.message||"Mic setting change nahi hui.");}};
  const toggleCamera=async()=>{try{const next=!cameraOn;await room.localParticipant.setCameraEnabled(next);setCameraOn(next);}catch(e){Alert.alert("Camera",e.message||"Camera setting change nahi hui.");}};
  const startShare=async()=>{
   setBusy(true);
   try{
+   const micReady=await ensureHostMic();
+   if(!micReady)throw new Error("Mic ON kiye baghair Mobile Gaming LIVE shuru nahi ki ja sakti.");
    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-   await room.localParticipant.setScreenShareEnabled(true);
+   const started=await room.localParticipant.setScreenShareEnabled(true);
+   if(started===false)throw new Error("Android screen broadcast start nahi hua.");
    setSharing(true);
   }
   catch(e){try{await ScreenOrientation.unlockAsync();}catch(_){} Alert.alert("Screen capture permission",e.message||"Android screen capture permission nahi mili.");}
