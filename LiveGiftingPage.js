@@ -129,7 +129,7 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
         <View style={{flex:1}}>
           <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{recipientProfile.name||"LIVE Creator"}</Text>
           <Text style={{color:GOLD,fontSize:10,fontWeight:"900",marginTop:2}}>GIFT LEVEL {recipientProfile.level!==undefined?recipientProfile.level:"—"}  ·  SCORE {recipientProfile.score!==undefined?formatCoins(recipientProfile.score):"—"}</Text>
-          <View style={{height:5,backgroundColor:"#4a4030",borderRadius:5,marginTop:5,overflow:"hidden"}}><View style={{height:5,width={recipientProfile.score!==undefined&&Number(recipientProfile.nextLevelScore)>0?Math.min(100,Math.max(0,Number(recipientProfile.score)/Number(recipientProfile.nextLevelScore)*100))+"%":"0%",backgroundColor:GOLD,borderRadius:5}}/></View>
+          <View style={{height:5,backgroundColor:"#4a4030",borderRadius:5,marginTop:5,overflow:"hidden"}}><View style={{height:5,width:recipientProfile.score!==undefined&&Number(recipientProfile.nextLevelScore)>0?Math.min(100,Math.max(0,Number(recipientProfile.score)/Number(recipientProfile.nextLevelScore)*100))+"%":"0%",backgroundColor:GOLD,borderRadius:5}}/></View>
         </View>
       </View>}
       <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={embedded?{flex:1}:undefined} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
