@@ -23,22 +23,24 @@ video{width:100%;max-height:70vh;background:#000;border-radius:12px;display:bloc
  const parts=location.pathname.split('/').filter(Boolean);
  const usernameMatch=location.pathname.match(/^\/@([A-Za-z0-9._-]{1,40})\/?$/);
  const kind=usernameMatch?'profile':parts[0];
- const id=usernameMatch?(new URLSearchParams(location.search).get('uid')||''):(parts[1] ? decodeURIComponent(parts[1]) : '');
+ const id=usernameMatch?decodeURIComponent(usernameMatch[1]):(parts[1] ? decodeURIComponent(parts[1]) : '');
  const status=document.getElementById('status');
  const app=document.getElementById('openApp');
- if(!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !['video','story','profile'].includes(kind)){status.textContent='Profile link mein permanent account ID missing hai. App se Share Profile karke naya link banayein.';return;}
+ if(!id || !['video','story','profile'].includes(kind)){status.textContent='Valid public profile, video ya story link kholein.';return;}
  app.href='intent://genvideolive.online/'+(usernameMatch?'profile/'+encodeURIComponent(id):kind+'/'+encodeURIComponent(id))+'#Intent;scheme=https;package=com.genvideolive.app;S.browser_fallback_url='+encodeURIComponent(location.href)+';end';
- const api=kind==='video'?'https://gen-live-background-api.vercel.app/api/public-videos':'https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id);
+ const api=kind==='video'?'https://gen-live-background-api.vercel.app/api/public-videos':(kind==='profile'?'https://gen-live-background-api.vercel.app/api/public-videos?mode=profile&username='+encodeURIComponent(id):'https://gen-video-live-moderation.sijawalk333.workers.dev/public/'+kind+'/'+encodeURIComponent(id));
  fetch(api,{cache:'no-store'})
  .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Public content load nahi ho saka.');return kind==='profile'?data.profile:(kind==='video'?(data.videos||[]).find(v=>String(v.id)===id):data.post);})
  .then(item=>{
    if(!item)throw new Error('Yeh profile, video ya story mojood nahi ya remove ho chuki hai.');
    if(kind==='profile'){
-     if(item.profileImage){const img=document.createElement('img');img.className='avatar';img.alt='Profile photo';img.src=item.profileImage;document.getElementById('media').appendChild(img);}
-     document.getElementById('caption').textContent='@'+(item.username||'User');
-     document.getElementById('creator').textContent=item.bio||'Gen Video Live creator';
-     status.textContent='Public creator profile · Gen Video Live';
-     document.title='@'+(item.username||'User')+' | Gen Video Live';
+     const profile=item.profile||{};
+     if(profile.profileImage){const img=document.createElement('img');img.className='avatar';img.alt='Profile photo';img.src=profile.profileImage;document.getElementById('media').appendChild(img);}
+     document.getElementById('caption').textContent='@'+(profile.username||id);
+     document.getElementById('creator').textContent=profile.bio||'Gen Video Live creator';
+     status.textContent='Public creator profile · '+(item.videos||[]).length+' public videos';
+     document.title='@'+(profile.username||id)+' | Gen Video Live';
+     (item.videos||[]).forEach(post=>{const card=document.createElement('div');card.className='card';if(post.coverUrl){const cover=document.createElement('img');cover.src=post.coverUrl;cover.alt='Video cover';cover.style='width:100%;border-radius:12px';card.appendChild(cover);}const title=document.createElement('p');title.textContent=post.caption||'Public video';card.appendChild(title);if(post.videoUrl){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=post.videoUrl;card.appendChild(video);}document.querySelector('main').insertBefore(card,document.querySelector('.footer'));});
      return;
    }
    if(kind!=='video'&&item.privacy!=='Public')throw new Error('Yeh content public nahi hai.');
