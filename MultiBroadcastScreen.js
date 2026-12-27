@@ -126,7 +126,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const shownScore = Number(isHost ? (user?.giftScore ?? user?.giftingScore ?? user?.receiverScore ?? 0) : (active.giftScore ?? 0)) || 0;
   const shownNextLevelScore = Math.max(1, Number(isHost ? (user?.nextGiftLevelScore ?? 100) : (active.nextGiftLevelScore ?? 100)) || 100);
   const levelProgressWidth = Math.max(4, Math.min(100, (shownScore / shownNextLevelScore) * 100)) + "%";
-  return <KeyboardAvoidingView style={{flex:1,backgroundColor:BG}} behavior={Platform.OS==="ios"?"padding":"height"}>
+  return <KeyboardAvoidingView style={{flex:1,backgroundColor:BG}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0} enabled>
     <View style={{paddingTop:9,paddingHorizontal:10,paddingBottom:10}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:8,marginBottom:8}}>
         <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{width:27,height:27,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25}}>×</Text></TouchableOpacity>
@@ -180,7 +180,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
-        <TextInput value={comment} onChangeText={setComment} onSubmitEditing={postComment} returnKeyType="send" blurOnSubmit={false} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,minHeight:41,maxHeight:80}}/>
+        <TextInput value={comment} onChangeText={setComment} onFocus={()=>setMenuOpen(false)} onSubmitEditing={postComment} returnKeyType="send" blurOnSubmit={false} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,minHeight:41,maxHeight:80}}/>
         <TouchableOpacity onPress={()=>setGiftOpen(v=>!v)} style={{width:41,height:41,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>🎁</Text></TouchableOpacity>
         <TouchableOpacity onPress={shareBroadcast} style={{width:41,height:41,borderRadius:21,backgroundColor:"#303d5b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#fff"}}>↗</Text></TouchableOpacity>
       </View>
