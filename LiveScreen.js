@@ -73,6 +73,8 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const [giftPanelOpen,setGiftPanelOpen]=useState(false);
   const [selectedGift,setSelectedGift]=useState("Rose");
   const giftScale=useRef(new Animated.Value(0.6)).current;
+  const levelPulse=useRef(new Animated.Value(1)).current;
+  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.055,duration:900,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:900,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
   const sentJoinRef=useRef(false);
   const videoRefs=tracks.filter(isTrackReference);
   const localVideo=videoRefs.find(x=>x.participant?.isLocal);
@@ -220,6 +222,12 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
         <View style={{flex:1}}>
           <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{creatorName}</Text>
           <Text style={{color:"#eee",fontSize:10}}>Gen-Live Creator</Text>
+          <Animated.View style={{alignSelf:"flex-start",marginTop:4,transform:[{perspective:500},{scale:levelPulse},{rotateX:"-7deg"}]}}>
+            <View style={{paddingHorizontal:8,paddingVertical:4,borderRadius:8,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.75,shadowRadius:7,elevation:7}}>
+              <Text style={{color:"#ffe28a",fontSize:9,fontWeight:"900"}}>✦ LV {Number(giftLevelDashboard.receiver?.level||user?.receiverLevel||user?.giftingLevel||1)}  ·  SCORE {Number(giftLevelDashboard.receiver?.totalCoins||user?.receiverScore||user?.giftScore||0).toLocaleString("en-US")}</Text>
+              <View style={{height:3,backgroundColor:"#6d572b",borderRadius:3,marginTop:3,overflow:"hidden"}}><View style={{height:3,width:Math.max(4,Math.min(100,Number(giftLevelDashboard.receiver?.progressPercent||0)))+"%",backgroundColor:"#ffd45e",borderRadius:3}}/></View>
+            </View>
+          </Animated.View>
         </View>
         <View style={{backgroundColor:"#e51d45",borderRadius:16,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>● LIVE</Text></View>
         <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>👁 {count}</Text></View>
