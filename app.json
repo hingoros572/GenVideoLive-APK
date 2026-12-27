@@ -3,7 +3,7 @@
     "name": "Gen Video Live",
     "slug": "gen-video-live",
     "version": "1.0.01",
-    "orientation": "portrait",
+    "orientation": "default",
     "softwareKeyboardLayoutMode": "resize",
     "userInterfaceStyle": "dark",
     "newArchEnabled": false,
