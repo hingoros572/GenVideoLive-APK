@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Audio } from "expo-av";
 import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
 
@@ -9,7 +9,7 @@ import { LIVE_GIFTS as GIFTS } from "./src/wallet/giftCatalog";
 
 const formatCoins = value => Number(value || 0).toLocaleString("en-US");
 
-export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNeedCoins, initialGift = "rose" }) {
+export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
   const [selectedId, setSelectedId] = useState(initialGift);
   const [category, setCategory] = useState("All");
   const [sending, setSending] = useState(false);
@@ -111,14 +111,12 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
   const categories = ["All", "Popular", "Premium", "Luxury"];
 
   return (
-    <View style={{ flex:1, backgroundColor:"#10101a", paddingTop:10 }}>
+    <View style={{ flexGrow:0, height:embedded?460:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden" }}>
       <View style={{ flexDirection:"row", alignItems:"center", paddingHorizontal:16, paddingBottom:12 }}>
-        <TouchableOpacity onPress={onClose} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}>
-          <Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text>
-        </TouchableOpacity>
+        {embedded?<TouchableOpacity onPress={onClose} style={{ width:34, height:34, borderRadius:17, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:22 }}>×</Text></TouchableOpacity>:<TouchableOpacity onPress={onClose} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
         <View style={{ flex:1, alignItems:"center" }}>
-          <Text style={{ color:"#fff", fontSize:19, fontWeight:"900" }}>LIVE GIFTING</Text>
-          <Text style={{ color:"#aaaabd", fontSize:10, marginTop:2 }}>Send love to your creator</Text>
+          <Text style={{ color:"#fff", fontSize:embedded?16:19, fontWeight:"900" }}>LIVE GIFTING</Text>
+          <Text style={{ color:"#aaaabd", fontSize:10, marginTop:2 }}>Send a gift without leaving LIVE</Text>
         </View>
         <View style={{ minWidth:76, paddingHorizontal:10, paddingVertical:8, borderRadius:18, backgroundColor:"#30283a", alignItems:"center" }}>
           <Text style={{ color:GOLD, fontSize:10, fontWeight:"800" }}>🪙 YOUR COINS</Text>
@@ -126,19 +124,26 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
-        <View style={{ backgroundColor:"#1c1c2b", borderRadius:20, padding:15, alignItems:"center", borderWidth:1, borderColor:"#49334e", overflow:"hidden" }}>
+      {embedded&&<View style={{marginHorizontal:14,marginBottom:8,padding:9,borderRadius:13,backgroundColor:"#1c1c2b",flexDirection:"row",alignItems:"center",gap:9,borderWidth:1,borderColor:"#574323"}}>
+        {recipientProfile.image?<Image source={{uri:recipientProfile.image}} style={{width:42,height:42,borderRadius:21,backgroundColor:"#333"}}/>:<View style={{width:42,height:42,borderRadius:21,backgroundColor:"#343447",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:20}}>👤</Text></View>}
+        <View style={{flex:1}}>
+          <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{recipientProfile.name||"LIVE Creator"}</Text>
+          <Text style={{color:GOLD,fontSize:10,fontWeight:"900",marginTop:2}}>GIFT LEVEL {recipientProfile.level!==undefined?recipientProfile.level:"—"}  ·  SCORE {recipientProfile.score!==undefined?formatCoins(recipientProfile.score):"—"}</Text>
+          <View style={{height:5,backgroundColor:"#4a4030",borderRadius:5,marginTop:5,overflow:"hidden"}}><View style={{height:5,width={recipientProfile.score!==undefined&&Number(recipientProfile.nextLevelScore)>0?Math.min(100,Math.max(0,Number(recipientProfile.score)/Number(recipientProfile.nextLevelScore)*100))+"%":"0%",backgroundColor:GOLD,borderRadius:5}}/></View>
+        </View>
+      </View>}
+      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={embedded?{flex:1}:undefined} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
+        <View style={{ backgroundColor:"#1c1c2b", borderRadius:20, padding:embedded?10:15, alignItems:"center", borderWidth:1, borderColor:"#49334e", overflow:"hidden" }}>
           <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:selectedGift.color, opacity:glow, top:-75 }} />
-          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>GIFT PREVIEW · DEMO ANIMATION</Text>
+          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>GIFT PREVIEW</Text>
           <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:selectedGift.color, alignItems:"center", justifyContent:"center", transform:[{scale:previewScale}] }}>
             <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{selectedGift.emoji}</Animated.Text>
           </Animated.View>
           <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{selectedGift.name}</Text>
           <Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>
-          <Text style={{ color:"#bcb4c5", fontSize:10, marginTop:5 }}>Temporary demo motion • Final original animation will replace this</Text>
         </View>
 
-        <View style={{ flexDirection:"row", gap:8, marginTop:15, marginBottom:12 }}>
+        <View style={{ flexDirection:"row", gap:8, marginTop:embedded?8:15, marginBottom:12 }}>
           {categories.map(item => (
             <TouchableOpacity key={item} onPress={() => setCategory(item)} style={{ flex:1, paddingVertical:9, borderRadius:18, backgroundColor:category===item?"#5a234c":"#242436", borderWidth:1, borderColor:category===item?PINK:"#38384b", alignItems:"center" }}>
               <Text style={{ color:"#fff", fontSize:10, fontWeight:"900" }}>{item}</Text>
