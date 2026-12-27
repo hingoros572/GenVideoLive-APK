@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 
@@ -25,6 +25,10 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [tick,setTick]=useState(0),[pending,setPending]=useState([]),[invite,setInvite]=useState(null);
   const [micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(active.role==="host");
   const [busy,setBusy]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState("");
+  const [mutedAudio,setMutedAudio]=useState({});
+  const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
+  const [heartBursts,setHeartBursts]=useState([]);
+  const lastTap=React.useRef({}),heartId=React.useRef(0);
   const isHost=active.role==="host";
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
   const send=useCallback(async(message,identity)=>room.localParticipant.publishData(encode(message),{reliable:true,...(identity?{destinationIdentities:[identity]}:{})},"gvl-multi-broadcast"),[room]);
@@ -42,6 +46,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       if(message.type==="guest_removed"&&!isHost){Alert.alert("Multi Broadcast","Host ne aapko broadcast se remove kar diya.");onLeave();}
       if(message.type==="guest_left"&&isHost){setTick(v=>v+1);}
       if(message.type==="comment")setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
+      if(message.type==="live_heart")showHearts(participant.identity);
+      if(message.type==="live_gift"){setGiftNotice((message.name||participant.name||"Viewer")+" sent "+(message.gift||"a gift")+" 🎁");setTimeout(()=>setGiftNotice(""),2600);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:"sent "+(message.gift||"a gift")+" 🎁"}]);}
     };
     const changed=()=>setTick(v=>v+1);
     room.on(RoomEvent.DataReceived,onData);
@@ -49,6 +55,10 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     room.on(RoomEvent.TrackPublished,changed);room.on(RoomEvent.TrackUnpublished,changed);
     return()=>{room.off(RoomEvent.DataReceived,onData);room.off(RoomEvent.ParticipantConnected,changed);room.off(RoomEvent.ParticipantDisconnected,changed);room.off(RoomEvent.TrackPublished,changed);room.off(RoomEvent.TrackUnpublished,changed);};
   },[room,isHost,onLeave]);
+  const showHearts=(identity)=>{const burst=Array.from({length:7},(_,i)=>({id:++heartId.current,identity,x:(i-3)*17,y:new Animated.Value(0),opacity:new Animated.Value(1)}));setHeartBursts(old=>[...old,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-95-(i%3)*20,duration:900,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:900,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(old=>old.filter(h=>!burst.some(b=>b.id===h.id))),950);};
+  const onTileTap=(identity)=>{const now=Date.now();if(now-(lastTap.current[identity]||0)<300){lastTap.current[identity]=0;showHearts(identity);send({type:"live_heart"}).catch(()=>{});}else lastTap.current[identity]=now;};
+  const toggleVolume=(participant)=>{const id=participant.identity;const next=!mutedAudio[id];const publication=participant.getTrackPublication(Track.Source.Microphone);const track=publication?.track;try{if(typeof track?.setVolume==="function")track.setVolume(next?0:1);else if(track&&"volume" in track)track.volume=next?0:1;}catch(_){}setMutedAudio(old=>({...old,[id]:next}));};
+  const sendGift=async(gift)=>{if(giftBusy)return;setGiftBusy(true);try{const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,10)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+(user?.token||""),"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Gift transaction abhi available nahi.");await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);setGiftOpen(false);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}finally{setGiftBusy(false);}};
   const accept=async(item)=>{
     setBusy(true);
     try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));}
@@ -81,18 +91,24 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const renderTile=(participant,ref,label,local=false)=>{
     const meta=parseMeta(participant?.metadata),guest=meta.role==="multi-guest"||meta.role==="guest";
     const mic=participant?.getTrackPublication(Track.Source.Microphone),cam=participant?.getTrackPublication(Track.Source.Camera);
-    return <View key={participant?.identity||"host"} style={{width:"31.7%",height:148,backgroundColor:"#08080e",borderRadius:12,overflow:"hidden",borderWidth:1,borderColor:local?"#ff315f":"#343447",marginBottom:7}}>
-      {ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:24}}>👤</Text><Text style={{color:MUTED,fontSize:10}}>{cam?.isMuted?"Camera off":"Waiting for camera"}</Text></View>}
-      <View style={{position:"absolute",left:4,right:4,bottom:4,backgroundColor:"#000b",padding:4,borderRadius:6}}>
-        <Text numberOfLines={1} style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{label}{local?" (Host)":""}</Text>
-        <Text style={{color:"#ddd",fontSize:9}}>{mic?.isMuted?"Mic off":"Mic on"} · {cam?.isMuted?"Cam off":"Cam on"}</Text>
-        {isHost&&!local&&guest&&<View style={{flexDirection:"row",gap:3,marginTop:3}}>
-          <TouchableOpacity onPress={()=>toggleRemote(participant,"audio")} style={{backgroundColor:"#343447",padding:4,borderRadius:5}}><Text style={{color:"#fff",fontSize:8}}>Mic</Text></TouchableOpacity>
-          <TouchableOpacity onPress={()=>toggleRemote(participant,"video")} style={{backgroundColor:"#343447",padding:4,borderRadius:5}}><Text style={{color:"#fff",fontSize:8}}>Cam</Text></TouchableOpacity>
-          <TouchableOpacity onPress={()=>remove(participant)} style={{backgroundColor:"#8e203d",padding:4,borderRadius:5}}><Text style={{color:"#fff",fontSize:8}}>Remove</Text></TouchableOpacity>
-        </View>}
-        {isHost&&!local&&!guest&&<TouchableOpacity onPress={()=>send({type:"invite",name:username||"Host"},participant.identity).catch(()=>{})} style={{backgroundColor:"#3d2a53",padding:4,borderRadius:5,marginTop:3}}><Text style={{color:"#fff",fontSize:8,textAlign:"center"}}>Invite as guest</Text></TouchableOpacity>}
+    const micMuted=!!mic?.isMuted,camMuted=!!cam?.isMuted,volumeMuted=!!mutedAudio[participant?.identity];
+    return <View key={participant?.identity||"host"} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#08080e",borderRadius:11,overflow:"hidden",borderWidth:1,borderColor:local?"#ff315f":"#343447",marginBottom:7}}>
+      {ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:21}}>👤</Text><Text style={{color:MUTED,fontSize:9,textAlign:"center"}}>{camMuted?"Camera off":"Waiting"}</Text></View>}
+      <TouchableOpacity activeOpacity={1} onPress={()=>onTileTap(participant?.identity||"host")} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
+      <View style={{position:"absolute",top:3,left:3,right:3,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
+        <TouchableOpacity onPress={()=>local?toggleLocal("audio"):isHost&&guest?toggleRemote(participant,"audio"):null} style={{width:19,height:19,borderRadius:10,backgroundColor:micMuted?"#a32242":"#101018d9",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:10,color:"#fff"}}>{micMuted?"🔇":"🎙"}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>toggleVolume(participant)} style={{width:19,height:19,borderRadius:10,backgroundColor:volumeMuted?"#a32242":"#101018d9",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:10,color:"#fff"}}>{volumeMuted?"🔈":"🔊"}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>local?toggleLocal("video"):isHost&&guest?toggleRemote(participant,"video"):null} style={{width:19,height:19,borderRadius:10,backgroundColor:camMuted?"#a32242":"#101018d9",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:10,color:"#fff"}}>{camMuted?"🚫":"📷"}</Text></TouchableOpacity>
       </View>
+      <View pointerEvents="none" style={{position:"absolute",left:3,right:3,bottom:3,backgroundColor:"#000b",paddingHorizontal:4,paddingVertical:3,borderRadius:5}}>
+        <Text numberOfLines={1} style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{label}{local?" · HOST":""}</Text>
+        <Text style={{color:"#ddd",fontSize:8}}>{micMuted?"Mic off":"Mic on"} · {camMuted?"Cam off":"Cam on"}</Text>
+      </View>
+      {heartBursts.filter(h=>h.identity===(participant?.identity||"host")).map(h=><Animated.Text key={h.id} pointerEvents="none" style={{position:"absolute",left:"40%",top:"48%",fontSize:24,transform:[{translateX:h.x},{translateY:h.y}],opacity:h.opacity}}>❤️</Animated.Text>)}
+      {isHost&&!local&&guest&&<View style={{position:"absolute",right:3,bottom:35,flexDirection:"row",gap:3}}>
+        <TouchableOpacity onPress={()=>toggleRemote(participant,"audio")} style={{backgroundColor:"#343447dd",padding:3,borderRadius:4}}><Text style={{color:"#fff",fontSize:8}}>Mic</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>toggleRemote(participant,"video")} style={{backgroundColor:"#343447dd",padding:3,borderRadius:4}}><Text style={{color:"#fff",fontSize:8}}>Cam</Text></TouchableOpacity>
+      </View>}
     </View>;
   };
   const hostRef=localVideo;
@@ -102,24 +118,27 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       <View style={{flex:1,marginLeft:10}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>MULTI BROADCAST</Text><Text style={{color:MUTED,fontSize:10}}>12 seats · 1 Host + 11 Guests</Text></View>
       <Text style={{color:PINK,fontWeight:"900"}}>● LIVE</Text>
     </View>
-    <View style={{paddingHorizontal:12,flexDirection:"row",gap:8,marginBottom:8}}>
-      <View style={{flex:1}}><Button title={micOn?"Mic ON":"Mic OFF"} color={micOn?"#276c56":"#555568"} onPress={()=>toggleLocal("audio")}/></View>
-      <View style={{flex:1}}><Button title={cameraOn?"Camera ON":"Camera OFF"} color={cameraOn?"#276c56":"#555568"} onPress={()=>toggleLocal("video")}/></View>
-      {isHost&&<View style={{flex:1}}><Button title="End" color="#8e203d" onPress={onEnd}/></View>}
+    <View style={{paddingHorizontal:12,flexDirection:"row",gap:7,marginBottom:6}}>
+      <View style={{flex:1}}><Button title={micOn?"🎙 Mic ON":"🔇 Mic OFF"} color={micOn?"#276c56":"#555568"} onPress={()=>toggleLocal("audio")}/></View>
+      <View style={{flex:1}}><Button title={cameraOn?"📷 Camera ON":"🚫 Camera OFF"} color={cameraOn?"#276c56":"#555568"} onPress={()=>toggleLocal("video")}/></View>
+      <View style={{flex:1}}><Button title="🎁 Gifts" color="#70418b" onPress={()=>setGiftOpen(v=>!v)}/></View>
+      {isHost&&<View style={{flex:0.8}}><Button title="End" color="#8e203d" onPress={onEnd}/></View>}
     </View>
     <ScrollView contentContainerStyle={{paddingHorizontal:10,paddingBottom:10}}>
+      {!!giftNotice&&<View style={{alignSelf:"center",backgroundColor:"#6b285c",paddingHorizontal:13,paddingVertical:7,borderRadius:18,marginBottom:5}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{giftNotice}</Text></View>}
+      {giftOpen&&<View style={{backgroundColor:"#21172d",borderRadius:12,padding:9,marginBottom:8,borderWidth:1,borderColor:"#70418b"}}><Text style={{color:"#fff",fontWeight:"900",marginBottom:7}}>Send a LIVE gift</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:"rose",name:"Rose",coins:10,emoji:"🌹"},{id:"heart",name:"Heart",coins:50,emoji:"❤️"},{id:"crown",name:"Crown",coins:199,emoji:"👑"},{id:"rocket",name:"Rocket",coins:999,emoji:"🚀"}].map(g=><TouchableOpacity key={g.id} disabled={giftBusy} onPress={()=>sendGift(g)} style={{width:"23.5%",backgroundColor:"#352743",borderRadius:9,paddingVertical:7,alignItems:"center"}}><Text style={{fontSize:21}}>{g.emoji}</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{g.name}</Text><Text style={{color:"#e7b94b",fontSize:8}}>{g.coins} coins</Text></TouchableOpacity>)}</View>{giftBusy&&<ActivityIndicator color={PINK} style={{marginTop:6}}/>}</View>}
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
         {renderTile(room.localParticipant,hostRef,username||"Host",true)}
-        {remoteParticipants.map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
-        {Array.from({length:Math.max(0,11-remoteParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"31.7%",height:148,backgroundColor:"#171725",borderRadius:12,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:22}}>＋</Text><Text style={{color:"#77778b",fontSize:10}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
+        {remoteParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
+        {Array.from({length:Math.max(0,11-remoteParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
       </View>
       {isHost&&pending.length>0&&<View style={{backgroundColor:CARD,borderRadius:12,padding:10,gap:7,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Guest requests</Text>{pending.map(item=><View key={item.identity} style={{flexDirection:"row",alignItems:"center",gap:8}}><Text style={{color:"#fff",flex:1}}>{item.name}</Text><TouchableOpacity onPress={()=>accept(item)} disabled={busy} style={{backgroundColor:PINK,padding:8,borderRadius:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Accept</Text></TouchableOpacity></View>)}</View>}
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
-      <View style={{marginTop:10,backgroundColor:CARD,borderRadius:12,padding:10}}>
+      <View style={{marginTop:7,backgroundColor:CARD,borderRadius:12,padding:9}}>
         <Text style={{color:"#fff",fontWeight:"900",marginBottom:6}}>Live comments</Text>
         {messages.slice(-8).map(m=><Text key={String(m.id)} style={{color:"#eee",fontSize:12,marginBottom:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}
-        <View style={{flexDirection:"row",gap:7,marginTop:7}}><TextInput value={comment} onChangeText={setComment} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#10101a",borderRadius:20,paddingHorizontal:12}}/><TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,padding:10,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity></View>
+        <View style={{flexDirection:"row",gap:7,marginTop:6}}><TextInput value={comment} onChangeText={setComment} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#10101a",borderRadius:20,paddingHorizontal:12}}/><TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,padding:10,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity></View>
       </View>
     </ScrollView>
   </KeyboardAvoidingView>;
