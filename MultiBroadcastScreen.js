@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Animated, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import LiveGiftingPage from "./LiveGiftingPage";
@@ -31,6 +31,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [coinBalance,setCoinBalance]=useState(0);
   const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
   const [menuOpen,setMenuOpen]=useState(false);
+  const levelPulse=React.useRef(new Animated.Value(1)).current;
+  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.055,duration:900,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:900,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
   const [heartBursts,setHeartBursts]=useState([]);
   const lastTap=React.useRef({}),heartId=React.useRef(0);
   const isHost=active.role==="host";
@@ -120,11 +122,36 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   };
   const hostRef=localVideo;
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:BG}} behavior={Platform.OS==="ios"?"padding":"height"}>
-    <View style={{paddingTop:12,paddingHorizontal:12,paddingBottom:9,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-      <TouchableOpacity onPress={isHost?onEnd:onLeave}><Text style={{color:"#fff",fontSize:27}}>×</Text></TouchableOpacity>
-      <View style={{flex:1,marginLeft:10}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>MULTI BROADCAST</Text><Text style={{color:MUTED,fontSize:10}}>12 seats · 1 Host + 11 Guests</Text></View>
-      <Text style={{color:PINK,fontWeight:"900",marginRight:12}}>● LIVE</Text>
-      <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:34,height:34,borderRadius:17,backgroundColor:"#29293b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25,fontWeight:"900",lineHeight:27}}>⋮</Text></TouchableOpacity>
+    <View style={{paddingTop:9,paddingHorizontal:10,paddingBottom:10}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+        <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{width:27,height:27,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25}}>×</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:29,height:27,borderRadius:9,backgroundColor:"#29293b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:21,fontWeight:"900",lineHeight:24}}>⋮</Text></TouchableOpacity>
+      </View>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:62}}>
+        <View style={{flex:1.15,flexDirection:"row",alignItems:"center",minWidth:0}}>
+          {((isHost?profileImage:active.profileImage)||"").length>5?<Image source={{uri:isHost?profileImage:active.profileImage}} style={{width:39,height:39,borderRadius:20,borderWidth:2,borderColor:"#e7b94b",marginRight:7}}/>:<View style={{width:39,height:39,borderRadius:20,borderWidth:2,borderColor:"#e7b94b",backgroundColor:"#343447",alignItems:"center",justifyContent:"center",marginRight:7}}><Text style={{color:"#fff",fontWeight:"900"}}>{(isHost?username:active.ownerName||"H").slice(0,1).toUpperCase()}</Text></View>}
+          <View style={{flex:1,minWidth:0}}>
+            <Text numberOfLines={1} style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{isHost?(username||"Host"):(active.ownerName||"Host")}</Text>
+            <Animated.View style={{alignSelf:"flex-start",marginTop:4,transform:[{perspective:500},{scale:levelPulse},{rotateX:"-7deg"}]}}>
+              <View style={{paddingHorizontal:8,paddingVertical:4,borderRadius:8,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.75,shadowRadius:7,elevation:7}}>
+                <Text style={{color:"#ffe28a",fontSize:9,fontWeight:"900"}}>✦ LV {isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active.giftingLevel??1)}  ·  SCORE {isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active.giftScore??0)}</Text>
+                <View style={{height:3,backgroundColor:"#6d572b",borderRadius:3,marginTop:3,overflow:"hidden"}}><View style={{height:3,width:Math.max(4,Math.min(100,((Number(isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active.giftScore??0)) / Math.max(1,Number(isHost?(user?.nextGiftLevelScore??100):(active.nextGiftLevelScore??100))))*100))+"%",backgroundColor:"#ffd45e",borderRadius:3}}/></View>
+              </View>
+            </Animated.View>
+          </View>
+        </View>
+        <View style={{flex:0.8,alignItems:"center",justifyContent:"center"}}>
+          <Text style={{color:"#fff",fontSize:14,fontWeight:"900",letterSpacing:1.1}}>BROADCAST</Text>
+          <Text style={{color:PINK,fontSize:9,fontWeight:"900",marginTop:3}}>● LIVE · 12 SEATS</Text>
+        </View>
+        <View style={{flex:0.9,alignItems:"flex-end",justifyContent:"center"}}>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
+            {remoteParticipants.slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
+            {remoteParticipants.length>4&&<View style={{marginLeft:3,paddingHorizontal:4,paddingVertical:3,borderRadius:8,backgroundColor:"#343447"}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>+{remoteParticipants.length-4}</Text></View>}
+          </View>
+          <Text style={{color:MUTED,fontSize:8,marginTop:4}}>{remoteParticipants.length} viewers</Text>
+        </View>
+      </View>
     </View>
     {menuOpen&&<View style={{marginHorizontal:12,marginBottom:8,padding:10,borderRadius:13,backgroundColor:"#25253a",borderWidth:1,borderColor:"#45455d",gap:8}}>
       <View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Button title={micOn?"🎙 Mic ON":"🔇 Mic OFF"} color={micOn?"#276c56":"#555568"} onPress={()=>toggleLocal("audio")}/></View><View style={{flex:1}}><Button title={cameraOn?"📷 Camera ON":"🚫 Camera OFF"} color={cameraOn?"#276c56":"#555568"} onPress={()=>toggleLocal("video")}/></View></View>
