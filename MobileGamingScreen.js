@@ -16,7 +16,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const room=useRoomContext();
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
  const remote=Array.from(room.remoteParticipants.values());
- const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState("");
+ const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
  const levelPulse=React.useRef(new Animated.Value(1)).current;
  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.07,duration:850,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:850,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
  const isHost=active.role==="host";
@@ -30,6 +30,8 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room]);
 
+ const toggleMic=async()=>{try{const next=!micOn;await room.localParticipant.setMicrophoneEnabled(next);setMicOn(next);}catch(e){Alert.alert("Microphone",e.message||"Mic setting change nahi hui.");}};
+ const toggleCamera=async()=>{try{const next=!cameraOn;await room.localParticipant.setCameraEnabled(next);setCameraOn(next);}catch(e){Alert.alert("Camera",e.message||"Camera setting change nahi hui.");}};
  const startShare=async()=>{
   setBusy(true);
   try{
@@ -58,7 +60,10 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
     <View style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#08080dcc",padding:7,borderRadius:15}}>
      {hostImage.length>5?<Image source={{uri:hostImage}} style={{width:38,height:38,borderRadius:20,borderWidth:2,borderColor:"#e7b94b"}}/>:<View style={{width:38,height:38,borderRadius:20,backgroundColor:"#343447",borderWidth:2,borderColor:"#e7b94b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{hostName.slice(0,1).toUpperCase()}</Text></View>}
      <View style={{flex:1,minWidth:0}}>
-      <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:12}}>{hostName}</Text>
+      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
+       <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:12,flexShrink:1}}>{hostName}</Text>
+       {!isHost&&<TouchableOpacity onPress={()=>Alert.alert("Follow", "Creator profile follow action ko existing account follow system se connect karna baqi hai.")} style={{backgroundColor:PINK,borderRadius:12,paddingHorizontal:9,paddingVertical:4,flexDirection:"row",alignItems:"center",gap:3}}><Text style={{color:"#fff",fontWeight:"900",fontSize:10}}>＋ Follow</Text></TouchableOpacity>}
+      </View>
       <Animated.View style={{alignSelf:"flex-start",marginTop:3,transform:[{perspective:500},{scale:levelPulse},{rotateX:"-8deg"}]}}>
        <View style={{paddingHorizontal:9,paddingVertical:5,borderRadius:9,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.9,shadowRadius:9,elevation:9}}>
         <Text style={{color:"#ffe28a",fontSize:10,fontWeight:"900"}}>👑 GIFT LV {shownLevel} · SCORE {shownScore.toLocaleString("en-US")}</Text>
@@ -69,9 +74,14 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
     </View>
     <View style={{alignItems:"flex-end",gap:5}}>
      <Text style={{color:PINK,fontWeight:"900",backgroundColor:"#08080dcc",paddingHorizontal:9,paddingVertical:5,borderRadius:12}}>● LIVE</Text>
+     <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:36,height:36,borderRadius:19,backgroundColor:"#08080ddd",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#ffffff55"}}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>⋮</Text></TouchableOpacity>
      {isHost?<TouchableOpacity onPress={onEnd} style={{backgroundColor:"#a51f42",paddingHorizontal:14,paddingVertical:9,borderRadius:18,borderWidth:1,borderColor:"#ff7591"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>END</Text></TouchableOpacity>:<TouchableOpacity onPress={onLeave} style={{backgroundColor:"#08080dcc",paddingHorizontal:12,paddingVertical:8,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>LEAVE</Text></TouchableOpacity>}
     </View>
    </View>
+   {menuOpen&&<View style={{position:"absolute",top:54,right:52,zIndex:30,width:178,backgroundColor:"#1c1c2b",borderWidth:1,borderColor:"#55556b",borderRadius:13,padding:8,elevation:12}}>
+    <TouchableOpacity onPress={toggleMic} style={{paddingVertical:11,paddingHorizontal:9,borderRadius:9,backgroundColor:"#29293b",marginBottom:6}}><Text style={{color:"#fff",fontWeight:"800"}}>{micOn?"🎙  MIC ON":"🔇  MIC OFF"}</Text></TouchableOpacity>
+    <TouchableOpacity onPress={toggleCamera} style={{paddingVertical:11,paddingHorizontal:9,borderRadius:9,backgroundColor:"#29293b"}}><Text style={{color:"#fff",fontWeight:"800"}}>{cameraOn?"📷  CAMERA ON":"📷  CAMERA OFF"}</Text></TouchableOpacity>
+   </View>}
    <View pointerEvents="none" style={{position:"absolute",right:9,top:112,alignItems:"center",gap:7}}>
     {viewerParticipants.slice(0,7).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:34,height:34,borderRadius:18,borderWidth:1.5,borderColor:"#e7b94b",backgroundColor:"#28283a",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{(p.name||meta.username||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
     {viewerParticipants.length>7&&<Text style={{color:"#fff",backgroundColor:"#000b",fontSize:10,fontWeight:"900",padding:5,borderRadius:12}}>+{viewerParticipants.length-7}</Text>}
