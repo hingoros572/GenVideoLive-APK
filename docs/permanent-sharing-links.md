@@ -1,10 +1,11 @@
 # Gen Video Live permanent share links
 
 ## Identity rule
-Profile permalinks are keyed only by the immutable Firebase Authentication UID (`users/{uid}`), never by a mutable username. A username change updates the profile display data but never changes the UID or reassigns an old link to another account.
+Profile permalinks are resolved only by the immutable Firebase Authentication UID (`users/{uid}`), never by a mutable username. The visible URL uses the current username as a readable slug, while `uid` is the permanent identity key. A username change updates the profile display data but never changes the UID or reassigns an old link to another account.
 
 ## Canonical URL shapes
-- Profile: `https://genvideolive.online/profile/{FIREBASE_UID}`
+- Profile: `https://genvideolive.online/@{USERNAME}?uid={FIREBASE_UID}` (readable username path; immutable Firebase UID query keeps the link bound to the same account)
+- Legacy profile links: `/profile/{FIREBASE_UID}` remain supported
 - Video: `https://genvideolive.online/video/{FIREBASE_POST_KEY}`
 - Story: `https://genvideolive.online/story/{FIREBASE_STORY_KEY}`
 
