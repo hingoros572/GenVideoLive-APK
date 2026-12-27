@@ -52,7 +52,7 @@ function getGenVideoShareUrl(type, id, username = "") {
   if (!safeId || safeId.length > 256) return "";
   if (safeType === "profile") {
     const slug = String(username || "creator").trim().replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "creator";
-    return GEN_VIDEO_SHARE_DOMAIN + "/@" + encodeURIComponent(slug) + "?uid=" + encodeURIComponent(safeId);
+    return GEN_VIDEO_SHARE_DOMAIN + "/@" + encodeURIComponent(slug);
   }
   return GEN_VIDEO_SHARE_DOMAIN + "/" + safeType + "/" + encodeURIComponent(safeId);
 }
