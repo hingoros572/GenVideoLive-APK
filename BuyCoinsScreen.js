@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useState} from "react";
-import {View,Text,ScrollView,TouchableOpacity,ActivityIndicator,Alert,Platform} from "react-native";
+import {View,Text,ScrollView,TouchableOpacity,ActivityIndicator,Alert,Platform,Linking} from "react-native";
 import {useIAP,finishTransaction,ErrorCode} from "expo-iap";
 
 const BG="#10101a",CARD="#1c1c2b",CARD2="#25253a",PINK="#ff315f",MAGENTA="#ff4fc8",GOLD="#e7b94b",GREEN="#38d996",WHITE="#ffffff",MUTED="#a7a4b8";
@@ -129,7 +129,16 @@ export default function BuyCoinsScreen({user,onBack}){
         <Text style={{color:GOLD,fontSize:11,fontWeight:"900"}}>PAYMENT CURRENCY</Text>
         <Text style={{color:MUTED,fontSize:11,lineHeight:17,marginTop:5}}>Google Play aapke Play Store country/account ke mutabiq checkout currency aur available debit-card/payment methods dikhata hai. App manually PKR ko USD ya USD ko PKR mein force nahi kar sakti.</Text>
       </View>
-      <Text style={{color:MUTED,fontSize:10,lineHeight:16,marginTop:14}}>Agar package list na aaye to product IDs Google Play Console mein create aur Active karna zaroori hai. Real purchase test internal testing track se hoga.</Text>
+      <View style={{backgroundColor:CARD,borderRadius:13,padding:13,marginTop:14,borderWidth:1,borderColor:"#49334e"}}>
+        <Text style={{color:GOLD,fontSize:11,fontWeight:"900"}}>PAYMENT SUPPORT</Text>
+        <Text style={{color:MUTED,fontSize:11,lineHeight:17,marginTop:5}}>Google Play payment, coin purchase ya billing issue ke liye hamari Payments team se rabta karein.</Text>
+        <TouchableOpacity onPress={()=>Linking.openURL("mailto:payments@genvideolive.online?subject=Gen%20Video%20Live%20Payment%20Help").catch(()=>Alert.alert("Payment Support","Email app open nahi ho saki."))} style={{marginTop:10,padding:11,backgroundColor:CARD2,borderRadius:10,flexDirection:"row",alignItems:"center"}}>
+          <Text style={{fontSize:18}}>📧</Text>
+          <Text style={{color:MAGENTA,fontSize:12,fontWeight:"900",marginLeft:9,flex:1}}>payments@genvideolive.online</Text>
+          <Text style={{color:MUTED}}>›</Text>
+        </TouchableOpacity>
+      </View>
+            <Text style={{color:MUTED,fontSize:10,lineHeight:16,marginTop:14}}>Agar package list na aaye to product IDs Google Play Console mein create aur Active karna zaroori hai. Real purchase test internal testing track se hoga.</Text>
     </ScrollView>
   </View>;
 }
