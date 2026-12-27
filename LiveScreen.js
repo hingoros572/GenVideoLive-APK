@@ -225,6 +225,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
         </View>
         <View style={{backgroundColor:"#e51d45",borderRadius:16,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>● LIVE</Text></View>
         <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>👁 {count}</Text></View>
+        {isHost&&<TouchableOpacity onPress={()=>setHostControlsOpen(v=>!v)} style={{width:34,height:36,borderRadius:18,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:23,fontWeight:"900",lineHeight:25}}>⋮</Text></TouchableOpacity>}
       </View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,marginTop:9,marginLeft:42}}>
         <View style={{backgroundColor:"#ffffff25",borderRadius:13,paddingHorizontal:9,paddingVertical:5}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>LIVE BROADCAST</Text></View>
