@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, StyleSheet } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, StyleSheet, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 const BG = "#10101a", CARD = "#1c1c2b", CARD2 = "#25253a", PINK = "#ff315f", MAGENTA = "#ff4fc8", GOLD = "#e7b94b", GREEN = "#38d996", WHITE = "#fff", MUTED = "#aaaabd";
@@ -144,7 +144,16 @@ export default function WalletEngineScreen({ user, onBack, onBuyCoins }) {
         </View>}
 
         <View style={s.security}><Ionicons name="shield-checkmark-outline" size={18} color={GREEN}/><Text style={s.securityText}>Firebase wallet is read-only in this phase. Only trusted server processes may change balances.</Text></View>
-        <Text style={s.footer}>Wallet Firebase connection · Real-money transactions are disabled.</Text>
+        <View style={{backgroundColor:CARD,borderRadius:14,padding:14,marginTop:14,borderWidth:1,borderColor:"#49334e"}}>
+          <Text style={{color:GOLD,fontSize:11,fontWeight:"900"}}>PAYMENTS & PAYOUT SUPPORT</Text>
+          <Text style={{color:MUTED,fontSize:11,lineHeight:17,marginTop:5}}>Payment, coins ya payout se mutaliq sawal ke liye Gen Video Live Payments team ko email karein.</Text>
+          <TouchableOpacity onPress={()=>Linking.openURL("mailto:payments@genvideolive.online?subject=Gen%20Video%20Live%20Payments").catch(()=>Alert.alert("Payments Support","Email app open nahi ho saki."))} style={{marginTop:10,padding:12,backgroundColor:CARD2,borderRadius:10,flexDirection:"row",alignItems:"center"}}>
+            <Ionicons name="mail-outline" size={19} color={MAGENTA}/>
+            <Text style={{color:MAGENTA,fontSize:12,fontWeight:"900",marginLeft:9,flex:1}}>payments@genvideolive.online</Text>
+            <Ionicons name="chevron-forward" size={17} color={MUTED}/>
+          </TouchableOpacity>
+        </View>
+                <Text style={s.footer}>Wallet Firebase connection · Real-money transactions are disabled.</Text>
       </ScrollView>
     </View>
   );
