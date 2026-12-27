@@ -4,6 +4,7 @@
     "slug": "gen-video-live",
     "version": "1.0.01",
     "orientation": "portrait",
+    "softwareKeyboardLayoutMode": "resize",
     "userInterfaceStyle": "dark",
     "newArchEnabled": false,
     "android": {
