@@ -2692,7 +2692,7 @@ function AppContent() {
         badge("top",0)+"/"+
         badge("middle",1)+"/"+
         badge("bottom",2)+
-        "/f_mp4/"+cleanAfter.replace(/\\.(mov|m4v|webm)(\\?.*)?$/i,".mp4");
+        "/f_mp4/"+cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
 
       const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
       const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
