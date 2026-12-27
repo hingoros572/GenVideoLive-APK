@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
 import LiveGiftingPage from "./LiveGiftingPage";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
@@ -11,11 +11,14 @@ function Button({title,onPress,color=PINK,disabled=false}){return <TouchableOpac
 async function jsonResponse(response,label){const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(_){throw new Error(label+" (HTTP "+response.status+"): invalid response.");}if(!response.ok)throw new Error(data.error||label);return data;}
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
+function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
 function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const room=useRoomContext();
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
  const remote=Array.from(room.remoteParticipants.values());
- const [sharing,setSharing]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState("");
+ const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState("");
+ const levelPulse=React.useRef(new Animated.Value(1)).current;
+ useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.07,duration:850,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:850,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
  const isHost=active.role==="host";
  useEffect(()=>{let alive=true;const load=async()=>{if(!user?.id||!user?.token)return;try{const r=await fetch("https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app/wallets/"+encodeURIComponent(user.id)+".json?auth="+encodeURIComponent(user.token));const d=await r.json().catch(()=>null);if(alive&&r.ok)setCoinBalance(Math.max(0,Number(d?.coinsBalance??d?.coins??0)||0));}catch(_){}};load();return()=>{alive=false;};},[user?.id,user?.token]);
  const shareBroadcast=async()=>{try{await Share.share({message:"Gen Video Live par Mobile Gaming LIVE chal rahi hai! Join karein: "+active.roomName+"\\nhttps://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share nahi ho saka.");}};
@@ -26,7 +29,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   const onData=(payload,participant)=>{const m=decode(payload);if(m?.type==="comment")setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:m.name||participant?.name||"Viewer",text:m.text||""}]);};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room]);
- const toggleMic=async()=>{try{await room.localParticipant.setMicrophoneEnabled(!micOn);setMicOn(v=>!v);}catch(e){Alert.alert("Microphone",e.message||"Mic change nahi hua.");}};
+
  const startShare=async()=>{
   setBusy(true);
   try{
@@ -40,15 +43,38 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
+ const hostName=isHost?(username||"Host"):(active.ownerName||"Host");
+ const hostImage=isHost?(profileImage||""):(active.profileImage||"");
+ const shownLevel=isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active.giftingLevel??1);
+ const shownScore=Number(isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active.giftScore??0))||0;
+ const nextScore=Math.max(1,Number(isHost?(user?.nextGiftLevelScore??100):(active.nextGiftLevelScore??100))||100);
+ const progress=Math.max(4,Math.min(100,shownScore/nextScore*100))+"%";
+ const viewerParticipants=remote.filter(p=>p.identity!==active.identity);
+
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
   <View style={{flex:1,backgroundColor:"#000",minHeight:0}}>
    {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
-   <View pointerEvents="box-none" style={{position:"absolute",top:7,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
-    <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{width:32,height:32,borderRadius:17,backgroundColor:"#000b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:23}}>×</Text></TouchableOpacity>
-    <View style={{flex:1}}><Text style={{color:"#fff",fontWeight:"900",fontSize:13,textShadowColor:"#000",textShadowRadius:8}}>MOBILE GAMING · {remote.length+1} connected</Text></View>
-    <Text style={{color:PINK,fontWeight:"900"}}>● LIVE</Text>
-    {isHost&&<TouchableOpacity onPress={toggleMic} style={{backgroundColor:micOn?"#276c56":"#8e203d",paddingHorizontal:10,paddingVertical:7,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{micOn?"MIC ON":"MIC OFF"}</Text></TouchableOpacity>}
-    {isHost&&<TouchableOpacity onPress={onEnd} style={{backgroundColor:"#8e203d",paddingHorizontal:10,paddingVertical:7,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>END</Text></TouchableOpacity>}
+   <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
+    <View style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#08080dcc",padding:7,borderRadius:15}}>
+     {hostImage.length>5?<Image source={{uri:hostImage}} style={{width:38,height:38,borderRadius:20,borderWidth:2,borderColor:"#e7b94b"}}/>:<View style={{width:38,height:38,borderRadius:20,backgroundColor:"#343447",borderWidth:2,borderColor:"#e7b94b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{hostName.slice(0,1).toUpperCase()}</Text></View>}
+     <View style={{flex:1,minWidth:0}}>
+      <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:12}}>{hostName}</Text>
+      <Animated.View style={{alignSelf:"flex-start",marginTop:3,transform:[{perspective:500},{scale:levelPulse},{rotateX:"-8deg"}]}}>
+       <View style={{paddingHorizontal:9,paddingVertical:5,borderRadius:9,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.9,shadowRadius:9,elevation:9}}>
+        <Text style={{color:"#ffe28a",fontSize:10,fontWeight:"900"}}>👑 GIFT LV {shownLevel} · SCORE {shownScore.toLocaleString("en-US")}</Text>
+        <View style={{height:4,backgroundColor:"#6d572b",borderRadius:4,marginTop:4,overflow:"hidden"}}><View style={{height:4,width:progress,backgroundColor:"#ffd45e",borderRadius:4}}/></View>
+       </View>
+      </Animated.View>
+     </View>
+    </View>
+    <View style={{alignItems:"flex-end",gap:5}}>
+     <Text style={{color:PINK,fontWeight:"900",backgroundColor:"#08080dcc",paddingHorizontal:9,paddingVertical:5,borderRadius:12}}>● LIVE</Text>
+     {isHost?<TouchableOpacity onPress={onEnd} style={{backgroundColor:"#a51f42",paddingHorizontal:14,paddingVertical:9,borderRadius:18,borderWidth:1,borderColor:"#ff7591"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>END</Text></TouchableOpacity>:<TouchableOpacity onPress={onLeave} style={{backgroundColor:"#08080dcc",paddingHorizontal:12,paddingVertical:8,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>LEAVE</Text></TouchableOpacity>}
+    </View>
+   </View>
+   <View pointerEvents="none" style={{position:"absolute",right:9,top:112,alignItems:"center",gap:7}}>
+    {viewerParticipants.slice(0,7).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:34,height:34,borderRadius:18,borderWidth:1.5,borderColor:"#e7b94b",backgroundColor:"#28283a",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{(p.name||meta.username||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
+    {viewerParticipants.length>7&&<Text style={{color:"#fff",backgroundColor:"#000b",fontSize:10,fontWeight:"900",padding:5,borderRadius:12}}>+{viewerParticipants.length-7}</Text>}
    </View>
    {isHost&&!sharing&&<View style={{position:"absolute",bottom:8,left:12,right:12}}><Button title={busy?"PLEASE WAIT...":"START SCREEN BROADCAST"} onPress={startShare} disabled={busy}/></View>}
   </View>
