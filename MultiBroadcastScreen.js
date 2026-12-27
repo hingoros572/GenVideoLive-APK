@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
+import LiveGiftingPage from "./LiveGiftingPage";
 
 const API="https://gen-live-background-api.vercel.app";
+const DATABASE_URL="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app";
 const PINK="#ff315f", BG="#10101a", CARD="#1c1c2b", MUTED="#aaaabd";
 function Button({title,onPress,color=PINK,disabled=false}) {
   return <TouchableOpacity disabled={disabled} onPress={onPress} style={{backgroundColor:disabled?"#555568":color,padding:12,borderRadius:12,alignItems:"center",opacity:disabled?0.65:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{title}</Text></TouchableOpacity>;
@@ -26,10 +28,12 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(active.role==="host");
   const [busy,setBusy]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState("");
   const [mutedAudio,setMutedAudio]=useState({});
+  const [coinBalance,setCoinBalance]=useState(0);
   const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
   const [heartBursts,setHeartBursts]=useState([]);
   const lastTap=React.useRef({}),heartId=React.useRef(0);
   const isHost=active.role==="host";
+  useEffect(()=>{let alive=true;const load=async()=>{if(!user?.id||!user?.token)return;try{const response=await fetch(`${DATABASE_URL}/wallets/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`,{headers:{"Cache-Control":"no-cache"}});const data=await response.json().catch(()=>null);if(response.ok&&alive)setCoinBalance(Math.max(0,Number(data?.coinsBalance??data?.coins??0)||0));}catch(_){}};load();return()=>{alive=false;};},[user?.id,user?.token]);
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
   const send=useCallback(async(message,identity)=>room.localParticipant.publishData(encode(message),{reliable:true,...(identity?{destinationIdentities:[identity]}:{})},"gvl-multi-broadcast"),[room]);
   const control=useCallback(async(identity,action,trackSid,trackKind)=>{
@@ -58,7 +62,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const showHearts=(identity)=>{const burst=Array.from({length:7},(_,i)=>({id:++heartId.current,identity,x:(i-3)*17,y:new Animated.Value(0),opacity:new Animated.Value(1)}));setHeartBursts(old=>[...old,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-95-(i%3)*20,duration:900,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:900,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(old=>old.filter(h=>!burst.some(b=>b.id===h.id))),950);};
   const onTileTap=(identity)=>{const now=Date.now();if(now-(lastTap.current[identity]||0)<300){lastTap.current[identity]=0;showHearts(identity);send({type:"live_heart"}).catch(()=>{});}else lastTap.current[identity]=now;};
   const toggleVolume=(participant)=>{const id=participant.identity;const next=!mutedAudio[id];const publication=participant.getTrackPublication(Track.Source.Microphone);const track=publication?.track;try{if(typeof track?.setVolume==="function")track.setVolume(next?0:1);else if(track&&"volume" in track)track.volume=next?0:1;}catch(_){}setMutedAudio(old=>({...old,[id]:next}));};
-  const sendGift=async(gift)=>{if(giftBusy)return;setGiftBusy(true);try{const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,10)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+(user?.token||""),"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Gift transaction abhi available nahi.");await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);setGiftOpen(false);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}finally{setGiftBusy(false);}};
+  const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
+  if(giftOpen)return <LiveGiftingPage onClose={()=>setGiftOpen(false)} coinBalance={coinBalance} initialGift="rose" onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Wallet se coins add karein.")} onSend={sendGift}/>;
   const accept=async(item)=>{
     setBusy(true);
     try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));}
@@ -126,7 +131,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     </View>
     <ScrollView contentContainerStyle={{paddingHorizontal:10,paddingBottom:10}}>
       {!!giftNotice&&<View style={{alignSelf:"center",backgroundColor:"#6b285c",paddingHorizontal:13,paddingVertical:7,borderRadius:18,marginBottom:5}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{giftNotice}</Text></View>}
-      {giftOpen&&<View style={{backgroundColor:"#21172d",borderRadius:12,padding:9,marginBottom:8,borderWidth:1,borderColor:"#70418b"}}><Text style={{color:"#fff",fontWeight:"900",marginBottom:7}}>Send a LIVE gift</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[{id:"rose",name:"Rose",coins:10,emoji:"🌹"},{id:"heart",name:"Heart",coins:50,emoji:"❤️"},{id:"crown",name:"Crown",coins:199,emoji:"👑"},{id:"rocket",name:"Rocket",coins:999,emoji:"🚀"}].map(g=><TouchableOpacity key={g.id} disabled={giftBusy} onPress={()=>sendGift(g)} style={{width:"23.5%",backgroundColor:"#352743",borderRadius:9,paddingVertical:7,alignItems:"center"}}><Text style={{fontSize:21}}>{g.emoji}</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"800"}}>{g.name}</Text><Text style={{color:"#e7b94b",fontSize:8}}>{g.coins} coins</Text></TouchableOpacity>)}</View>{giftBusy&&<ActivityIndicator color={PINK} style={{marginTop:6}}/>}</View>}
+
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
         {renderTile(room.localParticipant,hostRef,username||"Host",true)}
         {remoteParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
