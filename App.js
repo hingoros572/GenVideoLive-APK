@@ -2682,9 +2682,9 @@ function AppContent() {
         const anchor=position==="top"?"north_east":position==="middle"?"south_east":"south_west";
         const x=position==="top"?26:24;
         const y=position==="top"?28:26;
-        const shadowBrand="l_text:Arial_23_bold:"+brandText+",co_11111B, g_center";
+        const shadowBrand="l_text:Arial_23_bold:"+brandText+",co_11111B,g_center";
         const shadowHandle="l_text:Arial_18_bold:"+handleText+",co_11111B,g_center";
-        const faceBrand="l_text:Arial_23_bold:"+brandText+",co_FF4FC8, g_center";
+        const faceBrand="l_text:Arial_23_bold:"+brandText+",co_FF4FC8,g_center";
         const faceHandle="l_text:Arial_18_bold:"+handleText+",co_FFFFFF,g_center";
         const layer=(value,offsetX,offsetY)=>
           value+"/fl_layer_apply,g_"+anchor+",x_"+(x+offsetX)+",y_"+(y+offsetY)+","+timing;
