@@ -122,6 +122,10 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     </View>;
   };
   const hostRef=localVideo;
+  const shownLevel = isHost ? (user?.giftingLevel ?? user?.giftLevel ?? user?.receiverLevel ?? 1) : (active.giftingLevel ?? 1);
+  const shownScore = Number(isHost ? (user?.giftScore ?? user?.giftingScore ?? user?.receiverScore ?? 0) : (active.giftScore ?? 0)) || 0;
+  const shownNextLevelScore = Math.max(1, Number(isHost ? (user?.nextGiftLevelScore ?? 100) : (active.nextGiftLevelScore ?? 100)) || 100);
+  const levelProgressWidth = Math.max(4, Math.min(100, (shownScore / shownNextLevelScore) * 100)) + "%";
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:BG}} behavior={Platform.OS==="ios"?"padding":"height"}>
     <View style={{paddingTop:9,paddingHorizontal:10,paddingBottom:10}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:8,marginBottom:8}}>
@@ -135,8 +139,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
             <Text numberOfLines={1} style={{color:"#fff",fontSize:12,fontWeight:"900"}}>{isHost?(username||"Host"):(active.ownerName||"Host")}</Text>
             <Animated.View style={{alignSelf:"flex-start",marginTop:4,transform:[{perspective:500},{scale:levelPulse},{rotateX:"-7deg"}]}}>
               <View style={{paddingHorizontal:8,paddingVertical:4,borderRadius:8,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.75,shadowRadius:7,elevation:7}}>
-                <Text style={{color:"#ffe28a",fontSize:9,fontWeight:"900"}}>✦ LV {isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active.giftingLevel??1)}  ·  SCORE {isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active.giftScore??0)}</Text>
-                <View style={{height:3,backgroundColor:"#6d572b",borderRadius:3,marginTop:3,overflow:"hidden"}}><View style={{height:3,width:Math.max(4,Math.min(100,((Number(isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active.giftScore??0)) / Math.max(1,Number(isHost?(user?.nextGiftLevelScore??100):(active.nextGiftLevelScore??100))))*100))+"%",backgroundColor:"#ffd45e",borderRadius:3}}/></View>
+                <Text style={{color:"#ffe28a",fontSize:9,fontWeight:"900"}}>✦ LV {shownLevel}  ·  SCORE {shownScore}</Text>
+                <View style={{height:3,backgroundColor:"#6d572b",borderRadius:3,marginTop:3,overflow:"hidden"}}><View style={{height:3,width:levelProgressWidth,backgroundColor:"#ffd45e",borderRadius:3}}/></View>
               </View>
             </Animated.View>
           </View>
