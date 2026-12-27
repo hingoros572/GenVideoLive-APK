@@ -123,7 +123,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const hostRef=localVideo;
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:BG}} behavior={Platform.OS==="ios"?"padding":"height"}>
     <View style={{paddingTop:9,paddingHorizontal:10,paddingBottom:10}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-start",gap:8,marginBottom:8}}>
         <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{width:27,height:27,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25}}>×</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:29,height:27,borderRadius:9,backgroundColor:"#29293b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:21,fontWeight:"900",lineHeight:24}}>⋮</Text></TouchableOpacity>
       </View>
