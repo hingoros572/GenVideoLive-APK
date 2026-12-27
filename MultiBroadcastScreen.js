@@ -113,7 +113,9 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       {isHost&&!local&&guest&&<View style={{position:"absolute",right:3,bottom:35,flexDirection:"row",gap:3}}>
         <TouchableOpacity onPress={()=>toggleRemote(participant,"audio")} style={{backgroundColor:"#343447dd",padding:3,borderRadius:4}}><Text style={{color:"#fff",fontSize:8}}>Mic</Text></TouchableOpacity>
         <TouchableOpacity onPress={()=>toggleRemote(participant,"video")} style={{backgroundColor:"#343447dd",padding:3,borderRadius:4}}><Text style={{color:"#fff",fontSize:8}}>Cam</Text></TouchableOpacity>
+        <TouchableOpacity onPress={()=>remove(participant)} style={{backgroundColor:"#8e203ddd",padding:3,borderRadius:4}}><Text style={{color:"#fff",fontSize:8}}>×</Text></TouchableOpacity>
       </View>}
+      {isHost&&!local&&!guest&&<TouchableOpacity onPress={()=>send({type:"invite",name:username||"Host"},participant.identity).catch(()=>{})} style={{position:"absolute",right:3,bottom:35,backgroundColor:"#3d2a53ee",paddingHorizontal:5,paddingVertical:4,borderRadius:5}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>Invite</Text></TouchableOpacity>}
     </View>;
   };
   const hostRef=localVideo;
