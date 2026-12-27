@@ -5083,6 +5083,15 @@ function AppContent() {
           </View>
         </View>
         <View style={styles.card}>
+          <Text style={styles.sectionTitle}>✉️ Contact Us</Text>
+          <Text style={styles.helpText}>Gen Video Live team se email ke zariye rabta karein.</Text>
+          <TouchableOpacity onPress={()=>Linking.openURL("mailto:payments@genvideolive.online?subject=Gen%20Video%20Live%20Support").catch(()=>RNAlert.alert("Contact Us","Email app open nahi ho saki."))} style={{marginTop:10,padding:13,borderRadius:11,backgroundColor:C.card2,flexDirection:"row",alignItems:"center"}}>
+            <Text style={{fontSize:20,marginRight:10}}>📧</Text>
+            <Text style={{color:C.magenta,fontWeight:"900",flex:1}}>payments@genvideolive.online</Text>
+            <Text style={{color:C.gray,fontSize:18}}>›</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.card}>
           <Text style={styles.sectionTitle} translate>📩 Submit a complaint / report</Text>
           <Text style={styles.fieldLabel} translate>Report type</Text>
           {["Low-quality video","Reported video review","Copyright music/audio","Unsafe content","Other support complaint"].map(item=>(
