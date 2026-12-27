@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Share, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import LiveGiftingPage from "./LiveGiftingPage";
@@ -95,6 +95,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const request=async()=>{try{await send({type:"join_request",name:username||"Viewer"});Alert.alert("Request sent","Host ko guest banne ki request bhej di gayi hai.");}catch(e){Alert.alert("Request",e.message||"Request nahi bheji ja saki.");}};
   const acceptInvite=async()=>{if(!invite)return;try{await send({type:"invite_accepted",name:username||"Guest"},invite.identity);setInvite(null);}catch(e){Alert.alert("Invite",e.message||"Invite accept nahi hua.");}};
   const postComment=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
+  const shareBroadcast=async()=>{try{await Share.share({message:"Gen Video Live par live broadcast chal raha hai! App mein Multi Broadcast join karein. Broadcast code: "+active.roomName+"\nhttps://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Broadcast share nahi ho saka.");}};
   const renderTile=(participant,ref,label,local=false)=>{
     const meta=parseMeta(participant?.metadata),guest=meta.role==="multi-guest"||meta.role==="guest";
     const mic=participant?.getTrackPublication(Track.Source.Microphone),cam=participant?.getTrackPublication(Track.Source.Camera);
@@ -146,7 +147,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
         </View>
         <View style={{flex:0.9,alignItems:"flex-end",justifyContent:"center"}}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
-            {remoteParticipants.slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
+            {remoteParticipants.filter(p=>parseMeta(p.metadata).role!=="host").slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
             {remoteParticipants.length>4&&<View style={{marginLeft:3,paddingHorizontal:4,paddingVertical:3,borderRadius:8,backgroundColor:"#343447"}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>+{remoteParticipants.length-4}</Text></View>}
           </View>
           <Text style={{color:MUTED,fontSize:8,marginTop:4}}>{remoteParticipants.length} viewers</Text>
@@ -171,20 +172,23 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       {isHost&&pending.length>0&&<View style={{backgroundColor:CARD,borderRadius:12,padding:10,gap:7,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Guest requests</Text>{pending.map(item=><View key={item.identity} style={{flexDirection:"row",alignItems:"center",gap:8}}><Text style={{color:"#fff",flex:1}}>{item.name}</Text><TouchableOpacity onPress={()=>accept(item)} disabled={busy} style={{backgroundColor:PINK,padding:8,borderRadius:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Accept</Text></TouchableOpacity></View>)}</View>}
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
-      <View style={{marginTop:7,backgroundColor:CARD,borderRadius:12,padding:9}}>
-        <Text style={{color:"#fff",fontWeight:"900",marginBottom:6}}>Live comments</Text>
-        {messages.slice(-8).map(m=><Text key={String(m.id)} style={{color:"#eee",fontSize:12,marginBottom:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}
-        <View style={{flexDirection:"row",gap:7,marginTop:6,alignItems:"center"}}><TextInput value={comment} onChangeText={setComment} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#10101a",borderRadius:20,paddingHorizontal:12,minHeight:42}}/><TouchableOpacity onPress={()=>setGiftOpen(true)} style={{width:42,height:42,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:21}}>🎁</Text></TouchableOpacity><TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,paddingHorizontal:13,paddingVertical:11,borderRadius:20}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity></View>
-      </View>
-      {giftOpen&&<LiveGiftingPage embedded onClose={()=>setGiftOpen(false)} coinBalance={coinBalance} initialGift="rose" recipientProfile={{name:active.role==="host"?(username||"Host"):(active.ownerName||"Host"),image:active.role==="host"?(profileImage||""):(active.profileImage||""),level:user?.giftingLevel??user?.giftLevel??user?.receiverLevel,score:user?.giftScore??user?.giftingScore??user?.receiverScore,nextLevelScore:user?.nextGiftLevelScore}} onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Wallet se coins add karein.")} onSend={sendGift}/>}
     </ScrollView>
+    {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
+    <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
+        <TextInput value={comment} onChangeText={setComment} onSubmitEditing={postComment} returnKeyType="send" blurOnSubmit={false} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,minHeight:41,maxHeight:80}}/>
+        <TouchableOpacity onPress={()=>setGiftOpen(v=>!v)} style={{width:41,height:41,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>🎁</Text></TouchableOpacity>
+        <TouchableOpacity onPress={shareBroadcast} style={{width:41,height:41,borderRadius:21,backgroundColor:"#303d5b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#fff"}}>↗</Text></TouchableOpacity>
+      </View>
+    </View>
+    {giftOpen&&<View style={{position:"absolute",left:8,right:8,bottom:58,maxHeight:470}}><LiveGiftingPage embedded onClose={()=>setGiftOpen(false)} coinBalance={coinBalance} initialGift="rose" recipientProfile={{name:active.role==="host"?(username||"Host"):(active.ownerName||"Host"),image:active.role==="host"?(profileImage||""):(active.profileImage||""),level:active.giftingLevel??user?.giftingLevel??user?.giftLevel??user?.receiverLevel,score:active.giftScore??user?.giftScore??user?.giftingScore??user?.receiverScore,nextLevelScore:active.nextGiftLevelScore??user?.nextGiftLevelScore}} onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Wallet se coins add karein.")} onSend={sendGift}/></View>}
   </KeyboardAvoidingView>;
 }
 export default function MultiBroadcastScreen({user,username,profileImage,onBack,initialSession=null}) {
   const [active,setActive]=useState(null),[loading,setLoading]=useState(false),[connected,setConnected]=useState(false);
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
   const getToken=async(role,roomName)=>{
-    const response=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role,roomName,broadcastType:"multi-broadcast",displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||""})});
+    const response=await fetch(API+"/api/live/token",{method:"POST",headers,body:JSON.stringify({role,roomName,broadcastType:"multi-broadcast",displayName:username||"User",ownerName:username||"Creator",profileImage:profileImage||"",giftingLevel:user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1,giftScore:user?.giftScore??user?.giftingScore??user?.receiverScore??0,nextGiftLevelScore:user?.nextGiftLevelScore??100})});
     return jsonResponse(response,"Multi Broadcast token nahi mila.");
   };
   const start=async()=>{
