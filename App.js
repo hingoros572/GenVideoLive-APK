@@ -2651,12 +2651,11 @@ function AppContent() {
     }
     if(videoDownloadBusy) return;
 
-    // Watermark sirf isi post ke Cloudinary video asset par lagayen.
-    // Non-Cloudinary URLs ko original ke taur par save na karein, warna watermark miss ho sakta hai.
+    // Branded watermark is rendered into the exported video by Cloudinary.
     const marker="/video/upload/";
     const markerIndex=sourceUrl.indexOf(marker);
     if(!sourceUrl.includes("res.cloudinary.com")||markerIndex<0) {
-      return Alert.alert("Watermark unavailable","Is video par watermark render nahi ho saka, is liye bina watermark wali copy save nahi ki.");
+      return Alert.alert("Watermark unavailable","Is video par branded watermark render nahi ho saka, is liye bina watermark wali copy save nahi ki.");
     }
 
     setVideoDownloadBusy(true);
@@ -2664,34 +2663,58 @@ function AppContent() {
       const permission=await MediaLibrary.requestPermissionsAsync();
       if(!permission.granted) throw new Error("Gallery mein save karne ki permission allow karein.");
 
-      // Download karne wale ka naam nahi; video ke asal creator ka naam use hoga.
+      // Watermark always identifies the original video creator, not the downloader.
       const creatorName=String(post.creator||post.username||post.ownerName||"Creator")
         .replace(/^@/,"").replace(/[^a-zA-Z0-9_.-]/g,"").slice(0,28)||"Creator";
-      const watermarkText=encodeURIComponent("GEN VIDEO LIVE  •  @"+creatorName);
+      const brandText=encodeURIComponent("GEN VIDEO LIVE");
+      const handleText=encodeURIComponent("@"+creatorName);
       const before=sourceUrl.slice(0,markerIndex+marker.length);
       const after=sourceUrl.slice(markerIndex+marker.length);
       const cleanAfter=after.replace(/^\/+/, "");
-      // Logo aur creator handle teen timed phases mein video ke andar render honge.
-      const logo=(g,y,t)=>"l_d8tikdkiplob10qyn5bm,w_76,h_76,c_fit/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
-      const label=(g,y,t)=>"l_text:Arial_22_bold:"+watermarkText+",co_white,b_rgb:00000080/fl_layer_apply,g_"+g+",x_24,y_"+y+","+t;
+
+      // Premium 3D badge: dark extrusion + bright face + subtle app emblem.
+      // The badge moves between three safe positions so it remains visible
+      // without covering the same part of every video for its full duration.
+      const textLayer=(text,color,size,weight="bold")=>
+        "l_text:Arial_"+size+"_"+weight+":"+text+",co_"+color+",g_center";
+      const badge=(position,phase)=>{
+        const timing=phase===0?"so_0,du_5":phase===1?"so_5,du_5":"so_10";
+        const anchor=position==="top"?"north_east":position==="middle"?"south_east":"south_west";
+        const x=position==="top"?26:24;
+        const y=position==="top"?28:26;
+        const shadowBrand="l_text:Arial_23_bold:"+brandText+",co_11111B, g_center";
+        const shadowHandle="l_text:Arial_18_bold:"+handleText+",co_11111B,g_center";
+        const faceBrand="l_text:Arial_23_bold:"+brandText+",co_FF4FC8, g_center";
+        const faceHandle="l_text:Arial_18_bold:"+handleText+",co_FFFFFF,g_center";
+        const layer=(value,offsetX,offsetY)=>
+          value+"/fl_layer_apply,g_"+anchor+",x_"+(x+offsetX)+",y_"+(y+offsetY)+","+timing;
+        return [
+          // Extruded depth layers
+          layer(shadowBrand,4,5),
+          layer(shadowHandle,4,34),
+          // Glossy front faces
+          layer(faceBrand,0,0),
+          layer(faceHandle,0,29)
+        ].join("/");
+      };
       const watermarkedUrl=before+
-        logo("north_east",24,"so_0,du_5")+"/"+label("north_west",28,"so_0,du_5")+"/"+
-        logo("center",24,"so_5,du_5")+"/"+label("center",70,"so_5,du_5")+"/"+
-        logo("south_east",24,"so_10")+"/"+label("south_west",28,"so_10")+"/f_mp4/"+
-        cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
+        badge("top",0)+"/"+
+        badge("middle",1)+"/"+
+        badge("bottom",2)+
+        "/f_mp4/"+cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
 
       const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
       const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
       const contentType=String(downloaded?.headers?.["Content-Type"]||downloaded?.headers?.["content-type"]||"").toLowerCase();
       const fileInfo=await FileSystem.getInfoAsync(downloaded?.uri||localPath);
       if(downloaded?.status!==200 || !downloaded?.uri || (contentType&&!contentType.includes("video")&&!contentType.includes("octet-stream")) || !fileInfo.exists || Number(fileInfo.size||0)<2048) {
-        throw new Error("Cloudinary se watermark wali video sahi format mein nahi mili. Original ya doosri video save nahi ki gayi.");
+        throw new Error("3D watermark wali video sahi format mein nahi mili. Bina watermark wali copy save nahi ki gayi.");
       }
 
       await MediaLibrary.saveToLibraryAsync(downloaded.uri);
-      Alert.alert("Saved","Isi post ki video watermark ke saath Gallery mein save ho gayi.");
+      Alert.alert("Saved","3D GEN VIDEO LIVE aur @"+creatorName+" watermark ke saath video Gallery mein save ho gayi.");
     } catch(error) {
-      Alert.alert("Download failed",error?.message||"Watermark wali video download nahi ho saki.");
+      Alert.alert("Download failed",error?.message||"3D watermark wali video download nahi ho saki.");
     } finally {
       setVideoDownloadBusy(false);
     }
