@@ -2672,36 +2672,27 @@ function AppContent() {
       const after=sourceUrl.slice(markerIndex+marker.length);
       const cleanAfter=after.replace(/^\/+/, "");
 
-      // Premium 3D badge: dark extrusion + bright face + subtle app emblem.
-      // The badge moves between three safe positions so it remains visible
-      // without covering the same part of every video for its full duration.
-      const textLayer=(text,color,size,weight="bold")=>
-        "l_text:Arial_"+size+"_"+weight+":"+text+",co_"+color+",g_center";
+      // TikTok-style subtle watermark: compact, translucent two-line text.
+      // No large badge, no long strip, and no heavy 3D extrusion.
       const badge=(position,phase)=>{
         const timing=phase===0?"so_0,du_5":phase===1?"so_5,du_5":"so_10";
         const anchor=position==="top"?"north_east":position==="middle"?"south_east":"south_west";
-        const x=position==="top"?26:24;
-        const y=position==="top"?28:26;
-        const shadowBrand="l_text:Arial_23_bold:"+brandText+",co_11111B,g_center";
-        const shadowHandle="l_text:Arial_18_bold:"+handleText+",co_11111B,g_center";
-        const faceBrand="l_text:Arial_23_bold:"+brandText+",co_FF4FC8,g_center";
-        const faceHandle="l_text:Arial_18_bold:"+handleText+",co_FFFFFF,g_center";
-        const layer=(value,offsetX,offsetY)=>
-          value+"/fl_layer_apply,g_"+anchor+",x_"+(x+offsetX)+",y_"+(y+offsetY)+","+timing;
+        const x=position==="top"?22:20;
+        const y=position==="top"?24:22;
+        const brandLayer="l_text:Arial_16_bold:"+brandText+",co_FFFFFF";
+        const handleLayer="l_text:Arial_12_bold:"+encodeURIComponent("/ @"+creatorName)+",co_FFFFFF";
+        const apply=(value,offsetY)=>
+          value+"/fl_layer_apply,g_"+anchor+",x_"+x+",y_"+(y+offsetY)+",o_48,"+timing;
         return [
-          // Extruded depth layers
-          layer(shadowBrand,4,5),
-          layer(shadowHandle,4,34),
-          // Glossy front faces
-          layer(faceBrand,0,0),
-          layer(faceHandle,0,29)
+          apply(brandLayer,0),
+          apply(handleLayer,19)
         ].join("/");
       };
       const watermarkedUrl=before+
         badge("top",0)+"/"+
         badge("middle",1)+"/"+
         badge("bottom",2)+
-        "/f_mp4/"+cleanAfter.replace(/\.(mov|m4v|webm)(\?.*)?$/i,".mp4");
+        "/f_mp4/"+cleanAfter.replace(/\\.(mov|m4v|webm)(\\?.*)?$/i,".mp4");
 
       const localPath=`${FileSystem.cacheDirectory}gen-live-watermarked-${String(post.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,"")}-${Date.now()}.mp4`;
       const downloaded=await FileSystem.downloadAsync(watermarkedUrl,localPath);
