@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import LiveGiftingPage from "./LiveGiftingPage";
@@ -30,6 +30,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [mutedAudio,setMutedAudio]=useState({});
   const [coinBalance,setCoinBalance]=useState(0);
   const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
+  const [menuOpen,setMenuOpen]=useState(false);
   const [heartBursts,setHeartBursts]=useState([]);
   const lastTap=React.useRef({}),heartId=React.useRef(0);
   const isHost=active.role==="host";
@@ -123,29 +124,31 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     <View style={{paddingTop:12,paddingHorizontal:12,paddingBottom:9,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
       <TouchableOpacity onPress={isHost?onEnd:onLeave}><Text style={{color:"#fff",fontSize:27}}>×</Text></TouchableOpacity>
       <View style={{flex:1,marginLeft:10}}><Text style={{color:"#fff",fontSize:17,fontWeight:"900"}}>MULTI BROADCAST</Text><Text style={{color:MUTED,fontSize:10}}>12 seats · 1 Host + 11 Guests</Text></View>
-      <Text style={{color:PINK,fontWeight:"900"}}>● LIVE</Text>
+      <Text style={{color:PINK,fontWeight:"900",marginRight:12}}>● LIVE</Text>
+      <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:34,height:34,borderRadius:17,backgroundColor:"#29293b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25,fontWeight:"900",lineHeight:27}}>⋮</Text></TouchableOpacity>
     </View>
-    <View style={{paddingHorizontal:12,flexDirection:"row",gap:7,marginBottom:6}}>
-      <View style={{flex:1}}><Button title={micOn?"🎙 Mic ON":"🔇 Mic OFF"} color={micOn?"#276c56":"#555568"} onPress={()=>toggleLocal("audio")}/></View>
-      <View style={{flex:1}}><Button title={cameraOn?"📷 Camera ON":"🚫 Camera OFF"} color={cameraOn?"#276c56":"#555568"} onPress={()=>toggleLocal("video")}/></View>
-      <View style={{flex:1}}><Button title="🎁 Gifts" color="#70418b" onPress={()=>setGiftOpen(v=>!v)}/></View>
-      {isHost&&<View style={{flex:0.8}}><Button title="End" color="#8e203d" onPress={onEnd}/></View>}
-    </View>
+    {menuOpen&&<View style={{marginHorizontal:12,marginBottom:8,padding:10,borderRadius:13,backgroundColor:"#25253a",borderWidth:1,borderColor:"#45455d",gap:8}}>
+      <View style={{flexDirection:"row",gap:8}}><View style={{flex:1}}><Button title={micOn?"🎙 Mic ON":"🔇 Mic OFF"} color={micOn?"#276c56":"#555568"} onPress={()=>toggleLocal("audio")}/></View><View style={{flex:1}}><Button title={cameraOn?"📷 Camera ON":"🚫 Camera OFF"} color={cameraOn?"#276c56":"#555568"} onPress={()=>toggleLocal("video")}/></View></View>
+      {isHost&&<Button title="End Broadcast" color="#8e203d" onPress={()=>{setMenuOpen(false);onEnd();}}/>}
+      {!isHost&&<Button title="Leave Broadcast" color="#555568" onPress={()=>{setMenuOpen(false);onLeave();}}/>}
+    </View>}
     <ScrollView contentContainerStyle={{paddingHorizontal:10,paddingBottom:10}}>
       {!!giftNotice&&<View style={{alignSelf:"center",backgroundColor:"#6b285c",paddingHorizontal:13,paddingVertical:7,borderRadius:18,marginBottom:5}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{giftNotice}</Text></View>}
 
+      <ImageBackground source={require("./assets/icon.png")} resizeMode="cover" imageStyle={{opacity:0.22,borderRadius:16}} style={{borderRadius:16,overflow:"hidden",padding:8,backgroundColor:BG}}>
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
         {renderTile(room.localParticipant,hostRef,username||"Host",true)}
         {remoteParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
         {Array.from({length:Math.max(0,11-remoteParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
       </View>
+      </ImageBackground>
       {isHost&&pending.length>0&&<View style={{backgroundColor:CARD,borderRadius:12,padding:10,gap:7,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Guest requests</Text>{pending.map(item=><View key={item.identity} style={{flexDirection:"row",alignItems:"center",gap:8}}><Text style={{color:"#fff",flex:1}}>{item.name}</Text><TouchableOpacity onPress={()=>accept(item)} disabled={busy} style={{backgroundColor:PINK,padding:8,borderRadius:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Accept</Text></TouchableOpacity></View>)}</View>}
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
       <View style={{marginTop:7,backgroundColor:CARD,borderRadius:12,padding:9}}>
         <Text style={{color:"#fff",fontWeight:"900",marginBottom:6}}>Live comments</Text>
         {messages.slice(-8).map(m=><Text key={String(m.id)} style={{color:"#eee",fontSize:12,marginBottom:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}
-        <View style={{flexDirection:"row",gap:7,marginTop:6}}><TextInput value={comment} onChangeText={setComment} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#10101a",borderRadius:20,paddingHorizontal:12}}/><TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,padding:10,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity></View>
+        <View style={{flexDirection:"row",gap:7,marginTop:6,alignItems:"center"}}><TextInput value={comment} onChangeText={setComment} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#10101a",borderRadius:20,paddingHorizontal:12,minHeight:42}}/><TouchableOpacity onPress={()=>setGiftOpen(true)} style={{width:42,height:42,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:21}}>🎁</Text></TouchableOpacity><TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,paddingHorizontal:13,paddingVertical:11,borderRadius:20}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity></View>
       </View>
     </ScrollView>
   </KeyboardAvoidingView>;
