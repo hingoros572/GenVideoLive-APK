@@ -46,10 +46,14 @@ const AI_TRANSCRIBE_API_URL = "https://gen-live-background-api.vercel.app/api/tr
 const AI_ANALYZE_API_URL = "https://gen-live-background-api.vercel.app/api/analyze";
 const AUDIO_UPLOAD_PRESET = "gen_video_live_audio";
 const GEN_VIDEO_SHARE_DOMAIN = "https://genvideolive.online";
-function getGenVideoShareUrl(type, id) {
+function getGenVideoShareUrl(type, id, username = "") {
   const safeType = ["video", "story", "profile"].includes(String(type)) ? String(type) : "video";
   const safeId = String(id || "").trim();
   if (!safeId || safeId.length > 256) return "";
+  if (safeType === "profile") {
+    const slug = String(username || "creator").trim().replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "creator";
+    return GEN_VIDEO_SHARE_DOMAIN + "/@" + encodeURIComponent(slug) + "?uid=" + encodeURIComponent(safeId);
+  }
   return GEN_VIDEO_SHARE_DOMAIN + "/" + safeType + "/" + encodeURIComponent(safeId);
 }
 
@@ -2583,8 +2587,13 @@ function AppContent() {
         if(parsed.hostname.toLowerCase()!=="genvideolive.online") return;
         const videoMatch=parsed.pathname.match(/^\/video\/([^/]+)\/?$/);
         const profileMatch=parsed.pathname.match(/^\/profile\/([A-Za-z0-9_-]{1,128})\/?$/);
+        const usernameProfileMatch=parsed.pathname.match(/^\/@([A-Za-z0-9._-]{1,40})\/?$/);
         if(videoMatch) setPendingSharedVideoId(decodeURIComponent(videoMatch[1]));
         if(profileMatch) setPendingSharedProfileId(decodeURIComponent(profileMatch[1]));
+        if(usernameProfileMatch) {
+          const stableUid=parsed.searchParams.get("uid");
+          if(stableUid && /^[A-Za-z0-9_-]{1,128}$/.test(stableUid)) setPendingSharedProfileId(stableUid);
+        }
       } catch(error) {
         console.log("SHARE LINK:",error?.message||error);
       }
@@ -6740,7 +6749,7 @@ function AppContent() {
           <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
             <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
             <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
-            <TouchableOpacity onPress={()=>{const link=getGenVideoShareUrl("profile",selectedProfileId);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
+            <TouchableOpacity onPress={()=>{const link=getGenVideoShareUrl("profile",selectedProfileId,shownUsername);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
           </View>
           {shownProfile.coverVideoUrl?<Video source={{uri:shownProfile.coverVideoUrl}} style={{width:"100%",height:118}} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>:shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
           <View style={{paddingHorizontal:18,paddingTop:18}}>
@@ -6864,7 +6873,7 @@ function AppContent() {
                 </TouchableOpacity>
               </>
             )}
-            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{const link=getGenVideoShareUrl("profile",user?.id);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.profileActionButton,styles.profileActionButtonRed]} onPress={()=>{const link=getGenVideoShareUrl("profile",user?.id,shownUsername);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={styles.profileActionText} translate>Share Profile</Text></TouchableOpacity>
           </View>
         </View>
 
