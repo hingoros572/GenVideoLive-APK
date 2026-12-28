@@ -56,12 +56,12 @@ function FloatingLiveEvent({item}) {
         <Text style={{color:item.kind==="join"?"#65efb5":"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.kind==="join"?" joined":""}</Text>
         {!!item.text&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"600"}}>{item.text}</Text>}
       </View>
-      {item.kind==="gift"&&<Text style={{fontSize:18,marginLeft:5}}>🎁</Text>}
+      {item.kind==="gift"&&<Text style={{fontSize:22,marginLeft:5}}>{item.emoji||"🎁"}</Text>}
     </View>
   </Animated.View>;
 }
 
-function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,onLeave}) {
+function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,onLeave,embedded=false}) {
   const tracks=useTracks([Track.Source.Camera]);
   const room=useRoomContext();
   const [coinBalance,setCoinBalance]=useState(0);
@@ -194,7 +194,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
       if(message.type==="live_heart") burstHearts();
       if(message.type==="live_comment") {const name=message.name||participant.name||"Viewer";const text=message.text||"";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
       if(message.type==="live_join") pushFloating({kind:"join",name:message.name||participant.name||"Viewer",image:message.image||""});
-      if(message.type==="live_gift") {const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name:sender,text:"sent "+gift,image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
+      if(message.type==="live_gift") {const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name:sender,text:"sent "+gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
     };
     room.on(RoomEvent.DataReceived,handler);
     return()=>{room.off(RoomEvent.DataReceived,handler);};
@@ -232,32 +232,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const sendGift=async(gift)=>{try{await send({type:"live_gift",name:displayName||"Viewer",gift});setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift+" 🎁"}]);setGiftNotice("You sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}catch(e){Alert.alert("Gift",e.message||"Gift send nahi hua.");}};
   const fullTile=(ref,label,avatarUri="",mirror=false)=> <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,backgroundColor:"#08080d",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:avatarUri?.length>5?<Image source={{uri:avatarUri}} style={{width:154,height:154,borderRadius:77,borderWidth:3,borderColor:"#e7b94b"}}/>:<View style={{width:154,height:154,borderRadius:77,backgroundColor:"#29293b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:58,fontWeight:"900"}}>{(label||"U").slice(0,1).toUpperCase()}</Text></View>}</View>;
   const miniTile=(ref,label,avatarUri="",mirror=false)=> <View style={{width:112,height:154,borderRadius:14,overflow:"hidden",borderWidth:1.5,borderColor:"#fff",backgroundColor:"#171721",alignItems:"center",justifyContent:"center"}}>{ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover" mirror={mirror}/>:avatarUri?.length>5?<Image source={{uri:avatarUri}} style={{width:"100%",height:"100%"}} resizeMode="cover"/>:<Text style={{color:"#fff",fontSize:28,fontWeight:"900"}}>{(label||"U").slice(0,1).toUpperCase()}</Text>}<Text style={{position:"absolute",bottom:5,left:6,color:"#fff",fontSize:11,fontWeight:"900",backgroundColor:"#0009",paddingHorizontal:5,borderRadius:5}}>{label}</Text></View>;
-  if(giftPanelOpen) return <LiveGiftingPage
-    onClose={()=>setGiftPanelOpen(false)}
-    coinBalance={coinBalance}
-    initialGift="rose"
-    onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Google Play coin purchase abhi integrate nahi hui.")}
-    onSend={async(gift)=>{
-      if(!user?.token||!active?.roomName) throw new Error("Live session ya login token available nahi.");
-      const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");
-      const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{
-        method:"POST",
-        headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},
-        body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})
-      });
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok||data.success!==true) throw new Error(data.error||"Secure gift transaction abhi available nahi.");
-      setCoinBalance(Math.max(0,Number(data.senderBalance)||0));
-      const giftMessage={type:"live_gift",name:displayName||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId};
-      try{await send(giftMessage);}catch(_){}
-      setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift.name+" 🎁"}]);
-      setGiftNotice("You sent "+gift.name);
-      giftScale.setValue(0.55);
-      Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();
-      setTimeout(()=>setGiftNotice(""),2600);
-      return {success:true};
-    }}
-  />;
+;
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
     {isHost?fullTile(localVideo,displayName||"Host",profileImage||"",frontFacing):fullTile(hostRemote,active.ownerName||"Host",parseMeta(hostRemote?.participant?.metadata).profileImage||active.profileImage||"")}
     <TouchableOpacity activeOpacity={1} onPress={handleVideoTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
@@ -338,13 +313,6 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
       </ScrollView>
     </View>}
     <View style={{position:"absolute",left:10,right:10,bottom:15,gap:9}}>
-      {!isHost&&giftPanelOpen&&<View style={{backgroundColor:"#171321f2",borderWidth:1,borderColor:"#b34bda",borderRadius:16,padding:10,gap:9}}>
-        <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Gifts</Text><Text style={{color:GOLD,fontWeight:"900"}}>🪙 Coins</Text></View>
-        <View style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
-          {[[ "🌹","Rose","10"],["❤️","Heart","50"],["🐰","Bunny","99"],["👑","Crown","199"],["🏎️","Car","499"],["🚀","Rocket","999"],["🏰","Castle","4,999"],["👑","King / VIP","9,999"]].map(g=><TouchableOpacity key={g[1]} onPress={()=>setSelectedGift(g[1])} style={{width:"23%",minHeight:62,backgroundColor:selectedGift===g[1]?"#55205c":"#292438",borderWidth:selectedGift===g[1]?1.5:1,borderColor:selectedGift===g[1]?PINK:"#494158",borderRadius:10,alignItems:"center",justifyContent:"center",padding:4}}><Text style={{fontSize:20}}>{g[0]}</Text><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>{g[1]}</Text><Text style={{color:GOLD,fontSize:9}}>🪙 {g[2]}</Text></TouchableOpacity>)}
-        </View>
-        <TouchableOpacity onPress={()=>{sendGift(selectedGift);setGiftPanelOpen(false);}} style={{backgroundColor:PINK,borderRadius:22,padding:11,alignItems:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>Send 🎁 {selectedGift}</Text></TouchableOpacity>
-      </View>}
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={commentText} onChangeText={setCommentText} blurOnSubmit={false} placeholder="Add a comment..." placeholderTextColor="#ddd" returnKeyType="send" onSubmitEditing={postComment} style={{flex:1,color:"#fff",backgroundColor:"#0009",borderWidth:1,borderColor:"#ffffff55",borderRadius:22,paddingHorizontal:15,paddingVertical:10,fontSize:13}}/>
         <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:15,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
@@ -358,6 +326,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
       </View>
       {canPublish&&!isHost&&<View style={{alignSelf:"flex-start",backgroundColor:"#0009",borderRadius:16,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>{micOn?"Mic on":"Mic off"} • {cameraOn?"Camera on":"Camera off"}</Text></View>}
     </View>
+    {embedded&&!isHost&&giftPanelOpen&&<View style={{position:"absolute",left:10,right:10,bottom:12,zIndex:90,elevation:30}}><LiveGiftingPage embedded onClose={()=>setGiftPanelOpen(false)} coinBalance={coinBalance} initialGift="rose" recipientProfile={{name:creatorName,image:creatorImage}} onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Google Play coin purchase abhi integrate nahi hui.")} onSend={async gift=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));const giftMessage={type:"live_gift",name:displayName||"Viewer",gift:gift.name,emoji:gift.emoji||"🎁",giftId:gift.id,coins:gift.coins,receiptId:data.receiptId};try{await send(giftMessage);}catch(_){}pushFloating({kind:"gift",name:displayName||"You",text:"sent "+gift.name,emoji:gift.emoji||"🎁",image:profileImage||""});setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:displayName||"You",text:"sent "+gift.name+" 🎁"}]);setGiftNotice("You sent "+gift.name);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);setGiftPanelOpen(false);return {success:true};}}/>}</View>}
   </KeyboardAvoidingView>;
 }
 
@@ -399,7 +368,7 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
   if(broadcastMode==="multi")return <MultiBroadcastScreen user={user} username={username} profileImage={profileImage} initialSession={selectedSession} onBack={()=>{setBroadcastMode(null);setSelectedSession(null);loadSessions();}}/>;
   if(broadcastMode==="mobile")return <MobileGamingScreen user={user} username={username} profileImage={profileImage} initialSession={selectedSession} onBack={()=>{setBroadcastMode(null);setSelectedSession(null);loadSessions();}}/>;
-  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} user={user} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
+  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} user={user} onEnd={end} onLeave={leave} embedded={embedded}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
   if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
     <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
     <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>
