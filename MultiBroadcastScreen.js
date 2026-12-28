@@ -61,6 +61,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const remoteParticipants=Array.from(room.remoteParticipants.values());
   const [tick,setTick]=useState(0),[pending,setPending]=useState([]),[invite,setInvite]=useState(null);
   const [micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(active.role==="host");
+  const [isGuestSeat,setIsGuestSeat]=useState(false);
   const [busy,setBusy]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState("");
   const [mutedAudio,setMutedAudio]=useState({});
   const [floatingEvents,setFloatingEvents]=useState([]);
@@ -88,7 +89,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       if(message.type==="join_request"&&isHost){let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setPending(old=>old.some(x=>x.identity===participant.identity)?old:[...old,{identity:participant.identity,name:message.name||participant.name||"Guest",profileImage:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""}]);}
       if(message.type==="invite"&&!isHost)setInvite({identity:participant.identity,name:message.name||"Host"});
       if(message.type==="invite_accepted"&&isHost)setPending(old=>old.some(x=>x.identity===participant.identity)?old:[...old,{identity:participant.identity,name:message.name||participant.name||"Guest"}]);
-      if(message.type==="join_accepted"&&!isHost){setInvite(null);room.localParticipant.setMicrophoneEnabled(true).then(()=>setMicOn(true)).catch(()=>{});room.localParticipant.setCameraEnabled(true).then(()=>setCameraOn(true)).catch(()=>{});}
+      if(message.type==="join_accepted"&&!isHost){setIsGuestSeat(true);setInvite(null);room.localParticipant.setMicrophoneEnabled(true).then(()=>setMicOn(true)).catch(()=>{});room.localParticipant.setCameraEnabled(true).then(()=>setCameraOn(true)).catch(()=>{});}
       if(message.type==="join_rejected"&&!isHost)Alert.alert("Guest request","Host ne aapki guest request reject kar di.");
       if(message.type==="guest_removed"&&!isHost){Alert.alert("Multi Broadcast","Host ne aapko broadcast se remove kar diya.");onLeave();}
       if(message.type==="guest_left"&&isHost){setTick(v=>v+1);}
@@ -170,8 +171,9 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       {isHost&&!local&&!guest&&<TouchableOpacity onPress={()=>send({type:"invite",name:username||"Host"},participant.identity).catch(()=>{})} style={{position:"absolute",right:3,bottom:35,backgroundColor:"#3d2a53ee",paddingHorizontal:5,paddingVertical:4,borderRadius:5}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>Invite</Text></TouchableOpacity>}
     </View>;
   };
-  const hostRef=localVideo;
-  const guestParticipants=remoteParticipants.filter(p=>{const guestRole=parseMeta(p.metadata).role;return guestRole==="multi-guest"||guestRole==="guest";});
+  const hostParticipant=isHost?room.localParticipant:(remoteParticipants.find(p=>parseMeta(p.metadata).role==="host")||remoteParticipants[0]);
+  const hostRef=isHost?localVideo:tracks.find(x=>x.participant?.identity===hostParticipant?.identity);
+  const guestParticipants=[...(isGuestSeat?[room.localParticipant]:[]),...remoteParticipants.filter(p=>p.identity!==hostParticipant?.identity&&["multi-guest","guest"].includes(parseMeta(p.metadata).role))];
   const shownLevel = isHost ? (user?.giftingLevel ?? user?.giftLevel ?? user?.receiverLevel ?? 1) : (active.giftingLevel ?? 1);
   const shownScore = Number(isHost ? (user?.giftScore ?? user?.giftingScore ?? user?.receiverScore ?? 0) : (active.giftScore ?? 0)) || 0;
   const shownNextLevelScore = Math.max(1, Number(isHost ? (user?.nextGiftLevelScore ?? 100) : (active.nextGiftLevelScore ?? 100)) || 100);
@@ -202,7 +204,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
         <View style={{flex:0.9,alignItems:"flex-end",justifyContent:"center"}}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
             {guestParticipants.slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
-            {remoteParticipants.length>4&&<View style={{marginLeft:3,paddingHorizontal:4,paddingVertical:3,borderRadius:8,backgroundColor:"#343447"}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>+{remoteParticipants.length-4}</Text></View>}
+            {guestParticipants.length>4&&<View style={{marginLeft:3,paddingHorizontal:4,paddingVertical:3,borderRadius:8,backgroundColor:"#343447"}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>+{guestParticipants.length-4}</Text></View>}
           </View>
           <Text style={{color:MUTED,fontSize:8,marginTop:4}}>{remoteParticipants.length} viewers</Text>
         </View>
@@ -218,9 +220,9 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
 
       <ImageBackground source={require("./assets/icon.png")} resizeMode="cover" imageStyle={{opacity:0.22,borderRadius:16}} style={{borderRadius:16,overflow:"hidden",padding:8,backgroundColor:BG}}>
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
-        {renderTile(room.localParticipant,hostRef,username||"Host",true)}
-        {guestParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
-        {Array.from({length:Math.max(0,11-guestParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
+        {renderTile(hostParticipant,hostRef,isHost?(username||"Host"):(hostParticipant?.name||active.ownerName||"Host"),isHost)}
+        {guestParticipants.slice(0,11).map(p=>{const local=p.identity===room.localParticipant.identity;const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,local?(username||"You"):(p.name||"Guest"),local);})}
+        {Array.from({length:Math.max(0,11-guestParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {guestParticipants.length+i+1}</Text></View>)}
       </View>
       </ImageBackground>
 
