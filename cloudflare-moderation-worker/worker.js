@@ -597,7 +597,7 @@ async function followerRiskOverview(env) {
   });
   if(!response.ok) throw new Error("Follow activity index read nahi hua.");
   const keys=await readJson(response);
-  const ids=Object.keys(keys||{}).filter(id=>/^[A-Za-z0-9_-]{1,128}$/.test(id)).slice(-300);
+  const ids=Object.keys(keys||{}).filter(id=>/^[A-Za-z0-9_-]{1,128}$/.test(id)).slice(-100);
   const rows=await Promise.all(ids.map(async uid=>{
     const [events,profile,review]=await Promise.all([
       firebaseRequest(env,"followEvents/"+uid,"GET"),
