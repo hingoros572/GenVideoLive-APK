@@ -549,7 +549,7 @@ async function requireAdmin(request,env) {
 function adminPage(apiKey) {
  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gen Video Live Admin</title><style>
  body{font-family:Arial;background:#10101a;color:white;padding:16px}h2{color:#ff4fc8}input,button{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border:0;border-radius:9px}input{background:#25253a;color:white}button{background:#ff315f;color:white;font-weight:bold}.support-link{display:block;text-align:center;text-decoration:none;background:#e7b94b;color:#10101a;font-weight:bold;padding:14px;border-radius:9px;margin:12px 0}.card{background:#1c1c2b;padding:12px;margin:12px 0;border-radius:12px}video{width:100%;max-height:350px;background:black}.actions{display:flex;gap:8px}.actions button{flex:1}.muted{background:#44445a}#status{color:#e7b94b}</style></head><body>
- <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/email">Email Notifications — Send Updates</a><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><a class="support-link" href="/admin/security">Security Center — Threat Monitoring</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
+ <h2>Gen Video Live — Admin Review</h2><a class="support-link" href="/admin/email">Email Notifications — Send Updates</a><a class="support-link" href="/admin/support">Support Inbox — Open Messages</a><a class="support-link" href="/admin/security">Security Center — Threat Monitoring</a><a class="support-link" href="/admin/followers">Fake Follower Detection — Review Accounts</a><section id="login"><p>Authorized admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Login</button></section>
  <section id="panel" hidden><p id="status">Loading...</p><button class="muted" id="refresh">Refresh</button><div id="items"></div><button class="muted" id="logout">Logout</button></section>
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
  $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
@@ -557,6 +557,85 @@ function adminPage(apiKey) {
  async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}for(const a of (d.auditItems||[])){const line=document.createElement("p");line.className="card";line.textContent=(a.action||"Admin action")+" • "+(a.target||"")+" • "+(a.createdAt?new Date(a.createdAt).toLocaleString():"");$("audit").append(line)}}catch(e){$("status").textContent=e.message}}
  $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};</script></body></html>`;
 }
+
+function scoreFollowerActivity(events, profile, now = Date.now()) {
+  const list = Object.values(events || {}).filter(x => x && typeof x === "object")
+    .map(x => ({action:x.action === "unfollow" ? "unfollow" : "follow",
+      targetId:String(x.targetId || ""), createdAt:Number(x.createdAt) || 0}))
+    .filter(x => x.createdAt > 0 && x.createdAt <= now && now - x.createdAt <= 24*60*60*1000)
+    .sort((a,b)=>a.createdAt-b.createdAt);
+  const hour=list.filter(x=>now-x.createdAt<=60*60*1000);
+  const ten=list.filter(x=>now-x.createdAt<=10*60*1000);
+  const reasons=[]; let score=0;
+  const fast=ten.filter(x=>x.action==="follow").length;
+  const hourly=hour.filter(x=>x.action==="follow").length;
+  if(fast>=10){score+=35;reasons.push("10 minutes mein bohat zyada follow activity");}
+  else if(hourly>=20){score+=25;reasons.push("1 ghante mein unusual follow activity");}
+  const grouped={};
+  for(const x of list){if(!x.targetId)continue;(grouped[x.targetId] ||= []).push(x);}
+  let churn=0;
+  for(const arr of Object.values(grouped)){
+    if(arr.filter(x=>x.action==="follow").length>=2 && arr.filter(x=>x.action==="unfollow").length>=2) churn++;
+  }
+  if(churn>=3){score+=30;reasons.push("Kai accounts ko baar-baar follow aur unfollow kiya gaya");}
+  else if(churn>=1){score+=15;reasons.push("Follow/unfollow repeat pattern mila");}
+  const created=Number(profile?.createdAt || profile?.accountCreatedAt || 0);
+  if(created>0 && now-created<24*60*60*1000 && list.length>=8){
+    score+=10;reasons.push("Naya account aur unusually tez follow activity");
+  }
+  score=Math.min(100,score);
+  return {score,level:score>=60?"high":score>=30?"medium":"low",
+    reasons,eventCount24h:list.length,reviewRequired:score>=30};
+}
+
+async function followerRiskOverview(env) {
+  const base=(env.FIREBASE_DATABASE_URL||"").replace(/\/$/,"");
+  if(!base) throw new Error("FIREBASE_DATABASE_URL missing hai.");
+  const token=await getFirebaseAdminToken(env);
+  const response=await fetch(base+"/followEvents.json?shallow=true",{
+    headers:{Authorization:"Bearer "+token}
+  });
+  if(!response.ok) throw new Error("Follow activity index read nahi hua.");
+  const keys=await readJson(response);
+  const ids=Object.keys(keys||{}).filter(id=>/^[A-Za-z0-9_-]{1,128}$/.test(id)).slice(-300);
+  const rows=await Promise.all(ids.map(async uid=>{
+    const [events,profile,review]=await Promise.all([
+      firebaseRequest(env,"followEvents/"+uid,"GET"),
+      firebaseRequest(env,"users/"+uid,"GET"),
+      firebaseRequest(env,"followerRiskReviews/"+uid,"GET")
+    ]);
+    const risk=scoreFollowerActivity(events,profile||{});
+    return {uid,username:String(profile?.username||profile?.displayName||"User").slice(0,60),
+      score:risk.score,level:risk.level,reasons:risk.reasons,eventCount24h:risk.eventCount24h,
+      reviewStatus:String(review?.status||"pending"),reviewNote:String(review?.note||"").slice(0,300),
+      reviewedAt:Number(review?.reviewedAt)||0,clientSignalsUnverified:true};
+  }));
+  rows.sort((a,b)=>b.score-a.score || b.eventCount24h-a.eventCount24h);
+  const pending=rows.filter(x=>x.score>=30 && x.reviewStatus==="pending").length;
+  const cleared=rows.filter(x=>x.reviewStatus==="approved").length;
+  const rejected=rows.filter(x=>x.reviewStatus==="rejected").length;
+  const info=rows.filter(x=>x.reviewStatus==="request_info").length;
+  const low=rows.filter(x=>x.level==="low").length;
+  return {ok:true,scanned:rows.length,estimatedGenuine:low,
+    suspicious:rows.filter(x=>x.level==="high").length+rows.filter(x=>x.level==="medium").length,
+    pendingReview:pending,manuallyCleared:cleared,markedSuspicious:rejected,awaitingInfo:info,
+    note:"Estimated genuine = low-risk signal only; kisi account ki authenticity confirm nahi hoti. Client-reported signals unverified hain.",
+    items:rows.slice(0,150)};
+}
+
+function fakeFollowerAdminPage(apiKey) {
+ return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Follower Integrity</title><style>
+ body{font-family:Arial;background:#10101a;color:#fff;padding:14px;margin:0}h2{color:#ff4fc8}input,button,textarea{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;border:0;border-radius:9px}input,textarea{background:#25253a;color:#fff}button{background:#ff315f;color:#fff;font-weight:bold}.muted{background:#44445a}.gold{background:#e7b94b;color:#10101a}.card{background:#1c1c2b;padding:13px;border-radius:12px;margin:10px 0}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:#25253a;padding:12px;border-radius:10px}.stat b{display:block;font-size:23px;color:#ff4fc8}.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.small{font-size:12px;color:#bbb}#status{color:#e7b94b;white-space:pre-wrap}a{color:#ff4fc8}</style></head><body>
+ <h2>Gen Video Live — Follower Integrity</h2><p><a href="/admin">‹ Admin Panel</a></p>
+ <section id="login" class="card"><p>Admin account se login karein.</p><input id="email" type="email" placeholder="Admin email"><input id="password" type="password" placeholder="Password"><button id="loginBtn">Admin Login</button></section>
+ <section id="panel" hidden><div class="stats" id="stats"></div><p class="small" id="note"></p><button class="muted" id="refresh">Refresh analysis</button><div id="items"></div><button class="muted" id="logout">Logout</button></section><p id="status">Admin login required.</p>
+ <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=id=>document.getElementById(id);
+ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
+ $("loginBtn").onclick=async()=>{try{const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});const d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login failed");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){$("status").textContent=e.message}};
+ async function load(){try{$("status").textContent="Follower signals check ho rahe hain...";const d=await api("/admin/followers/overview");$("stats").replaceChildren();for(const [label,value] of [["Scanned accounts",d.scanned],["Estimated genuine",d.estimatedGenuine],["Suspicious signals",d.suspicious],["Manual review pending",d.pendingReview],["Manually cleared",d.manuallyCleared],["Marked suspicious",d.markedSuspicious]]){const el=document.createElement("div");el.className="stat";const b=document.createElement("b");b.textContent=String(value);el.append(b,document.createTextNode(label));$("stats").append(el)}$("note").textContent=d.note;$("items").replaceChildren();for(const x of d.items){const card=document.createElement("div");card.className="card";const h=document.createElement("h3");h.textContent="@"+x.username+" · "+x.level.toUpperCase()+" · "+x.score+"/100";card.append(h);const p=document.createElement("p");p.textContent="UID: "+x.uid+" | 24h events: "+x.eventCount24h;card.append(p);const reason=document.createElement("p");reason.textContent="Reasons: "+(x.reasons.length?x.reasons.join(" • "):"Koi strong risk pattern nahi mila.");card.append(reason);const status=document.createElement("p");status.className="small";status.textContent="Review: "+x.reviewStatus+" · Client signals unverified";card.append(status);const note=document.createElement("textarea");note.placeholder="Admin review note / user se required information";note.value=x.reviewNote||"";card.append(note);const actions=document.createElement("div");actions.className="actions";for(const [label,decision] of [["Clear after review","approved"],["Mark suspicious","rejected"],["Request information","request_info"]]){const b=document.createElement("button");b.textContent=label;b.className=decision==="approved"?"gold":decision==="request_info"?"muted":"";b.onclick=async()=>{if(!confirm(label+" for @"+x.username+"?"))return;try{await api("/admin/followers/review",{uid:x.uid,decision,note:note.value});await load()}catch(e){alert(e.message)}};actions.append(b)}card.append(actions);$("items").append(card)}$("status").textContent="Analysis loaded."}catch(e){$("status").textContent=e.message}}
+ $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren();$("status").textContent="Logged out."};</script></body></html>`;
+}
+
 async function publishPost(env,postData) {
   const data=await firebaseRequest(env,"posts","POST",postData);
   if(!data?.name) throw new Error("Approved video Firebase posts mein publish nahi hui.");
@@ -1672,6 +1751,29 @@ export default {
       return new Response(supportAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
     }
 
+
+
+    if(request.method==="GET" && url.pathname==="/admin/followers") {
+      return new Response(fakeFollowerAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+    if(request.method==="GET" && url.pathname==="/admin/followers/overview") {
+      try { await requireAdmin(request,env); return json(await followerRiskOverview(env)); }
+      catch(e) { return json({error:safeMessage(e)},401); }
+    }
+    if(request.method==="POST" && url.pathname==="/admin/followers/review") {
+      try {
+        const admin=await requireAdmin(request,env), body=await request.json();
+        const uid=String(body.uid||""), decision=String(body.decision||"");
+        const note=String(body.note||"").trim().slice(0,500);
+        if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !["approved","rejected","request_info"].includes(decision))
+          return json({error:"Review request valid nahi."},400);
+        await firebaseRequest(env,"followerRiskReviews/"+uid,"PUT",{
+          status:decision,note,reviewedBy:admin.localId,reviewedAt:Date.now(),
+          reviewType:"manual_human_review",automaticEnforcement:false
+        });
+        return json({ok:true,status:decision,automaticEnforcement:false});
+      } catch(e) { return json({error:safeMessage(e)},401); }
+    }
 
     if(request.method==="GET" && url.pathname==="/admin/security") {
       return new Response(securityAdminPage(env.FIREBASE_API_KEY||""),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
