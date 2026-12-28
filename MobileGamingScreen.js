@@ -28,6 +28,13 @@ function FloatingLiveEvent({item,onDone}) {
  </Animated.View>;
 }
 
+function FloatingHeart({item}) {
+ const y=React.useRef(new Animated.Value(0)).current;
+ const opacity=React.useRef(new Animated.Value(1)).current;
+ const scale=React.useRef(new Animated.Value(0.55)).current;
+ useEffect(()=>{Animated.parallel([Animated.timing(y,{toValue:-125,duration:1500,useNativeDriver:true}),Animated.sequence([Animated.spring(scale,{toValue:1.15,useNativeDriver:true}),Animated.delay(650),Animated.timing(scale,{toValue:0.85,duration:400,useNativeDriver:true})]),Animated.sequence([Animated.delay(850),Animated.timing(opacity,{toValue:0,duration:600,useNativeDriver:true})])]).start();},[y,opacity,scale]);
+ return <Animated.Text pointerEvents="none" style={{position:"absolute",bottom:0,fontSize:40,color:"#ff3b72",textShadowColor:"#ff4f8b",textShadowRadius:12,opacity,transform:[{translateX:item.x},{translateY:y},{scale}]}}>❤️</Animated.Text>;
+}
 function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const room=useRoomContext();
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
@@ -92,7 +99,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
     <TouchableOpacity activeOpacity={1} onPress={handleGameDoubleTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
     <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.map(item=><FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
-    <View pointerEvents="none" style={{position:"absolute",right:20,bottom:20,width:80,height:130,alignItems:"center",justifyContent:"center"}}>{heartEvents.map(h=><Animated.Text key={h.id} style={{position:"absolute",bottom:0,fontSize:42,color:"#ff3b72",textShadowColor:"#ff4f8b",textShadowRadius:12,transform:[{translateX:h.x},{translateY:-100}],opacity:0.95}}>❤️</Animated.Text>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",right:20,bottom:20,width:80,height:130,alignItems:"center",justifyContent:"center"}}>{heartEvents.map(h=><FloatingHeart key={h.id} item={h}/>)}</View>
    </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
     <View style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#08080dcc",padding:7,borderRadius:15}}>
