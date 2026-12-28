@@ -19,6 +19,17 @@ async function jsonResponse(response,label) {
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
+function FloatingMultiEvent({item}) {
+  const y=React.useRef(new Animated.Value(0)).current;
+  const opacity=React.useRef(new Animated.Value(1)).current;
+  useEffect(()=>{Animated.parallel([Animated.timing(y,{toValue:-86,duration:3000,useNativeDriver:true}),Animated.sequence([Animated.delay(2200),Animated.timing(opacity,{toValue:0,duration:650,useNativeDriver:true})])]).start();},[y,opacity]);
+  return <Animated.View pointerEvents="none" style={{alignSelf:"flex-start",maxWidth:"92%",marginBottom:5,opacity,transform:[{translateY:y}]}}>
+    <View style={{flexDirection:"row",alignItems:"center",backgroundColor:item.kind==="gift"?"#382448ee":"#10101aeb",borderWidth:1,borderColor:item.kind==="gift"?"#ffcf63":"#ffffff55",borderRadius:20,paddingVertical:5,paddingHorizontal:9,gap:7}}>
+      {item.image?<Image source={{uri:item.image}} style={{width:25,height:25,borderRadius:13}}/>:<View style={{width:25,height:25,borderRadius:13,backgroundColor:"#51405d",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
+      <View style={{flexShrink:1}}><Text numberOfLines={1} style={{color:item.kind==="gift"?"#ffd36a":"#fff",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}</Text><Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"700"}}>{item.kind==="gift"?(item.emoji||"🎁")+" sent "+(item.gift||"Gift"):item.text}</Text></View>
+    </View>
+  </Animated.View>;
+}
 function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const room=useRoomContext();
   useEffect(()=>{const startAudio=async()=>{try{await AudioSession.startAudioSession();}catch(error){console.log("MULTI BROADCAST AUDIO SESSION:",error?.message||error);}};startAudio();return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
@@ -29,6 +40,9 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(active.role==="host");
   const [busy,setBusy]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState("");
   const [mutedAudio,setMutedAudio]=useState({});
+  const [floatingEvents,setFloatingEvents]=useState([]);
+  const floatingId=React.useRef(0);
+  const pushFloating=useCallback(event=>{const item={...event,id:++floatingId.current};setFloatingEvents(old=>[...old.slice(-5),item]);setTimeout(()=>setFloatingEvents(old=>old.filter(x=>x.id!==item.id)),3200);},[]);
   const [coinBalance,setCoinBalance]=useState(0);
   const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
   const [guestPanelOpen,setGuestPanelOpen]=useState(false);
@@ -55,20 +69,20 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       if(message.type==="join_rejected"&&!isHost)Alert.alert("Guest request","Host ne aapki guest request reject kar di.");
       if(message.type==="guest_removed"&&!isHost){Alert.alert("Multi Broadcast","Host ne aapko broadcast se remove kar diya.");onLeave();}
       if(message.type==="guest_left"&&isHost){setTick(v=>v+1);}
-      if(message.type==="comment")setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
+      if(message.type==="comment"||message.type==="live_comment"){const name=message.name||participant.name||"Viewer";const text=message.text||"";const meta=parseMeta(participant.metadata);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:message.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
       if(message.type==="live_heart")showHearts(participant.identity);
-      if(message.type==="live_gift"){setGiftNotice((message.name||participant.name||"Viewer")+" sent "+(message.gift||"a gift")+" 🎁");setTimeout(()=>setGiftNotice(""),2600);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:"sent "+(message.gift||"a gift")+" 🎁"}]);}
+      if(message.type==="live_gift"){const name=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";const meta=parseMeta(participant.metadata);setGiftNotice(name+" sent "+gift+" 🎁");setTimeout(()=>setGiftNotice(""),2600);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name,gift,emoji:message.emoji||"🎁",image:message.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
     };
     const changed=()=>setTick(v=>v+1);
     room.on(RoomEvent.DataReceived,onData);
     room.on(RoomEvent.ParticipantConnected,changed);room.on(RoomEvent.ParticipantDisconnected,changed);
     room.on(RoomEvent.TrackPublished,changed);room.on(RoomEvent.TrackUnpublished,changed);
     return()=>{room.off(RoomEvent.DataReceived,onData);room.off(RoomEvent.ParticipantConnected,changed);room.off(RoomEvent.ParticipantDisconnected,changed);room.off(RoomEvent.TrackPublished,changed);room.off(RoomEvent.TrackUnpublished,changed);};
-  },[room,isHost,onLeave]);
+  },[room,isHost,onLeave,pushFloating]);
   const showHearts=(identity)=>{const burst=Array.from({length:7},(_,i)=>({id:++heartId.current,identity,x:(i-3)*17,y:new Animated.Value(0),opacity:new Animated.Value(1)}));setHeartBursts(old=>[...old,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-95-(i%3)*20,duration:900,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:900,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(old=>old.filter(h=>!burst.some(b=>b.id===h.id))),950);};
   const onTileTap=(identity)=>{const now=Date.now();if(now-(lastTap.current[identity]||0)<300){lastTap.current[identity]=0;showHearts(identity);send({type:"live_heart"}).catch(()=>{});}else lastTap.current[identity]=now;};
   const toggleVolume=(participant)=>{const id=participant.identity;const next=!mutedAudio[id];const publication=participant.getTrackPublication(Track.Source.Microphone);const track=publication?.track;try{if(typeof track?.setVolume==="function")track.setVolume(next?0:1);else if(track&&"volume" in track)track.volume=next?0:1;}catch(_){}setMutedAudio(old=>({...old,[id]:next}));};
-  const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
+  const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,emoji:gift.emoji||"🎁",giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});pushFloating({kind:"gift",name:username||"You",gift:gift.name,emoji:gift.emoji||"🎁",image:profileImage||""});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
   const accept=async(item)=>{
     setBusy(true);
     try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));if(pending.length<=1)setGuestPanelOpen(false);}
@@ -101,7 +115,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   };
   const request=async()=>{try{await send({type:"join_request",name:username||"Viewer"});Alert.alert("Request sent","Host ko guest banne ki request bhej di gayi hai.");}catch(e){Alert.alert("Request",e.message||"Request nahi bheji ja saki.");}};
   const acceptInvite=async()=>{if(!invite)return;try{await send({type:"invite_accepted",name:username||"Guest"},invite.identity);setInvite(null);}catch(e){Alert.alert("Invite",e.message||"Invite accept nahi hua.");}};
-  const postComment=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
+  const postComment=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);pushFloating({kind:"comment",name:username||"You",text:value,image:profileImage||""});try{await send({type:"comment",name:username||"Viewer",image:profileImage||"",text:value});}catch(_){}};
   const shareBroadcast=async()=>{try{await Share.share({message:"Gen Video Live par live broadcast chal raha hai! App mein Multi Broadcast join karein. Broadcast code: "+active.roomName+"\nhttps://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Broadcast share nahi ho saka.");}};
   const renderTile=(participant,ref,label,local=false)=>{
     const meta=parseMeta(participant?.metadata),guest=meta.role==="multi-guest"||meta.role==="guest";
@@ -187,6 +201,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
     </ScrollView>
+    <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:8}}>{floatingEvents.map(item=><FloatingMultiEvent key={item.id} item={item}/>)}</View>
     {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
