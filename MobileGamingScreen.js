@@ -39,7 +39,8 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   try{
    const micReady=await ensureHostMic();
    if(!micReady)throw new Error("Mic ON kiye baghair Mobile Gaming LIVE shuru nahi ki ja sakti.");
-   await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+   // Keep the Gen Video Live interface in portrait; only the captured game content may be landscape.
+   await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
    const started=await room.localParticipant.setScreenShareEnabled(true);
    if(started===false)throw new Error("Android screen broadcast start nahi hua.");
    setSharing(true);
@@ -47,7 +48,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   catch(e){try{await ScreenOrientation.unlockAsync();}catch(_){} Alert.alert("Screen capture permission",e.message||"Android screen capture permission nahi mili.");}
   finally{setBusy(false);}
  };
- const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
+ const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
  const hostName=isHost?(username||"Host"):(active.ownerName||"Host");
