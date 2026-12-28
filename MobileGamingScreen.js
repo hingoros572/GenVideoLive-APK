@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Audio } from "expo-av";
+import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
 import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
 import LiveGiftingPage from "./LiveGiftingPage";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -12,6 +14,7 @@ async function jsonResponse(response,label){const raw=await response.text();let 
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
+async function playIncomingGiftSound(){try{const {sound}=await Audio.Sound.createAsync(GIFT_SOUND,{shouldPlay:true,volume:0.82});sound.setOnPlaybackStatusUpdate(status=>{if(status?.didJustFinish)sound.unloadAsync().catch(()=>{});});}catch(_){}}
 
 function FloatingLiveEvent({item,onDone}) {
  const rise=React.useRef(new Animated.Value(0)).current;
@@ -57,7 +60,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
 
  const send=useCallback(async(message)=>room.localParticipant.publishData(encode(message),{reliable:true},"gvl-mobile-gaming"),[room]);
  useEffect(()=>{
-  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"||m?.type==="live_comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift",emoji:m.emoji||"🎁"});}if(m?.type==="live_heart"){addHearts();}};
+  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"||m?.type==="live_comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift",emoji:m.emoji||"🎁"});playIncomingGiftSound();}if(m?.type==="live_heart"){addHearts();}};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room,addFloating,addHearts]);
 
