@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Share, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
+import { Audio } from "expo-av";
+import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
 import LiveGiftingPage from "./LiveGiftingPage";
 
 const API="https://gen-live-background-api.vercel.app";
@@ -19,6 +21,7 @@ async function jsonResponse(response,label) {
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
+async function playIncomingGiftSound(){try{const {sound}=await Audio.Sound.createAsync(GIFT_SOUND,{shouldPlay:true,volume:0.82});sound.setOnPlaybackStatusUpdate(status=>{if(status?.didJustFinish)sound.unloadAsync().catch(()=>{});});}catch(_){}}
 function FloatingMultiEvent({item}) {
   const y=React.useRef(new Animated.Value(0)).current;
   const opacity=React.useRef(new Animated.Value(1)).current;
@@ -71,7 +74,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       if(message.type==="guest_left"&&isHost){setTick(v=>v+1);}
       if(message.type==="comment"||message.type==="live_comment"){const name=message.name||participant.name||"Viewer";const text=message.text||"";const meta=parseMeta(participant.metadata);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:message.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
       if(message.type==="live_heart")showHearts(participant.identity);
-      if(message.type==="live_gift"){const name=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";const meta=parseMeta(participant.metadata);setGiftNotice(name+" sent "+gift+" 🎁");setTimeout(()=>setGiftNotice(""),2600);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name,gift,emoji:message.emoji||"🎁",image:message.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
+      if(message.type==="live_gift"){const name=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";const meta=parseMeta(participant.metadata);setGiftNotice(name+" sent "+gift+" 🎁");setTimeout(()=>setGiftNotice(""),2600);setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name,gift,emoji:message.emoji||"🎁",image:message.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});playIncomingGiftSound();}
     };
     const changed=()=>setTick(v=>v+1);
     room.on(RoomEvent.DataReceived,onData);
@@ -84,6 +87,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const toggleVolume=(participant)=>{const id=participant.identity;const next=!mutedAudio[id];const publication=participant.getTrackPublication(Track.Source.Microphone);const track=publication?.track;try{if(typeof track?.setVolume==="function")track.setVolume(next?0:1);else if(track&&"volume" in track)track.volume=next?0:1;}catch(_){}setMutedAudio(old=>({...old,[id]:next}));};
   const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,emoji:gift.emoji||"🎁",giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});pushFloating({kind:"gift",name:username||"You",gift:gift.name,emoji:gift.emoji||"🎁",image:profileImage||""});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
   const accept=async(item)=>{
+    const approvedGuests=remoteParticipants.filter(p=>{const meta=parseMeta(p.metadata);return meta.role==="multi-guest"||meta.role==="guest"||!!p.getTrackPublication(Track.Source.Camera)?.track||!!p.getTrackPublication(Track.Source.Microphone)?.track;});
+    if(approvedGuests.length>=11){Alert.alert("12-seat limit","Is LIVE mein host ke ilawa sirf 11 guests aa sakte hain.");return;}
     setBusy(true);
     try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));if(pending.length<=1)setGuestPanelOpen(false);}
     catch(e){Alert.alert("Guest invite",e.message||"Guest join nahi ho saka.");}
