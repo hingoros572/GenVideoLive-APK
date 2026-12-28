@@ -22,7 +22,7 @@ function FloatingLiveEvent({item,onDone}) {
    {item.image?<Image source={{uri:item.image}} style={{width:28,height:28,borderRadius:15,borderWidth:1,borderColor:"#ffd36a"}}/>:<View style={{width:28,height:28,borderRadius:15,backgroundColor:"#4a3b5c",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
    <View style={{flexShrink:1}}>
     <Text numberOfLines={1} style={{color:item.kind==="join"?"#62efb4":"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.kind==="join"?" joined":item.demo?" · DEMO":""}</Text>
-    {!!(item.text||item.kind==="gift")&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?"🎁 "+(item.gift||"Gift")+" sent":item.text}</Text>}
+    {!!(item.text||item.kind==="gift")&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?(item.emoji||"🎁")+" "+(item.gift||"Gift")+" sent":item.text}</Text>}
    </View>
   </View>
  </Animated.View>;
@@ -53,11 +53,11 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  useEffect(()=>{let alive=true;const load=async()=>{if(!user?.id||!user?.token)return;try{const r=await fetch("https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app/wallets/"+encodeURIComponent(user.id)+".json?auth="+encodeURIComponent(user.token));const d=await r.json().catch(()=>null);if(alive&&r.ok)setCoinBalance(Math.max(0,Number(d?.coinsBalance??d?.coins??0)||0));}catch(_){}};load();return()=>{alive=false;};},[user?.id,user?.token]);
  const shareBroadcast=async()=>{try{await Share.share({message:"Gen Video Live par Mobile Gaming LIVE chal rahi hai! Join karein: "+active.roomName+"\
 https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share nahi ho saka.");}};
- const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Login ya live session available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const r=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const d=await r.json().catch(()=>({}));if(!r.ok||d.success!==true)throw new Error(d.error||"Gift send nahi hua.");setCoinBalance(Math.max(0,Number(d.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:d.receiptId});addFloating({kind:"gift",name:username||"You",image:profileImage||"",gift:gift.name});setGiftNotice((username||"You")+" sent "+gift.name+" 🎁");setTimeout(()=>setGiftNotice(""),2800);return {success:true};};
+ const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Login ya live session available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const r=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const d=await r.json().catch(()=>({}));if(!r.ok||d.success!==true)throw new Error(d.error||"Gift send nahi hua.");setCoinBalance(Math.max(0,Number(d.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,emoji:gift.emoji||"🎁",giftId:gift.id,coins:gift.coins,receiptId:d.receiptId});addFloating({kind:"gift",name:username||"You",image:profileImage||"",gift:gift.name,emoji:gift.emoji||"🎁"});setGiftNotice((username||"You")+" sent "+gift.name+" 🎁");setTimeout(()=>setGiftNotice(""),2800);return {success:true};};
 
  const send=useCallback(async(message)=>room.localParticipant.publishData(encode(message),{reliable:true},"gvl-mobile-gaming"),[room]);
  useEffect(()=>{
-  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}if(m?.type==="live_heart"){addHearts();}};
+  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"||m?.type==="live_comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift",emoji:m.emoji||"🎁"});}if(m?.type==="live_heart"){addHearts();}};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room,addFloating,addHearts]);
 
@@ -68,8 +68,8 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
  const startShare=async()=>{
   setBusy(true);
   try{
-   const micReady=await ensureHostMic();
-   if(!micReady)throw new Error("Mic ON kiye baghair Mobile Gaming LIVE shuru nahi ki ja sakti.");
+   // Screen sharing must not depend on microphone permission. Viewers can watch
+   // the game even when the host keeps the microphone muted.
    // Keep the Gen Video Live interface in portrait; only the captured game content may be landscape.
    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
    const started=await room.localParticipant.setScreenShareEnabled(true);
