@@ -137,7 +137,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
    </View>
    {hostCameraTrack&&<View style={{position:"absolute",right:10,bottom:10,width:112,height:150,borderRadius:15,borderWidth:2,borderColor:"#ff4fc8",overflow:"hidden",backgroundColor:"#25253a"}}><VideoTrack trackRef={hostCameraTrack} style={{width:"100%",height:"100%"}} objectFit="cover"/></View>}
    {!hostCameraTrack&&hostImage.length>5&&<View style={{position:"absolute",right:10,bottom:10,width:76,height:76,borderRadius:40,borderWidth:2,borderColor:"#ff4fc8",overflow:"hidden",backgroundColor:"#25253a"}}><Image source={{uri:hostImage}} style={{width:"100%",height:"100%"}}/></View>}
-   {isHost&&!sharing&&<View style={{position:"absolute",bottom:8,left:12,right:12}}><Button title={busy?"PLEASE WAIT...":"START SCREEN BROADCAST"} onPress={startShare} disabled={busy}/></View>}
+   {isHost&&!sharing&&<View style={{position:"absolute",bottom:8,left:12,right:12,gap:6}}><Text style={{color:"#fff",fontSize:10,textAlign:"center",backgroundColor:"#0009",paddingHorizontal:8,paddingVertical:5,borderRadius:9}}>Tap karein, phir Android ke popup mein “Start now” allow karein aur apni game/app khol dein.</Text><Button title={busy?"PLEASE WAIT...":"START SCREEN BROADCAST"} onPress={startShare} disabled={busy}/></View>}
   </View>
   <View style={{backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#303044",paddingHorizontal:10,paddingTop:5,paddingBottom:Platform.OS==="ios"?8:5}}>
    {isHost&&<View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:5,gap:4}}>
