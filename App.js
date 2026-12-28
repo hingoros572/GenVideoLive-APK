@@ -6754,6 +6754,14 @@ function AppContent() {
     const viewingOther=!!selectedProfileId&&selectedProfileId!==user?.id;
     const shownProfile=viewingOther?(selectedProfileData||userProfiles[selectedProfileId]||{}):{...(userProfiles[user?.id]||{}),username,bio,location,profileImage,coverImage,coverVideoUrl};
     const shownUsername=shownProfile.username||"User";
+    const copyProfileUsername=()=>{
+      const handle="@"+String(shownUsername||"").trim().replace(/^@/,"");
+      if(!handle||handle==="@") return;
+      Clipboard.setStringAsync(handle).then(()=>{
+        if(Platform.OS==="android") ToastAndroid.show("Username copied",ToastAndroid.SHORT);
+        else RNAlert.alert("Copied",handle);
+      }).catch(()=>RNAlert.alert("Copy failed","Username copy nahi ho saka."));
+    };
     const profileIsBlocked=viewingOther&&(blockedUsers.some(item=>item.id===selectedProfileId)||!!blockedByUsers[selectedProfileId]);
     const shownPosts=viewingOther?(profileIsBlocked?[]:posts.filter(post=>post.ownerId===selectedProfileId&&post.privacy!=="Private"&&isRealVideoPost(post))):myPosts;
     const profileVideos=viewingOther?shownPosts:(profileTab==="Videos"?myPublicPosts:profileTab==="Private"?privatePosts:profileTab==="Reposted"?myRepostedPosts:profileTab==="Drafts"?[]:allReels.filter(post=>!!liked[post.id]&&isRealVideoPost(post)));
@@ -6771,15 +6779,15 @@ function AppContent() {
         <ScrollView removeClippedSubviews={false} style={styles.pageScroll} contentContainerStyle={{paddingBottom:24}}>
           <View style={{height:52,flexDirection:"row",alignItems:"center",justifyContent:"space-between",paddingHorizontal:16}}>
             <TouchableOpacity onPress={()=>{setSelectedProfileId(null);setSelectedProfileData(null);setPage("Home");}}><Text style={styles.profileTopIcon} translate>‹</Text></TouchableOpacity>
-            <Text style={styles.profileTopUsername}>@{shownUsername}</Text>
+            <Text style={styles.profileTopUsername} onLongPress={copyProfileUsername}>@{shownUsername}</Text>
             <TouchableOpacity onPress={()=>{const link=getGenVideoShareUrl("profile",selectedProfileId,shownUsername);if(!link)return Alert.alert("Share Profile","Permanent profile link available nahi.");Share.share({message:`Check out @${shownUsername} on Gen Video Live!\n${link}`,url:link});}}><Text style={{fontSize:24,color:C.white}} translate>↗</Text></TouchableOpacity>
           </View>
           {shownProfile.coverVideoUrl?<Video source={{uri:shownProfile.coverVideoUrl}} style={{width:"100%",height:118}} resizeMode={ResizeMode.COVER} isLooping shouldPlay isMuted useNativeControls={false}/>:shownProfile.coverImage?<Image source={{uri:shownProfile.coverImage}} style={{width:"100%",height:118,resizeMode:"cover"}}/>:null}
           <View style={{paddingHorizontal:18,paddingTop:18}}>
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
               <View style={{flex:1,paddingRight:12}}>
-                <Text style={{color:C.white,fontSize:23,fontWeight:"900"}}>{shownUsername}</Text>
-                <Text style={{color:C.gray,fontSize:13,marginTop:4}}>@{String(shownUsername).replace(/^@/,"")}</Text>
+                <Text style={{color:C.white,fontSize:23,fontWeight:"900"}} onLongPress={copyProfileUsername}>{shownUsername}</Text>
+                <Text style={{color:C.gray,fontSize:13,marginTop:4}} onLongPress={copyProfileUsername}>@{String(shownUsername).replace(/^@/,"")}</Text>
               </View>
               <View style={{width:92,height:92,borderRadius:46,backgroundColor:C.card2,borderWidth:1,borderColor:C.magenta,overflow:"hidden",alignItems:"center",justifyContent:"center"}}>
                 {shownProfile.profileImage?<Image source={{uri:shownProfile.profileImage}} style={{width:"100%",height:"100%"}}/>:<Text style={{fontSize:34}} translate>👤</Text>}
@@ -6857,7 +6865,7 @@ function AppContent() {
               <Text style={{fontSize:42}} translate>👤</Text>
             )}
           </View>
-          <Text style={styles.profileName}>@{shownUsername}</Text>
+          <Text style={styles.profileName} onLongPress={copyProfileUsername}>@{shownUsername}</Text>
           {shownProfile.location ? <Text style={styles.profileLocation}>📍 {shownProfile.location}</Text> : null}
           {(Array.isArray(shownProfile.profileLinks)?shownProfile.profileLinks:[]).filter(item=>item&&item.url).map((item,index)=>{
             const raw=String(item.url).trim(),lower=raw.toLowerCase();
