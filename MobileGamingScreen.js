@@ -17,12 +17,12 @@ function FloatingLiveEvent({item,onDone}) {
  const rise=React.useRef(new Animated.Value(0)).current;
  const fade=React.useRef(new Animated.Value(1)).current;
  useEffect(()=>{const a=Animated.parallel([Animated.timing(rise,{toValue:1,duration:4200,useNativeDriver:true}),Animated.sequence([Animated.delay(3000),Animated.timing(fade,{toValue:0,duration:1100,useNativeDriver:true})])]);a.start(({finished})=>{if(finished)onDone(item.id);});return()=>a.stop();},[rise,fade,item.id,onDone]);
- return <Animated.View pointerEvents="none" style={{position:"absolute",left:8,bottom:3,maxWidth:"88%",opacity:fade,transform:[{translateY:rise.interpolate({inputRange:[0,1],outputRange:[0,-178]})},{scale:rise.interpolate({inputRange:[0,0.12,1],outputRange:[0.92,1,0.94]})}]}}>
-  <View style={{flexDirection:"row",alignItems:"center",backgroundColor:item.kind==="gift"?"#382448ee":"#10101aeb",borderColor:item.kind==="gift"?"#ffcf63":"#ffffff55",borderWidth:1,borderRadius:22,paddingVertical:5,paddingHorizontal:8,gap:7}}>
+ return <Animated.View pointerEvents="none" style={{position:"absolute",left:item.left??8,bottom:item.bottom??3,maxWidth:"88%",opacity:fade,transform:[{translateY:rise.interpolate({inputRange:[0,1],outputRange:[0,-178]})},{scale:rise.interpolate({inputRange:[0,0.12,1],outputRange:[0.92,1,0.94]})}]}}>
+  <View style={{flexDirection:"row",alignItems:"center",backgroundColor:item.kind==="gift"?"#382448ee":item.kind==="join"?"#183c32ee":"#10101aeb",borderColor:item.kind==="gift"?"#ffcf63":item.kind==="join"?"#38d996":"#ffffff55",borderWidth:1,borderRadius:22,paddingVertical:5,paddingHorizontal:8,gap:7}}>
    {item.image?<Image source={{uri:item.image}} style={{width:28,height:28,borderRadius:15,borderWidth:1,borderColor:"#ffd36a"}}/>:<View style={{width:28,height:28,borderRadius:15,backgroundColor:"#4a3b5c",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
    <View style={{flexShrink:1}}>
-    <Text numberOfLines={1} style={{color:"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.demo?" · DEMO":""}</Text>
-    <Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?"🎁 "+(item.gift||"Gift")+" sent":" "+(item.text||"")}</Text>
+    <Text numberOfLines={1} style={{color:item.kind==="join"?"#62efb4":"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.kind==="join"?" joined":item.demo?" · DEMO":""}</Text>
+    {!!(item.text||item.kind==="gift")&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?"🎁 "+(item.gift||"Gift")+" sent":item.text}</Text>}
    </View>
   </View>
  </Animated.View>;
@@ -33,9 +33,12 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
  const cameraTracks=useTracks([Track.Source.Camera]).filter(isTrackReference);
  const remote=Array.from(room.remoteParticipants.values());
- const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[floatingEvents,setFloatingEvents]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
+ const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[floatingEvents,setFloatingEvents]=useState([]),[heartEvents,setHeartEvents]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
  const levelPulse=React.useRef(new Animated.Value(1)).current;
- const addFloating=useCallback(item=>setFloatingEvents(old=>[...old.slice(-3),{...item,id:Date.now()+Math.random()}]),[]);
+ const addFloating=useCallback(item=>setFloatingEvents(old=>[...old.slice(-4),{...item,id:Date.now()+Math.random(),left:8,bottom:3+((old.length%4)*39)}]),[]);
+ const addHearts=useCallback(()=>{const id=Date.now()+Math.random();setHeartEvents(old=>[...old.slice(-5),{id,x:(Math.random()-.5)*64}]);setTimeout(()=>setHeartEvents(old=>old.filter(h=>h.id!==id)),1800);},[]);
+ const lastTap=React.useRef(0);
+ const handleGameDoubleTap=()=>{const now=Date.now();if(now-lastTap.current<330){lastTap.current=0;addHearts();send({type:"live_heart",name:username||"Viewer"}).catch(()=>{});}else{lastTap.current=now;}};
  const removeFloating=useCallback(id=>setFloatingEvents(old=>old.filter(x=>x.id!==id)),[]);
 
  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.07,duration:850,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:850,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
@@ -47,9 +50,9 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
 
  const send=useCallback(async(message)=>room.localParticipant.publishData(encode(message),{reliable:true},"gvl-mobile-gaming"),[room]);
  useEffect(()=>{
-  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}};
+  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}if(m?.type==="live_heart"){addHearts();}if(m?.type==="live_join"){addFloating({kind:"join",name:who,image});}};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
- },[room]);
+ },[room,addFloating,addHearts]);
 
  const ensureHostMic=useCallback(async()=>{if(!isHost)return true;try{const enabled=await room.localParticipant.setMicrophoneEnabled(true);if(enabled===false)throw new Error("Android ne microphone ko LIVE ke liye enable nahi kiya.");setMicOn(true);return true;}catch(e){setMicOn(false);Alert.alert("Microphone ON nahi hua",e?.message||"Microphone permission check karein aur dobara koshish karein.");return false;}},[room,isHost]);
  useEffect(()=>{if(!isHost)return;let alive=true;const enable=async()=>{try{const enabled=await room.localParticipant.setMicrophoneEnabled(true);if(alive)setMicOn(enabled!==false);}catch(_){if(alive)setMicOn(false);}};if(room.state==="connected")enable();room.on(RoomEvent.Connected,enable);return()=>{alive=false;room.off(RoomEvent.Connected,enable);};},[room,isHost]);
@@ -71,6 +74,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
  };
  const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);addFloating({kind:"comment",name:username||"You",image:profileImage||"",text:value});try{await send({type:"comment",name:username||"Viewer",image:profileImage||"",text:value});}catch(_){}};
+ useEffect(()=>{const onJoined=p=>{if(!p?.isLocal){const meta=parseMeta(p?.metadata);addFloating({kind:"join",name:p?.name||meta.username||"Viewer",image:meta.profileImage||meta.avatarUrl||meta.photoURL||""});}};room.on(RoomEvent.ParticipantConnected,onJoined);return()=>room.off(RoomEvent.ParticipantConnected,onJoined);},[room,addFloating]);
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
  const hostCameraTrack=cameraTracks.find(x=>!x.participant?.isLocal)||cameraTracks.find(x=>x.participant?.isLocal);
  const viewerCount=remote.length;
@@ -86,6 +90,9 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
   <View style={{flex:1,backgroundColor:"#000",minHeight:0,justifyContent:"flex-start",paddingTop:116}}>
    <View style={{width:"100%",aspectRatio:16/9,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
+    <TouchableOpacity activeOpacity={1} onPress={handleGameDoubleTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
+    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.map(item=><FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",right:20,bottom:20,width:80,height:130,alignItems:"center",justifyContent:"center"}}>{heartEvents.map(h=><Animated.Text key={h.id} style={{position:"absolute",bottom:0,fontSize:42,color:"#ff3b72",textShadowColor:"#ff4f8b",textShadowRadius:12,transform:[{translateX:h.x},{translateY:-100}],opacity:0.95}}>❤️</Animated.Text>)}</View>
    </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
     <View style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#08080dcc",padding:7,borderRadius:15}}>
@@ -130,10 +137,6 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
     <TouchableOpacity onPress={sharing?stopShare:startShare} disabled={busy} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a",opacity:busy?0.5:1}}><Text style={{fontSize:18}}>{sharing?"⏸":"▶️"}</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{sharing?"PAUSE":"RESUME"}</Text></TouchableOpacity>
     <TouchableOpacity onPress={onEnd} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#a51f42"}}><Text style={{fontSize:18}}>✖</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>END</Text></TouchableOpacity>
    </View>}
-   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{maxHeight:43}} contentContainerStyle={{alignItems:"center",gap:10,paddingBottom:4}}>
-    {messages.slice(-5).map(m=><Text key={String(m.id)} style={{color:"#f1edf4",fontSize:11,maxWidth:230}} numberOfLines={1}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}
-    {!!giftNotice&&<Text style={{color:"#ffd36a",fontWeight:"900",fontSize:12}}>{giftNotice}</Text>}
-   </ScrollView>
    <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
     <TextInput value={comment} onChangeText={setComment} onSubmitEditing={post} returnKeyType="send" placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,minHeight:40,maxHeight:70,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,paddingVertical:7}}/>
     <TouchableOpacity onPress={post} style={{backgroundColor:PINK,paddingHorizontal:12,paddingVertical:10,borderRadius:20}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
