@@ -99,7 +99,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
 
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
   <View style={{flex:1,backgroundColor:"#000",minHeight:0,justifyContent:"flex-start",paddingTop:116}}>
-   <View style={{width:"100%",aspectRatio:16/9,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
+   <View style={{flex:1,width:"100%",minHeight:0,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
     <TouchableOpacity activeOpacity={1} onPress={handleGameDoubleTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
     <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.map(item=><FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
