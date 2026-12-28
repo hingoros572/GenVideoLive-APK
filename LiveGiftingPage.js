@@ -134,25 +134,29 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
       </View>}
       <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={embedded?{flex:1}:undefined} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
         <View style={{ backgroundColor:"#1c1c2b", borderRadius:20, padding:embedded?10:15, alignItems:"center", borderWidth:1, borderColor:"#49334e", overflow:"hidden" }}>
-          <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:selectedGift.color, opacity:glow, top:-75 }} />
+          <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:demoMode?selectedDemo.color:selectedGift.color, opacity:glow, top:-75 }} />
           <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>{demoMode?"DEMO GIFT PREVIEW":"GIFT PREVIEW"}</Text>
-          <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:selectedGift.color, alignItems:"center", justifyContent:"center", transform:[{scale:previewScale}] }}>
-            <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{selectedGift.emoji}</Animated.Text>
+          <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:demoMode?selectedDemo.color:selectedGift.color, alignItems:"center", justifyContent:"center", transform:[{scale:previewScale}] }}>
+            <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{demoMode?selectedDemo.emoji:selectedGift.emoji}</Animated.Text>
           </Animated.View>
-          <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{selectedGift.name}</Text>
-          <Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>
+          <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{demoMode?selectedDemo.name:selectedGift.name}</Text>
+          {demoMode?<Text style={{color:"#38d996",fontSize:11,fontWeight:"900",marginTop:3}}>FREE DEMO · NO COINS DEDUCTED</Text>:<Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>}
         </View>
 
-        <View style={{ flexDirection:"row", gap:8, marginTop:embedded?8:15, marginBottom:12 }}>
+        <View style={{flexDirection:"row",gap:8,marginTop:embedded?8:15,marginBottom:10}}>
+          <TouchableOpacity onPress={()=>setDemoMode(false)} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:!demoMode?"#5a234c":"#242436",borderWidth:1,borderColor:!demoMode?PINK:"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>REAL GIFTS</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (5)</Text></TouchableOpacity>
+        </View>
+        {!demoMode&&<View style={{ flexDirection:"row", gap:8, marginTop:0, marginBottom:12 }}>
           {categories.map(item => (
             <TouchableOpacity key={item} onPress={() => setCategory(item)} style={{ flex:1, paddingVertical:9, borderRadius:18, backgroundColor:category===item?"#5a234c":"#242436", borderWidth:1, borderColor:category===item?PINK:"#38384b", alignItems:"center" }}>
               <Text style={{ color:"#fff", fontSize:10, fontWeight:"900" }}>{item}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </View>}
 
         <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between", rowGap:10 }}>
-          {visibleGifts.map(gift => {
+          {(demoMode?DEMO_GIFTS:visibleGifts).map(gift => {
             const active = demoMode ? selectedDemoId === gift.id : selectedId === gift.id;
             return (
               <TouchableOpacity key={gift.id} onPress={() => {if(demoMode){setSelectedDemoId(gift.id);setNotice("");}else chooseGift(gift);}} activeOpacity={0.82} style={{ width:"31.7%", minHeight:112, borderRadius:15, paddingVertical:10, paddingHorizontal:5, alignItems:"center", justifyContent:"center", backgroundColor:active?"#46203f":"#1c1c2b", borderWidth:active?2:1, borderColor:active?gift.color:"#343447" }}>
