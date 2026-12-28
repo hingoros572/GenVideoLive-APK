@@ -60,8 +60,10 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const viewerParticipants=remote.filter(p=>p.identity!==active.identity);
 
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
-  <View style={{flex:1,backgroundColor:"#000",minHeight:0}}>
-   {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
+  <View style={{flex:1,backgroundColor:"#000",minHeight:0,justifyContent:"center"}}>
+   <View style={{width:"100%",aspectRatio:16/9,alignSelf:"center",backgroundColor:"#000",overflow:"hidden"}}>
+    {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
+   </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
     <View style={{flex:1,flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#08080dcc",padding:7,borderRadius:15}}>
      {hostImage.length>5?<Image source={{uri:hostImage}} style={{width:38,height:38,borderRadius:20,borderWidth:2,borderColor:"#e7b94b"}}/>:<View style={{width:38,height:38,borderRadius:20,backgroundColor:"#343447",borderWidth:2,borderColor:"#e7b94b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{hostName.slice(0,1).toUpperCase()}</Text></View>}
