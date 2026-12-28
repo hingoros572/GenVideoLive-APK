@@ -12,22 +12,38 @@ async function jsonResponse(response,label){const raw=await response.text();let 
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
+
+function FloatingLiveEvent({item,onDone}) {
+ const rise=React.useRef(new Animated.Value(0)).current;
+ const fade=React.useRef(new Animated.Value(1)).current;
+ useEffect(()=>{const a=Animated.parallel([Animated.timing(rise,{toValue:1,duration:4200,useNativeDriver:true}),Animated.sequence([Animated.delay(3000),Animated.timing(fade,{toValue:0,duration:1100,useNativeDriver:true})])]);a.start(({finished})=>{if(finished)onDone(item.id);});return()=>a.stop();},[rise,fade,item.id,onDone]);
+ return <Animated.View pointerEvents="none" style={{position:"absolute",left:8,bottom:3,maxWidth:"88%",opacity:fade,transform:[{translateY:rise.interpolate({inputRange:[0,1],outputRange:[0,-178]})},{scale:rise.interpolate({inputRange:[0,0.12,1],outputRange:[0.92,1,0.94]})}]}}>
+  <View style={{flexDirection:"row",alignItems:"center",backgroundColor:item.kind==="gift"?"#382448ee":"#10101aeb",borderColor:item.kind==="gift"?"#ffcf63":"#ffffff55",borderWidth:1,borderRadius:22,paddingVertical:5,paddingHorizontal:8,gap:7}}>
+   {item.image?<Image source={{uri:item.image}} style={{width:28,height:28,borderRadius:15,borderWidth:1,borderColor:"#ffd36a"}}/>:<View style={{width:28,height:28,borderRadius:15,backgroundColor:"#4a3b5c",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
+   <View style={{flexShrink:1}}>
+    <Text numberOfLines={1} style={{color:"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.demo?" · DEMO":""}</Text>
+    <Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?"🎁 "+(item.gift||"Gift")+" sent":" "+(item.text||"")}</Text>
+   </View>
+  </View>
+ </Animated.View>;
+}
+
 function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const room=useRoomContext();
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
  const cameraTracks=useTracks([Track.Source.Camera]).filter(isTrackReference);
  const remote=Array.from(room.remoteParticipants.values());
- const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
- const levelPulse=React.useRef(new Animated.Value(1)).current;
+ const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[floatingEvents,setFloatingEvents]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
+ const levelPulse=React.useRef(new Animated.Value(1)).current;\n const addFloating=useCallback(item=>setFloatingEvents(old=>[...old.slice(-3),{...item,id:Date.now()+Math.random()}]),[]);\n const removeFloating=useCallback(id=>setFloatingEvents(old=>old.filter(x=>x.id!==id)),[]);
  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.07,duration:850,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:850,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
  const isHost=active.role==="host";
  useEffect(()=>{let alive=true;const load=async()=>{if(!user?.id||!user?.token)return;try{const r=await fetch("https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app/wallets/"+encodeURIComponent(user.id)+".json?auth="+encodeURIComponent(user.token));const d=await r.json().catch(()=>null);if(alive&&r.ok)setCoinBalance(Math.max(0,Number(d?.coinsBalance??d?.coins??0)||0));}catch(_){}};load();return()=>{alive=false;};},[user?.id,user?.token]);
  const shareBroadcast=async()=>{try{await Share.share({message:"Gen Video Live par Mobile Gaming LIVE chal rahi hai! Join karein: "+active.roomName+"\\nhttps://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share nahi ho saka.");}};
- const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Login ya live session available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const r=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const d=await r.json().catch(()=>({}));if(!r.ok||d.success!==true)throw new Error(d.error||"Gift send nahi hua.");setCoinBalance(Math.max(0,Number(d.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:d.receiptId});setGiftNotice((username||"You")+" sent "+gift.name+" 🎁");setTimeout(()=>setGiftNotice(""),2800);return {success:true};};
+ const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Login ya live session available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const r=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const d=await r.json().catch(()=>({}));if(!r.ok||d.success!==true)throw new Error(d.error||"Gift send nahi hua.");setCoinBalance(Math.max(0,Number(d.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:d.receiptId});addFloating({kind:"gift",name:username||"You",image:profileImage||"",gift:gift.name});setGiftNotice((username||"You")+" sent "+gift.name+" 🎁");setTimeout(()=>setGiftNotice(""),2800);return {success:true};};
 
  const send=useCallback(async(message)=>room.localParticipant.publishData(encode(message),{reliable:true},"gvl-mobile-gaming"),[room]);
  useEffect(()=>{
-  const onData=(payload,participant)=>{const m=decode(payload);if(m?.type==="comment")setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:m.name||participant?.name||"Viewer",text:m.text||""}]);};
+  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room]);
 
@@ -50,7 +66,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
   finally{setBusy(false);}
  };
  const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
- const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
+ const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);addFloating({kind:"comment",name:username||"You",image:profileImage||"",text:value});try{await send({type:"comment",name:username||"Viewer",image:profileImage||"",text:value});}catch(_){}};
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
  const hostCameraTrack=cameraTracks.find(x=>!x.participant?.isLocal)||cameraTracks.find(x=>x.participant?.isLocal);
  const viewerCount=remote.length;
@@ -63,8 +79,8 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const viewerParticipants=remote.filter(p=>p.identity!==active.identity);
 
  return <KeyboardAvoidingView style={{flex:1,backgroundColor:"#000"}} behavior={Platform.OS==="ios"?"padding":"height"} keyboardVerticalOffset={0}>
-  <View style={{flex:1,backgroundColor:"#000",minHeight:0,justifyContent:"center"}}>
-   <View style={{width:"100%",aspectRatio:16/9,alignSelf:"center",backgroundColor:"#000",overflow:"hidden"}}>
+  <View style={{flex:1,backgroundColor:"#000",minHeight:0,justifyContent:"flex-start",paddingTop:116}}>
+   <View style={{width:"100%",aspectRatio:16/9,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
    </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
