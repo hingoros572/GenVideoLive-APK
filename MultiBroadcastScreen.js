@@ -31,6 +31,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const [mutedAudio,setMutedAudio]=useState({});
   const [coinBalance,setCoinBalance]=useState(0);
   const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
+  const [guestPanelOpen,setGuestPanelOpen]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
   const levelPulse=React.useRef(new Animated.Value(1)).current;
   useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(levelPulse,{toValue:1.055,duration:900,useNativeDriver:true}),Animated.timing(levelPulse,{toValue:1,duration:900,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[levelPulse]);
@@ -47,10 +48,11 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   useEffect(()=>{
     const onData=(payload,participant)=>{
       const message=decode(payload); if(!message||!participant)return;
-      if(message.type==="join_request"&&isHost)setPending(old=>old.some(x=>x.identity===participant.identity)?old:[...old,{identity:participant.identity,name:message.name||participant.name||"Guest"}]);
+      if(message.type==="join_request"&&isHost){let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setPending(old=>old.some(x=>x.identity===participant.identity)?old:[...old,{identity:participant.identity,name:message.name||participant.name||"Guest",profileImage:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""}]);}
       if(message.type==="invite"&&!isHost)setInvite({identity:participant.identity,name:message.name||"Host"});
       if(message.type==="invite_accepted"&&isHost)setPending(old=>old.some(x=>x.identity===participant.identity)?old:[...old,{identity:participant.identity,name:message.name||participant.name||"Guest"}]);
       if(message.type==="join_accepted"&&!isHost){setInvite(null);room.localParticipant.setMicrophoneEnabled(true).then(()=>setMicOn(true)).catch(()=>{});room.localParticipant.setCameraEnabled(true).then(()=>setCameraOn(true)).catch(()=>{});}
+      if(message.type==="join_rejected"&&!isHost)Alert.alert("Guest request","Host ne aapki guest request reject kar di.");
       if(message.type==="guest_removed"&&!isHost){Alert.alert("Multi Broadcast","Host ne aapko broadcast se remove kar diya.");onLeave();}
       if(message.type==="guest_left"&&isHost){setTick(v=>v+1);}
       if(message.type==="comment")setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
@@ -69,9 +71,13 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",gift:gift.name,giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
   const accept=async(item)=>{
     setBusy(true);
-    try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));}
+    try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));if(pending.length<=1)setGuestPanelOpen(false);}
     catch(e){Alert.alert("Guest invite",e.message||"Guest join nahi ho saka.");}
     finally{setBusy(false);}
+  };
+  const reject=async(item)=>{
+    try{await send({type:"join_rejected"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));if(pending.length<=1)setGuestPanelOpen(false);}
+    catch(e){Alert.alert("Reject request",e.message||"Request reject nahi ho saki.");}
   };
   const remove=async(participant)=>{
     setBusy(true);
@@ -177,7 +183,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
         {Array.from({length:Math.max(0,11-remoteParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
       </View>
       </ImageBackground>
-      {isHost&&pending.length>0&&<View style={{backgroundColor:CARD,borderRadius:12,padding:10,gap:7,marginTop:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Guest requests</Text>{pending.map(item=><View key={item.identity} style={{flexDirection:"row",alignItems:"center",gap:8}}><Text style={{color:"#fff",flex:1}}>{item.name}</Text><TouchableOpacity onPress={()=>accept(item)} disabled={busy} style={{backgroundColor:PINK,padding:8,borderRadius:8}}><Text style={{color:"#fff",fontWeight:"900"}}>Accept</Text></TouchableOpacity></View>)}</View>}
+
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
     </ScrollView>
@@ -185,10 +191,22 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={comment} onChangeText={setComment} onFocus={()=>setMenuOpen(false)} onSubmitEditing={postComment} returnKeyType="send" blurOnSubmit={false} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,minHeight:41,maxHeight:80}}/>
+        {isHost&&<TouchableOpacity onPress={()=>{setGuestPanelOpen(v=>!v);setGiftOpen(false);}} style={{width:41,height:41,borderRadius:21,backgroundColor:"#285b68",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>👥</Text>{pending.length>0&&<View style={{position:"absolute",top:-3,right:-3,minWidth:17,height:17,borderRadius:9,backgroundColor:PINK,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{pending.length>9?"9+":pending.length}</Text></View>}</TouchableOpacity>}
         <TouchableOpacity onPress={()=>setGiftOpen(v=>!v)} style={{width:41,height:41,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>🎁</Text></TouchableOpacity>
         <TouchableOpacity onPress={shareBroadcast} style={{width:41,height:41,borderRadius:21,backgroundColor:"#303d5b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#fff"}}>↗</Text></TouchableOpacity>
       </View>
     </View>
+    {guestPanelOpen&&isHost&&<View style={{position:"absolute",left:10,right:10,bottom:58,maxHeight:350,backgroundColor:"#1c1c2b",borderRadius:16,borderWidth:1,borderColor:"#38d996",padding:12,gap:9,zIndex:30}}>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:"#fff",fontSize:15,fontWeight:"900"}}>👥 GUEST REQUESTS ({pending.length})</Text><TouchableOpacity onPress={()=>setGuestPanelOpen(false)}><Text style={{color:"#fff",fontSize:23,fontWeight:"900"}}>×</Text></TouchableOpacity></View>
+      {pending.length>0?<ScrollView style={{maxHeight:275}} keyboardShouldPersistTaps="always" contentContainerStyle={{gap:8}}>
+        {pending.map(item=><View key={item.identity} style={{flexDirection:"row",alignItems:"center",gap:8,backgroundColor:"#29293b",padding:8,borderRadius:11}}>
+          {item.profileImage?.length>5?<Image source={{uri:item.profileImage}} style={{width:38,height:38,borderRadius:19}}/>:<View style={{width:38,height:38,borderRadius:19,backgroundColor:"#45445b",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{(item.name||"G").slice(0,1).toUpperCase()}</Text></View>}
+          <Text numberOfLines={1} style={{color:"#fff",fontWeight:"800",flex:1}}>{item.name}</Text>
+          <TouchableOpacity onPress={()=>accept(item)} disabled={busy} style={{backgroundColor:PINK,paddingHorizontal:10,paddingVertical:8,borderRadius:8,opacity:busy?0.6:1}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>Accept</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>reject(item)} style={{backgroundColor:"#555568",paddingHorizontal:10,paddingVertical:8,borderRadius:8}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>Reject</Text></TouchableOpacity>
+        </View>)}
+      </ScrollView>:<Text style={{color:"#aaaabd",fontSize:12}}>Abhi koi guest request nahi aayi.</Text>}
+    </View>}
     {giftOpen&&<View style={{position:"absolute",left:8,right:8,bottom:58,maxHeight:470}}><LiveGiftingPage embedded onClose={()=>setGiftOpen(false)} coinBalance={coinBalance} initialGift="rose" recipientProfile={{name:active.role==="host"?(username||"Host"):(active.ownerName||"Host"),image:active.role==="host"?(profileImage||""):(active.profileImage||""),level:active.giftingLevel??user?.giftingLevel??user?.giftLevel??user?.receiverLevel,score:active.giftScore??user?.giftScore??user?.giftingScore??user?.receiverScore,nextLevelScore:active.nextGiftLevelScore??user?.nextGiftLevelScore}} onNeedCoins={gift=>Alert.alert("Coins kam hain","Is gift ke liye "+Number(gift?.coins||0).toLocaleString("en-US")+" coins chahiye. Wallet se coins add karein.")} onSend={sendGift}/></View>}
   </KeyboardAvoidingView>;
 }
