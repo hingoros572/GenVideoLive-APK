@@ -53,7 +53,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
  const hostCameraTrack=cameraTracks.find(x=>!x.participant?.isLocal)||cameraTracks.find(x=>x.participant?.isLocal);
- const viewerCount=isHost?remote.length:Math.max(1,remote.length+1);
+ const viewerCount=remote.length;
  const hostName=isHost?(username||"Host"):(active.ownerName||"Host");
  const hostImage=isHost?(profileImage||""):(active.profileImage||"");
  const shownLevel=isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active.giftingLevel??1);
