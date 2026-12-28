@@ -107,7 +107,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const toggleVolume=(participant)=>{const id=participant.identity;const next=!mutedAudio[id];const publication=participant.getTrackPublication(Track.Source.Microphone);const track=publication?.track;try{if(typeof track?.setVolume==="function")track.setVolume(next?0:1);else if(track&&"volume" in track)track.volume=next?0:1;}catch(_){}setMutedAudio(old=>({...old,[id]:next}));};
   const sendGift=async(gift)=>{if(!user?.token||!active?.roomName)throw new Error("Live session ya login token available nahi.");const requestId=("gift_"+Date.now()+"_"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,"_");const response=await fetch("https://asia-southeast1-gen-video-live.cloudfunctions.net/sendLiveGift",{method:"POST",headers:{"Authorization":"Bearer "+user.token,"Content-Type":"application/json"},body:JSON.stringify({roomName:active.roomName,giftId:gift.id,requestId})});const data=await response.json().catch(()=>({}));if(!response.ok||data.success!==true)throw new Error(data.error||"Secure gift transaction abhi available nahi.");setCoinBalance(Math.max(0,Number(data.senderBalance)||0));await send({type:"live_gift",name:username||"Viewer",image:profileImage||"",gift:gift.name,emoji:gift.emoji||"🎁",giftId:gift.id,coins:gift.coins,receiptId:data.receiptId});pushFloating({kind:"gift",name:username||"You",gift:gift.name,emoji:gift.emoji||"🎁",image:profileImage||""});setGiftNotice("You sent "+gift.name+" 🎁");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:"sent "+gift.name+" 🎁"}]);setTimeout(()=>setGiftNotice(""),2600);return {success:true};};
   const accept=async(item)=>{
-    const approvedGuests=remoteParticipants.filter(p=>{const meta=parseMeta(p.metadata);return meta.role==="multi-guest"||meta.role==="guest"||!!p.getTrackPublication(Track.Source.Camera)?.track||!!p.getTrackPublication(Track.Source.Microphone)?.track;});
+    const approvedGuests=remoteParticipants.filter(p=>{const role=parseMeta(p.metadata).role;return role==="multi-guest"||role==="guest";});
     if(approvedGuests.length>=11){Alert.alert("12-seat limit","Is LIVE mein host ke ilawa sirf 11 guests aa sakte hain.");return;}
     setBusy(true);
     try{await control(item.identity,"grant");await send({type:"join_accepted",hostName:username||"Host"},item.identity);setPending(old=>old.filter(x=>x.identity!==item.identity));if(pending.length<=1)setGuestPanelOpen(false);}
@@ -171,6 +171,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     </View>;
   };
   const hostRef=localVideo;
+  const guestParticipants=remoteParticipants.filter(p=>{const guestRole=parseMeta(p.metadata).role;return guestRole==="multi-guest"||guestRole==="guest";});
   const shownLevel = isHost ? (user?.giftingLevel ?? user?.giftLevel ?? user?.receiverLevel ?? 1) : (active.giftingLevel ?? 1);
   const shownScore = Number(isHost ? (user?.giftScore ?? user?.giftingScore ?? user?.receiverScore ?? 0) : (active.giftScore ?? 0)) || 0;
   const shownNextLevelScore = Math.max(1, Number(isHost ? (user?.nextGiftLevelScore ?? 100) : (active.nextGiftLevelScore ?? 100)) || 100);
@@ -200,7 +201,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
         </View>
         <View style={{flex:0.9,alignItems:"flex-end",justifyContent:"center"}}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-end"}}>
-            {remoteParticipants.filter(p=>parseMeta(p.metadata).role!=="host").slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
+            {guestParticipants.slice(0,4).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:27,height:27,borderRadius:14,marginLeft:i===0?0:-7,borderWidth:1.5,borderColor:BG,backgroundColor:"#39394d",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{(p.name||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
             {remoteParticipants.length>4&&<View style={{marginLeft:3,paddingHorizontal:4,paddingVertical:3,borderRadius:8,backgroundColor:"#343447"}}><Text style={{color:"#fff",fontSize:8,fontWeight:"900"}}>+{remoteParticipants.length-4}</Text></View>}
           </View>
           <Text style={{color:MUTED,fontSize:8,marginTop:4}}>{remoteParticipants.length} viewers</Text>
@@ -218,8 +219,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       <ImageBackground source={require("./assets/icon.png")} resizeMode="cover" imageStyle={{opacity:0.22,borderRadius:16}} style={{borderRadius:16,overflow:"hidden",padding:8,backgroundColor:BG}}>
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
         {renderTile(room.localParticipant,hostRef,username||"Host",true)}
-        {remoteParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
-        {Array.from({length:Math.max(0,11-remoteParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
+        {guestParticipants.slice(0,11).map(p=>{const ref=tracks.find(x=>x.participant?.identity===p.identity);return renderTile(p,ref,p.name||"Guest");})}
+        {Array.from({length:Math.max(0,11-guestParticipants.length)},(_,i)=><View key={"empty-"+i} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#171725",borderRadius:11,marginBottom:7,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#343447"}}><Text style={{color:"#77778b",fontSize:20}}>＋</Text><Text style={{color:"#77778b",fontSize:9}}>Guest {remoteParticipants.length+i+1}</Text></View>)}
       </View>
       </ImageBackground>
 
