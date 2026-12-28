@@ -136,12 +136,13 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   },[role,active?.roomName,matchBusy,headers]);
 
   const approveGuest=useCallback(async(identity,name)=> {
+    if(guestIdentity&&guestIdentity!==identity){setInviteNotice("Ek waqt mein sirf ek guest screen par aa sakta hai. Pehle current guest remove karein.");return;}
     try {
       await callGuestControl("grant",identity);
       await send({type:"join_accepted",identity,hostName:displayName||"Host"},identity);
       setGuestIdentity(identity);setGuestName(name||"Guest");setPending(old=>old.filter(item=>item.identity!==identity));setGuestPanelOpen(false);setInviteNotice("Guest Live mein join ho gaya.");
     } catch(e) { Alert.alert("Guest approval",e.message||"Guest approve nahi hua."); }
-  },[callGuestControl,send,displayName]);
+  },[callGuestControl,send,displayName,guestIdentity]);
 
   useEffect(()=>{
     const handler=(payload,participant)=> {
