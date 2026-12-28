@@ -20,6 +20,7 @@ import * as Notifications from "expo-notifications";
 import { onTranslateTask } from "expo-translate-text";
 import MediaEngine from "@projectyoked/expo-media-engine";
 import { SAFETY_CHECKS, buildSafetyQueueItem } from "./contentSafetyEngine";
+import { buildFollowActivityEvent } from "./src/fakeFollowerDetectionEngine";
 import LiveScreen from "./LiveScreen";
 import MusicLibraryScreen from "./MusicLibraryScreen";
 import WalletEngineScreen from "./WalletEngine";
@@ -2866,6 +2867,22 @@ function AppContent() {
     }
   }
 
+  async function recordFollowActivity(action,targetId) {
+    const event=buildFollowActivityEvent({action,targetId,actorId:user?.id,now:Date.now()});
+    if(!event||!user?.token) return;
+    try {
+      const response=await fetch(`${DATABASE_URL}/followEvents/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(event)
+      });
+      if(!response.ok) console.log("FOLLOW RISK SIGNAL SAVE ERROR:",await response.text());
+    } catch(error) {
+      // Signal collection is best-effort and must never block normal follow actions.
+      console.log("FOLLOW RISK SIGNAL ERROR:",error?.message||"unknown");
+    }
+  }
+
   async function toggleFollow(reel) {
     if(!user?.token){Alert.alert("Login required","Follow karne ke liye Login ya Sign Up karein.");setGuestMode(false);return;}
     if(!user?.token) return Alert.alert("Login required","Pehle login karein.");
@@ -2883,6 +2900,7 @@ function AppContent() {
         const a=await fetch(followerPath,{method:"DELETE"});
         const b=await fetch(followingPath,{method:"DELETE"});
         if(!a.ok||!b.ok) throw new Error("Unfollow failed");
+        await recordFollowActivity("unfollow",creatorId);
 
         setFollowing(old=>{
           const updated={...old};
@@ -2903,6 +2921,7 @@ function AppContent() {
         });
 
         if(!a.ok||!b.ok) throw new Error("Follow failed");
+        await recordFollowActivity("follow",creatorId);
         setFollowing(old=>({...old,[creatorId]:record}));
         await createInboxNotification(creatorId,"follow",{text:"Aapko follow karna shuru kiya."});
       }
