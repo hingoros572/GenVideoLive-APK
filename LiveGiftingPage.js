@@ -32,8 +32,17 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
   const demoRotate = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0.35)).current;
   const soundRef = useRef(null);
+  const slideY = useRef(new Animated.Value(embedded?480:0)).current;
+  const closingRef = useRef(false);
+  const closeTimer = useRef(null);
+  const closePanel = () => { if(closingRef.current)return; closingRef.current=true; if(embedded){Animated.timing(slideY,{toValue:480,duration:190,useNativeDriver:true}).start(()=>onClose?.());}else onClose?.(); };
   const selectedGift = useMemo(() => GIFTS.find(g => g.id === selectedId) || GIFTS[3], [selectedId]);
   const visibleGifts = useMemo(() => category === "All" ? GIFTS : GIFTS.filter(g => g.category === category), [category]);
+
+  useEffect(() => {
+    if(embedded) Animated.spring(slideY,{toValue:0,speed:20,bounciness:3,useNativeDriver:true}).start();
+    return () => { if(closeTimer.current) clearTimeout(closeTimer.current); };
+  }, []);
 
   useEffect(() => {
     demoScale.stopAnimation();
@@ -122,6 +131,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
         Animated.spring(previewScale, { toValue:1.35, speed:12, bounciness:14, useNativeDriver:true }),
         Animated.spring(previewScale, { toValue:1, speed:16, bounciness:8, useNativeDriver:true })
       ]).start();
+      closeTimer.current=setTimeout(closePanel,420);
     } catch (error) {
       Alert.alert("Gift", error?.message || "Gift send nahi hua. Dobara try karein.");
     } finally {
@@ -132,9 +142,9 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
   const categories = ["All", "Popular", "Premium", "Luxury"];
 
   return (
-    <View style={{ flexGrow:0, height:embedded?460:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden" }}>
+    <Animated.View style={{ flexGrow:0, height:embedded?460:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden", transform:[{translateY:slideY}] }}>
       <View style={{ flexDirection:"row", alignItems:"center", paddingHorizontal:16, paddingBottom:12 }}>
-        {embedded?<TouchableOpacity onPress={onClose} style={{ width:34, height:34, borderRadius:17, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:22 }}>×</Text></TouchableOpacity>:<TouchableOpacity onPress={onClose} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
+        {embedded?<TouchableOpacity onPress={closePanel} style={{ width:34, height:34, borderRadius:17, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:22 }}>×</Text></TouchableOpacity>:<TouchableOpacity onPress={closePanel} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
         <View style={{ flex:1, alignItems:"center" }}>
           <Text style={{ color:"#fff", fontSize:embedded?16:19, fontWeight:"900" }}>LIVE GIFTING</Text>
           <Text style={{ color:"#aaaabd", fontSize:10, marginTop:2 }}>Send a gift without leaving LIVE</Text>
@@ -198,6 +208,6 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
         </TouchableOpacity>
         <Text style={{ color:"#858599", fontSize:10, textAlign:"center", marginTop:9 }}>{demoMode?"Demo animations only. No wallet, coins, score or payment changes.":"Gift prices are shown in coins. Balance is checked before sending."}</Text>
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
