@@ -64,6 +64,25 @@ function FloatingLiveEvent({item}) {
   </Animated.View>;
 }
 
+function FloatingGiftCelebration({item}) {
+  const y=useRef(new Animated.Value(55)).current;
+  const scale=useRef(new Animated.Value(0.28)).current;
+  const opacity=useRef(new Animated.Value(0)).current;
+  useEffect(()=>{
+    const animation=Animated.sequence([
+      Animated.parallel([Animated.timing(opacity,{toValue:1,duration:160,useNativeDriver:true}),Animated.spring(scale,{toValue:1.25,speed:12,bounciness:14,useNativeDriver:true}),Animated.timing(y,{toValue:-72,duration:1850,useNativeDriver:true})]),
+      Animated.parallel([Animated.spring(scale,{toValue:1,speed:18,bounciness:7,useNativeDriver:true}),Animated.timing(opacity,{toValue:0,duration:720,useNativeDriver:true})])
+    ]);
+    animation.start();return()=>animation.stop();
+  },[opacity,scale,y]);
+  return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:34,alignItems:"center",opacity,transform:[{translateY:y}]}}>
+    <Animated.Text style={{fontSize:88,textShadowColor:"#ffb84d",textShadowRadius:24,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>
+    <View style={{backgroundColor:"#160e20ee",borderWidth:1.5,borderColor:"#ffd36a",borderRadius:20,paddingHorizontal:15,paddingVertical:7,marginTop:3}}>
+      <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ✨</Text>
+    </View>
+  </Animated.View>;
+}
+
 function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,onLeave,embedded=false}) {
   const tracks=useTracks([Track.Source.Camera]);
   const room=useRoomContext();
@@ -240,7 +259,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
     {isHost?fullTile(localVideo,displayName||"Host",profileImage||"",frontFacing):fullTile(hostRemote,active.ownerName||"Host",parseMeta(hostRemote?.participant?.metadata).profileImage||active.profileImage||"")}
     <TouchableOpacity activeOpacity={1} onPress={handleVideoTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
     <View pointerEvents="none" style={{position:"absolute",bottom:112,right:32,width:58,height:90,alignItems:"center",justifyContent:"center",zIndex:20}}>{heartBursts.map(h=><Animated.Text key={h.id} style={{position:"absolute",fontSize:42,color:h.color,textShadowColor:"#0008",textShadowRadius:5,transform:[{translateX:h.x},{translateY:h.y},{scale:h.scale}],opacity:h.opacity}}>❤️</Animated.Text>)}</View>
-    <View pointerEvents="none" style={{position:"absolute",left:12,right:88,bottom:112,height:190,justifyContent:"flex-end",overflow:"visible",zIndex:19}}>{floatingEvents.map(item=><FloatingLiveEvent key={item.id} item={item}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:12,right:88,bottom:112,height:190,justifyContent:"flex-end",overflow:"visible",zIndex:19}}>{floatingEvents.map(item=>item.kind==="gift"?<FloatingGiftCelebration key={item.id} item={item}/>:<FloatingLiveEvent key={item.id} item={item}/>)}</View>
     {isHost&&guestIdentity&&<View style={{position:"absolute",top:76,right:12}}>{(()=>{const guestTrack=remoteVideos.find(x=>x.participant?.identity===guestIdentity);return miniTile(guestTrack,guestName||"Guest",parseMeta(guestTrack?.participant?.metadata).profileImage||"");})()}</View>}
     {!isHost&&guestMode&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(localVideo,displayName||"You",profileImage||"",frontFacing)}</View>}
     <View style={{position:"absolute",top:0,left:0,right:0,paddingTop:12,paddingHorizontal:12,paddingBottom:13,backgroundColor:"#0006"}}>
