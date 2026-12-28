@@ -32,6 +32,25 @@ function FloatingLiveEvent({item,onDone}) {
  </Animated.View>;
 }
 
+function FloatingGiftCelebration({item}) {
+ const y=React.useRef(new Animated.Value(55)).current;
+ const scale=React.useRef(new Animated.Value(0.28)).current;
+ const opacity=React.useRef(new Animated.Value(0)).current;
+ useEffect(()=>{
+  const animation=Animated.sequence([
+   Animated.parallel([Animated.timing(opacity,{toValue:1,duration:160,useNativeDriver:true}),Animated.spring(scale,{toValue:1.25,speed:12,bounciness:14,useNativeDriver:true}),Animated.timing(y,{toValue:-72,duration:1850,useNativeDriver:true})]),
+   Animated.parallel([Animated.spring(scale,{toValue:1,speed:18,bounciness:7,useNativeDriver:true}),Animated.timing(opacity,{toValue:0,duration:720,useNativeDriver:true})])
+  ]);
+  animation.start();return()=>animation.stop();
+ },[opacity,scale,y]);
+ return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:34,alignItems:"center",opacity,transform:[{translateY:y}]}}>
+  <Animated.Text style={{fontSize:88,textShadowColor:"#ffb84d",textShadowRadius:24,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>
+  <View style={{backgroundColor:"#160e20ee",borderWidth:1.5,borderColor:"#ffd36a",borderRadius:20,paddingHorizontal:15,paddingVertical:7,marginTop:3}}>
+   <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ✨</Text>
+  </View>
+ </Animated.View>;
+}
+
 function FloatingHeart({item}) {
  const y=React.useRef(new Animated.Value(0)).current;
  const opacity=React.useRef(new Animated.Value(1)).current;
@@ -102,7 +121,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
    <View style={{flex:1,width:"100%",minHeight:0,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
     <TouchableOpacity activeOpacity={1} onPress={handleGameDoubleTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
-    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.map(item=><FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.map(item=>item.kind==="gift"?<FloatingGiftCelebration key={item.id} item={item}/>:<FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
     <View pointerEvents="none" style={{position:"absolute",right:20,bottom:20,width:80,height:130,alignItems:"center",justifyContent:"center"}}>{heartEvents.map(h=><FloatingHeart key={h.id} item={h}/>)}</View>
    </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
