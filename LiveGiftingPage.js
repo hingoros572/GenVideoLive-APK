@@ -7,11 +7,23 @@ const PINK = "#ff315f";
 const GOLD = "#e7b94b";
 import { LIVE_GIFTS as GIFTS } from "./src/wallet/giftCatalog";
 
-const formatCoins = value => Number(value || 0).toLocaleString("en-US");\nconst DEMO_GIFTS = [\n  { id:"demo_rose", name:"Demo Rose", emoji:"🌹", color:"#ff6b9d" },\n  { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },\n  { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },\n  { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },\n  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }\n];\n\n
+const formatCoins = value => Number(value || 0).toLocaleString("en-US");
+const DEMO_GIFTS = [
+  { id:"demo_rose", name:"Demo Rose", emoji:"🌹", color:"#ff6b9d" },
+  { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },
+  { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },
+  { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },
+  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }
+];
+
+
 
 export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
   const [selectedId, setSelectedId] = useState(initialGift);
-  const [category, setCategory] = useState("All");\n  const [demoMode, setDemoMode] = useState(false);\n  const [selectedDemoId, setSelectedDemoId] = useState("demo_rose");\n  const selectedDemo = DEMO_GIFTS.find(item => item.id === selectedDemoId) || DEMO_GIFTS[0];
+  const [category, setCategory] = useState("All");
+  const [demoMode, setDemoMode] = useState(false);
+  const [selectedDemoId, setSelectedDemoId] = useState("demo_rose");
+  const selectedDemo = DEMO_GIFTS.find(item => item.id === selectedDemoId) || DEMO_GIFTS[0];
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const previewScale = useRef(new Animated.Value(1)).current;
@@ -77,7 +89,16 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
     } catch (_) {}
   };
 
-  const playDemoGift = () => {\n    if (sending) return;\n    if (typeof onDemoGift === "function") onDemoGift(selectedDemo);\n    setNotice(selectedDemo.name + " animation played · DEMO ONLY");\n    playGiftSound();\n    previewScale.setValue(0.65);\n    Animated.sequence([Animated.spring(previewScale, { toValue:1.35, speed:12, bounciness:14, useNativeDriver:true }),Animated.spring(previewScale, { toValue:1, speed:16, bounciness:8, useNativeDriver:true })]).start();\n  };\n\n  const sendSelectedGift = async () => {
+  const playDemoGift = () => {
+    if (sending) return;
+    if (typeof onDemoGift === "function") onDemoGift(selectedDemo);
+    setNotice(selectedDemo.name + " animation played · DEMO ONLY");
+    playGiftSound();
+    previewScale.setValue(0.65);
+    Animated.sequence([Animated.spring(previewScale, { toValue:1.35, speed:12, bounciness:14, useNativeDriver:true }),Animated.spring(previewScale, { toValue:1, speed:16, bounciness:8, useNativeDriver:true })]).start();
+  };
+
+  const sendSelectedGift = async () => {
     if (sending) return;
     if (Number(coinBalance) < selectedGift.coins) {
       setNotice("Coins kam hain. Wallet se coins add karein.");
