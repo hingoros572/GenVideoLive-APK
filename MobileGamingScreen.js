@@ -57,7 +57,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
 
  const send=useCallback(async(message)=>room.localParticipant.publishData(encode(message),{reliable:true},"gvl-mobile-gaming"),[room]);
  useEffect(()=>{
-  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}if(m?.type==="live_heart"){addHearts();}if(m?.type==="live_join"){addFloating({kind:"join",name:who,image});}};
+  const onData=(payload,participant)=>{const m=decode(payload);const meta=parseMeta(participant?.metadata);const who=m?.name||participant?.name||"Viewer";const image=m?.image||meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"";if(m?.type==="comment"){const item={id:Date.now()+Math.random(),name:who,text:m.text||""};setMessages(old=>[...old.slice(-35),item]);addFloating({kind:"comment",name:who,image,text:m.text||""});}if(m?.type==="live_gift"){addFloating({kind:"gift",name:who,image,gift:m.gift||"Gift"});}if(m?.type==="live_heart"){addHearts();}};
   room.on(RoomEvent.DataReceived,onData);return()=>room.off(RoomEvent.DataReceived,onData);
  },[room,addFloating,addHearts]);
 
@@ -81,7 +81,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
  };
  const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);addFloating({kind:"comment",name:username||"You",image:profileImage||"",text:value});try{await send({type:"comment",name:username||"Viewer",image:profileImage||"",text:value});}catch(_){}};
- useEffect(()=>{const onJoined=p=>{if(!p?.isLocal){const meta=parseMeta(p?.metadata);addFloating({kind:"join",name:p?.name||meta.username||"Viewer",image:meta.profileImage||meta.avatarUrl||meta.photoURL||""});}};room.on(RoomEvent.ParticipantConnected,onJoined);return()=>room.off(RoomEvent.ParticipantConnected,onJoined);},[room,addFloating]);
+
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
  const hostCameraTrack=cameraTracks.find(x=>!x.participant?.isLocal)||cameraTracks.find(x=>x.participant?.isLocal);
  const viewerCount=remote.length;
