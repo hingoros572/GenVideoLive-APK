@@ -187,6 +187,12 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const isHost=role==="host";
   const creatorImage=isHost?(profileImage||""):(active?.profileImage||"");
   const creatorName=isHost?(displayName||"Creator"):(active?.ownerName||"Creator");
+  const shownGiftLevel=Number(isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active?.giftingLevel??1))||1;
+  const shownGiftScore=Number(isHost?(user?.giftScore??user?.giftingScore??user?.receiverScore??0):(active?.giftScore??0))||0;
+  const nextGiftScore=Math.max(1,Number(isHost?(user?.nextGiftLevelScore??100):(active?.nextGiftLevelScore??100))||100);
+  const giftProgress=Math.max(4,Math.min(100,shownGiftScore/nextGiftScore*100))+"%";
+  const giftCardPulse=useRef(new Animated.Value(1)).current;
+  useEffect(()=>{const loop=Animated.loop(Animated.sequence([Animated.timing(giftCardPulse,{toValue:1.055,duration:900,useNativeDriver:true}),Animated.timing(giftCardPulse,{toValue:1,duration:900,useNativeDriver:true})]));loop.start();return()=>loop.stop();},[giftCardPulse]);
   const canPublish=isHost||guestMode;
   const hostRemote=remoteVideos.find(x=>x.participant?.metadata&&String(x.participant.metadata).includes('"role":"host"'))||remoteVideos[0];
   const guestRemote=remoteVideos.find(x=>x!==hostRemote);
@@ -236,6 +242,12 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
         <View style={{flex:1}}>
           <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{creatorName}</Text>
           <Text style={{color:"#eee",fontSize:10}}>Gen-Live Creator</Text>
+          <Animated.View style={{alignSelf:"flex-start",marginTop:5,transform:[{perspective:500},{scale:giftCardPulse},{rotateX:"-7deg"}]}}>
+            <View style={{paddingHorizontal:9,paddingVertical:5,borderRadius:9,backgroundColor:"#4b3510",borderWidth:1,borderColor:"#f5cf62",shadowColor:"#ffcf4a",shadowOpacity:0.9,shadowRadius:9,elevation:9}}>
+              <Text style={{color:"#ffe28a",fontSize:10,fontWeight:"900"}}>👑 GIFT LV {shownGiftLevel} · SCORE {shownGiftScore.toLocaleString("en-US")}</Text>
+              <View style={{height:4,backgroundColor:"#6d572b",borderRadius:4,marginTop:4,overflow:"hidden"}}><View style={{height:4,width:giftProgress,backgroundColor:"#ffd45e",borderRadius:4}}/></View>
+            </View>
+          </Animated.View>
         </View>
         <View style={{backgroundColor:"#e51d45",borderRadius:16,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>● LIVE</Text></View>
         <View style={{backgroundColor:"#0009",borderRadius:18,paddingHorizontal:10,paddingVertical:7}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>👁 {count}</Text></View>
