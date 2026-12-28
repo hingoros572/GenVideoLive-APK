@@ -59,7 +59,7 @@ function FloatingLiveEvent({item}) {
         <Text style={{color:item.kind==="join"?"#65efb5":"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.kind==="join"?" joined":""}</Text>
         {!!item.text&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"600"}}>{item.text}</Text>}
       </View>
-      {item.kind==="gift"&&<Text style={{fontSize:22,marginLeft:5}}>{item.emoji||"🎁"}</Text>}
+      {item.kind==="gift"&&<Text style={{fontSize:32,marginLeft:5}}>{item.emoji||"🎁"}</Text>}
     </View>
   </Animated.View>;
 }
@@ -195,7 +195,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
       if(message.type==="guest_removed"&&role!=="host") {sentJoinRef.current=false;setGuestMode(false);setMicOn(false);setCameraOn(false);setGuestIdentity("");Alert.alert("Live","Host ne aapko guest broadcast se remove kar diya.");}
       if(message.type==="guest_left"&&role==="host") {setGuestIdentity("");setGuestName("");setGuestMicMuted(false);}
       if(message.type==="live_heart") burstHearts();
-      if(message.type==="live_comment") {const name=message.name||participant.name||"Viewer";const text=message.text||"";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
+      if(message.type==="live_comment"||message.type==="comment") {const name=message.name||participant.name||"Viewer";const text=message.text||"";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
       if(message.type==="live_join") pushFloating({kind:"join",name:message.name||participant.name||"Viewer",image:message.image||""});
       if(message.type==="live_gift") {const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name:sender,text:"sent "+gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});setGiftNotice(sender+" sent "+gift);playIncomingGiftSound();giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
     };
