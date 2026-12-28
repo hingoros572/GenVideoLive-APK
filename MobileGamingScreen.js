@@ -25,8 +25,9 @@ function FloatingLiveEvent({item,onDone}) {
    {item.image?<Image source={{uri:item.image}} style={{width:28,height:28,borderRadius:15,borderWidth:1,borderColor:"#ffd36a"}}/>:<View style={{width:28,height:28,borderRadius:15,backgroundColor:"#4a3b5c",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
    <View style={{flexShrink:1}}>
     <Text numberOfLines={1} style={{color:item.kind==="join"?"#62efb4":"#ffd36a",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}{item.kind==="join"?" joined":item.demo?" · DEMO":""}</Text>
-    {!!(item.text||item.kind==="gift")&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?(item.emoji||"🎁")+" "+(item.gift||"Gift")+" sent":item.text}</Text>}
+    {!!(item.text||item.kind==="gift")&&<Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"800"}}>{item.kind==="gift"?(item.gift||"Gift")+" sent":item.text}</Text>}
    </View>
+   {item.kind==="gift"&&<Animated.Text style={{fontSize:34,transform:[{scale:1.08}]}}>{item.emoji||"🎁"}</Animated.Text>}
   </View>
  </Animated.View>;
 }
