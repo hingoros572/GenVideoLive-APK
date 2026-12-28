@@ -1771,7 +1771,15 @@ export default {
           status:decision,note,reviewedBy:admin.localId,reviewedAt:Date.now(),
           reviewType:"manual_human_review",automaticEnforcement:false
         });
-        return json({ok:true,status:decision,automaticEnforcement:false});
+        if(decision==="request_info") {
+          await firebaseRequest(env,"users/"+uid+"/helpSupportChat","POST",{
+            text:"Gen Video Live Team ko aapke account ki follower activity review karne ke liye kuch additional information chahiye. Barah-e-karam app ke Help & Support mein team ko message karein.",
+            senderId:env.ADMIN_UID,senderName:"Gen Video Live Safety Review",
+            senderType:"support",category:"Follower activity review",createdAt:Date.now()
+          });
+        }
+        return json({ok:true,status:decision,automaticEnforcement:false,
+          userNotified:decision==="request_info"});
       } catch(e) { return json({error:safeMessage(e)},401); }
     }
 
