@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Share, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
+import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent } from "livekit-client";
 import LiveGiftingPage from "./LiveGiftingPage";
 
@@ -21,6 +21,7 @@ function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}c
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
 function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const room=useRoomContext();
+  useEffect(()=>{const startAudio=async()=>{try{await AudioSession.startAudioSession();}catch(error){console.log("MULTI BROADCAST AUDIO SESSION:",error?.message||error);}};startAudio();return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
   const tracks=useTracks([Track.Source.Camera]).filter(isTrackReference);
   const localVideo=tracks.find(x=>x.participant?.isLocal);
   const remoteParticipants=Array.from(room.remoteParticipants.values());
@@ -100,8 +101,11 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     const meta=parseMeta(participant?.metadata),guest=meta.role==="multi-guest"||meta.role==="guest";
     const mic=participant?.getTrackPublication(Track.Source.Microphone),cam=participant?.getTrackPublication(Track.Source.Camera);
     const micMuted=!!mic?.isMuted,camMuted=!!cam?.isMuted,volumeMuted=!!mutedAudio[participant?.identity];
+    const avatarUri=local?(profileImage||""):(meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||"");
+    const cameraUnavailable=camMuted||!ref;
+    const tileName=label||participant?.name||"Guest";
     return <View key={participant?.identity||"host"} style={{width:"23.8%",aspectRatio:0.69,backgroundColor:"#08080e",borderRadius:11,overflow:"hidden",borderWidth:1,borderColor:local?"#ff315f":"#343447",marginBottom:7}}>
-      {ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:21}}>👤</Text><Text style={{color:MUTED,fontSize:9,textAlign:"center"}}>{camMuted?"Camera off":"Waiting"}</Text></View>}
+      {ref?<VideoTrack trackRef={ref} style={{width:"100%",height:"100%"}} objectFit="cover"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:5,backgroundColor:"#171725"}}>{avatarUri.length>5?<Image source={{uri:avatarUri}} style={{width:68,height:68,borderRadius:34,borderWidth:2,borderColor:"#e7b94b"}}/>:<View style={{width:68,height:68,borderRadius:34,backgroundColor:"#343447",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#e7b94b"}}><Text style={{color:"#fff",fontSize:27,fontWeight:"900"}}>{tileName.slice(0,1).toUpperCase()}</Text></View>}<Text style={{color:MUTED,fontSize:9,textAlign:"center",marginTop:6}}>{cameraUnavailable?"Camera off":"Waiting for video"}</Text></View>}
       <TouchableOpacity activeOpacity={1} onPress={()=>onTileTap(participant?.identity||"host")} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
       <View style={{position:"absolute",top:3,left:3,right:3,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
         <TouchableOpacity onPress={()=>local?toggleLocal("audio"):isHost&&guest?toggleRemote(participant,"audio"):null} style={{width:19,height:19,borderRadius:10,backgroundColor:micMuted?"#a32242":"#101018d9",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:10,color:"#fff"}}>{micMuted?"🔇":"🎙"}</Text></TouchableOpacity>
