@@ -810,7 +810,7 @@ export default {
 
     // Rate-limit API traffic in a Durable Object shared across Worker isolates.
     const publicPage = request.method === "GET" &&
-      ["/health", "/admin", "/admin/support", "/admin/security"].includes(url.pathname);
+      ["/health", "/admin", "/admin/support", "/admin/security", "/admin/followers"].includes(url.pathname);
     if (!publicPage && env.SECURITY_GATE && request.method !== "OPTIONS") {
       const policy = securityPolicy(url.pathname);
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
