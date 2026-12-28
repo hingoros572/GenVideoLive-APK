@@ -7,11 +7,11 @@ const PINK = "#ff315f";
 const GOLD = "#e7b94b";
 import { LIVE_GIFTS as GIFTS } from "./src/wallet/giftCatalog";
 
-const formatCoins = value => Number(value || 0).toLocaleString("en-US");
+const formatCoins = value => Number(value || 0).toLocaleString("en-US");\nconst DEMO_GIFTS = [\n  { id:"demo_rose", name:"Demo Rose", emoji:"🌹", color:"#ff6b9d" },\n  { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },\n  { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },\n  { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },\n  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }\n];\n\n
 
-export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
+export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
   const [selectedId, setSelectedId] = useState(initialGift);
-  const [category, setCategory] = useState("All");
+  const [category, setCategory] = useState("All");\n  const [demoMode, setDemoMode] = useState(false);\n  const [selectedDemoId, setSelectedDemoId] = useState("demo_rose");\n  const selectedDemo = DEMO_GIFTS.find(item => item.id === selectedDemoId) || DEMO_GIFTS[0];
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const previewScale = useRef(new Animated.Value(1)).current;
@@ -77,7 +77,7 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
     } catch (_) {}
   };
 
-  const sendSelectedGift = async () => {
+  const playDemoGift = () => {\n    if (sending) return;\n    if (typeof onDemoGift === "function") onDemoGift(selectedDemo);\n    setNotice(selectedDemo.name + " animation played · DEMO ONLY");\n    playGiftSound();\n    previewScale.setValue(0.65);\n    Animated.sequence([Animated.spring(previewScale, { toValue:1.35, speed:12, bounciness:14, useNativeDriver:true }),Animated.spring(previewScale, { toValue:1, speed:16, bounciness:8, useNativeDriver:true })]).start();\n  };\n\n  const sendSelectedGift = async () => {
     if (sending) return;
     if (Number(coinBalance) < selectedGift.coins) {
       setNotice("Coins kam hain. Wallet se coins add karein.");
@@ -135,7 +135,7 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
       <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={embedded?{flex:1}:undefined} contentContainerStyle={{ paddingHorizontal:14, paddingBottom:18 }}>
         <View style={{ backgroundColor:"#1c1c2b", borderRadius:20, padding:embedded?10:15, alignItems:"center", borderWidth:1, borderColor:"#49334e", overflow:"hidden" }}>
           <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:selectedGift.color, opacity:glow, top:-75 }} />
-          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>GIFT PREVIEW</Text>
+          <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>{demoMode?"DEMO GIFT PREVIEW":"GIFT PREVIEW"}</Text>
           <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:selectedGift.color, alignItems:"center", justifyContent:"center", transform:[{scale:previewScale}] }}>
             <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{selectedGift.emoji}</Animated.Text>
           </Animated.View>
@@ -153,12 +153,12 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
 
         <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between", rowGap:10 }}>
           {visibleGifts.map(gift => {
-            const active = selectedId === gift.id;
+            const active = demoMode ? selectedDemoId === gift.id : selectedId === gift.id;
             return (
-              <TouchableOpacity key={gift.id} onPress={() => chooseGift(gift)} activeOpacity={0.82} style={{ width:"31.7%", minHeight:112, borderRadius:15, paddingVertical:10, paddingHorizontal:5, alignItems:"center", justifyContent:"center", backgroundColor:active?"#46203f":"#1c1c2b", borderWidth:active?2:1, borderColor:active?gift.color:"#343447" }}>
+              <TouchableOpacity key={gift.id} onPress={() => {if(demoMode){setSelectedDemoId(gift.id);setNotice("");}else chooseGift(gift);}} activeOpacity={0.82} style={{ width:"31.7%", minHeight:112, borderRadius:15, paddingVertical:10, paddingHorizontal:5, alignItems:"center", justifyContent:"center", backgroundColor:active?"#46203f":"#1c1c2b", borderWidth:active?2:1, borderColor:active?gift.color:"#343447" }}>
                 <Text style={{ fontSize:34 }}>{gift.emoji}</Text>
                 <Text numberOfLines={1} style={{ color:"#fff", fontSize:11, fontWeight:"900", marginTop:5 }}>{gift.name}</Text>
-                <Text style={{ color:GOLD, fontSize:10, fontWeight:"900", marginTop:4 }}>🪙 {formatCoins(gift.coins)}</Text>
+                {demoMode?<Text style={{color:"#38d996",fontSize:10,fontWeight:"900",marginTop:4}}>FREE DEMO</Text>:<Text style={{ color:GOLD, fontSize:10, fontWeight:"900", marginTop:4 }}>🪙 {formatCoins(gift.coins)}</Text>}
                 {active && <View style={{ position:"absolute", top:5, right:6, width:7, height:7, borderRadius:4, backgroundColor:gift.color }} />}
               </TouchableOpacity>
             );
@@ -167,11 +167,11 @@ export default function LiveGiftingPage({ onClose, onSend, coinBalance = 0, onNe
 
         {!!notice && <Text style={{ color:notice.includes("successfully")?"#38d996":"#ff9cae", textAlign:"center", fontSize:11, fontWeight:"800", marginTop:14 }}>{notice}</Text>}
 
-        <TouchableOpacity onPress={sendSelectedGift} disabled={sending} activeOpacity={0.85} style={{ marginTop:15, backgroundColor:sending?"#7c2946":PINK, borderRadius:28, paddingVertical:15, alignItems:"center", flexDirection:"row", justifyContent:"center", gap:9 }}>
+        <TouchableOpacity onPress={demoMode?playDemoGift:sendSelectedGift} disabled={sending} activeOpacity={0.85} style={{ marginTop:15, backgroundColor:sending?"#7c2946":PINK, borderRadius:28, paddingVertical:15, alignItems:"center", flexDirection:"row", justifyContent:"center", gap:9 }}>
           {sending ? <ActivityIndicator color="#fff" /> : <Text style={{ fontSize:18 }}>🎁</Text>}
-          <Text style={{ color:"#fff", fontSize:15, fontWeight:"900" }}>{sending?"SENDING...":"SEND "+selectedGift.name.toUpperCase()+"  •  "+formatCoins(selectedGift.coins)+" COINS"}</Text>
+          <Text style={{ color:"#fff", fontSize:15, fontWeight:"900" }}>{demoMode?"PLAY "+selectedDemo.name.toUpperCase()+" · FREE DEMO":sending?"SENDING...":"SEND "+selectedGift.name.toUpperCase()+"  •  "+formatCoins(selectedGift.coins)+" COINS"}</Text>
         </TouchableOpacity>
-        <Text style={{ color:"#858599", fontSize:10, textAlign:"center", marginTop:9 }}>Gift prices are shown in coins. Balance is checked before sending.</Text>
+        <Text style={{ color:"#858599", fontSize:10, textAlign:"center", marginTop:9 }}>{demoMode?"Demo animations only. No wallet, coins, score or payment changes.":"Gift prices are shown in coins. Balance is checked before sending."}</Text>
       </ScrollView>
     </View>
   );
