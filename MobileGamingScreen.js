@@ -15,6 +15,7 @@ function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"
 function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const room=useRoomContext();
  const tracks=useTracks([Track.Source.ScreenShare]).filter(isTrackReference);
+ const cameraTracks=useTracks([Track.Source.Camera]).filter(isTrackReference);
  const remote=Array.from(room.remoteParticipants.values());
  const [sharing,setSharing]=useState(false),[messages,setMessages]=useState([]),[comment,setComment]=useState(""),[busy,setBusy]=useState(false),[giftOpen,setGiftOpen]=useState(false),[coinBalance,setCoinBalance]=useState(0),[giftNotice,setGiftNotice]=useState(""),[menuOpen,setMenuOpen]=useState(false),[micOn,setMicOn]=useState(active.role==="host"),[cameraOn,setCameraOn]=useState(false);
  const levelPulse=React.useRef(new Animated.Value(1)).current;
@@ -51,6 +52,8 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
  const stopShare=async()=>{setBusy(true);try{await room.localParticipant.setScreenShareEnabled(false);setSharing(false);}catch(e){Alert.alert("Screen broadcast",e.message||"Screen sharing stop nahi hui.");}finally{setBusy(false);}};
  const post=async()=>{const value=comment.trim();if(!value)return;setComment("");setMessages(old=>[...old.slice(-35),{id:Date.now()+Math.random(),name:username||"You",text:value}]);try{await send({type:"comment",name:username||"Viewer",text:value});}catch(_){}};
  const screenTrack=tracks.find(x=>!x.participant?.isLocal)||tracks.find(x=>x.participant?.isLocal);
+ const hostCameraTrack=cameraTracks.find(x=>!x.participant?.isLocal)||cameraTracks.find(x=>x.participant?.isLocal);
+ const viewerCount=isHost?remote.length:Math.max(1,remote.length+1);
  const hostName=isHost?(username||"Host"):(active.ownerName||"Host");
  const hostImage=isHost?(profileImage||""):(active.profileImage||"");
  const shownLevel=isHost?(user?.giftingLevel??user?.giftLevel??user?.receiverLevel??1):(active.giftingLevel??1);
@@ -81,7 +84,7 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
      </View>
     </View>
     <View style={{alignItems:"flex-end",gap:5}}>
-     <Text style={{color:PINK,fontWeight:"900",backgroundColor:"#08080dcc",paddingHorizontal:9,paddingVertical:5,borderRadius:12}}>● LIVE</Text>
+     <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Text style={{color:"#fff",fontWeight:"900",backgroundColor:PINK,paddingHorizontal:9,paddingVertical:5,borderRadius:12}}>● LIVE</Text><View style={{flexDirection:"row",alignItems:"center",gap:4,backgroundColor:"#08080ddd",paddingHorizontal:9,paddingVertical:6,borderRadius:14}}><Text style={{color:"#fff",fontSize:12}}>👁</Text><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{viewerCount.toLocaleString("en-US")}</Text></View></View>
      <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{width:36,height:36,borderRadius:19,backgroundColor:"#08080ddd",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#ffffff55"}}><Text style={{color:"#fff",fontSize:22,fontWeight:"900"}}>⋮</Text></TouchableOpacity>
      {isHost?<TouchableOpacity onPress={onEnd} style={{backgroundColor:"#a51f42",paddingHorizontal:14,paddingVertical:9,borderRadius:18,borderWidth:1,borderColor:"#ff7591"}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>END</Text></TouchableOpacity>:<TouchableOpacity onPress={onLeave} style={{backgroundColor:"#08080dcc",paddingHorizontal:12,paddingVertical:8,borderRadius:18}}><Text style={{color:"#fff",fontWeight:"900",fontSize:11}}>LEAVE</Text></TouchableOpacity>}
     </View>
@@ -94,9 +97,19 @@ function GamingRoom({active,user,username,profileImage,onEnd,onLeave}){
     {viewerParticipants.slice(0,7).map((p,i)=>{const meta=parseMeta(p.metadata);const uri=meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl;return <View key={p.identity} style={{width:34,height:34,borderRadius:18,borderWidth:1.5,borderColor:"#e7b94b",backgroundColor:"#28283a",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{uri?<Image source={{uri}} style={{width:"100%",height:"100%"}}/>:<Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{(p.name||meta.username||"U").slice(0,1).toUpperCase()}</Text>}</View>;})}
     {viewerParticipants.length>7&&<Text style={{color:"#fff",backgroundColor:"#000b",fontSize:10,fontWeight:"900",padding:5,borderRadius:12}}>+{viewerParticipants.length-7}</Text>}
    </View>
+   {hostCameraTrack&&<View style={{position:"absolute",right:10,bottom:10,width:112,height:150,borderRadius:15,borderWidth:2,borderColor:"#ff4fc8",overflow:"hidden",backgroundColor:"#25253a"}}><VideoTrack trackRef={hostCameraTrack} style={{width:"100%",height:"100%"}} objectFit="cover"/></View>}
+   {!hostCameraTrack&&hostImage.length>5&&<View style={{position:"absolute",right:10,bottom:10,width:76,height:76,borderRadius:40,borderWidth:2,borderColor:"#ff4fc8",overflow:"hidden",backgroundColor:"#25253a"}}><Image source={{uri:hostImage}} style={{width:"100%",height:"100%"}}/></View>}
    {isHost&&!sharing&&<View style={{position:"absolute",bottom:8,left:12,right:12}}><Button title={busy?"PLEASE WAIT...":"START SCREEN BROADCAST"} onPress={startShare} disabled={busy}/></View>}
   </View>
   <View style={{backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#303044",paddingHorizontal:10,paddingTop:5,paddingBottom:Platform.OS==="ios"?8:5}}>
+   {isHost&&<View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:5,gap:4}}>
+    <TouchableOpacity onPress={toggleMic} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a"}}><Text style={{fontSize:18}}>{micOn?"🎙":"🔇"}</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{micOn?"MIC ON":"MIC OFF"}</Text></TouchableOpacity>
+    <TouchableOpacity onPress={toggleCamera} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a"}}><Text style={{fontSize:18}}>📷</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{cameraOn?"CAMERA ON":"CAMERA"}</Text></TouchableOpacity>
+    <TouchableOpacity onPress={()=>setMenuOpen(v=>!v)} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a"}}><Text style={{fontSize:18}}>💬</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>CHAT</Text></TouchableOpacity>
+    <TouchableOpacity onPress={()=>setGiftOpen(v=>!v)} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a"}}><Text style={{fontSize:18}}>🎁</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>GIFT</Text></TouchableOpacity>
+    <TouchableOpacity onPress={sharing?stopShare:startShare} disabled={busy} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#25253a",opacity:busy?0.5:1}}><Text style={{fontSize:18}}>{sharing?"⏸":"▶️"}</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{sharing?"PAUSE":"RESUME"}</Text></TouchableOpacity>
+    <TouchableOpacity onPress={onEnd} style={{flex:1,alignItems:"center",paddingVertical:6,borderRadius:10,backgroundColor:"#a51f42"}}><Text style={{fontSize:18}}>✖</Text><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>END</Text></TouchableOpacity>
+   </View>}
    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{maxHeight:43}} contentContainerStyle={{alignItems:"center",gap:10,paddingBottom:4}}>
     {messages.slice(-5).map(m=><Text key={String(m.id)} style={{color:"#f1edf4",fontSize:11,maxWidth:230}} numberOfLines={1}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}
     {!!giftNotice&&<Text style={{color:"#ffd36a",fontWeight:"900",fontSize:12}}>{giftNotice}</Text>}
@@ -120,7 +133,7 @@ export default function MobileGamingScreen({user,username,profileImage,onBack,in
  const join=async()=>{if(!initialSession)return;setLoading(true);try{const data=await getToken("viewer",initialSession.roomName);setActive({...data,role:"viewer"});}catch(e){Alert.alert("Join Mobile Gaming",e.message||"Live join nahi hui.");}finally{setLoading(false);}};
  const end=async()=>{try{await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(_){} if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});await jsonResponse(r,"Broadcast end nahi hua.");setActive(null);setConnected(false);onBack?.();}catch(e){Alert.alert("End Broadcast",e.message||"Broadcast end nahi hua.");}};
  const leave=async()=>{try{await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(_){} setActive(null);setConnected(false);onBack?.();};
- if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={false} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><GamingRoom active={active} user={user} username={username} profileImage={profileImage} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:65,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Mobile Gaming...</Text></View>}</View>;
+ if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={active.role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><GamingRoom active={active} user={user} username={username} profileImage={profileImage} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:65,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Mobile Gaming...</Text></View>}</View>;
  return <View style={{flex:1,backgroundColor:BG,padding:18,justifyContent:"center",gap:14}}>
   <TouchableOpacity onPress={onBack}><Text style={{color:"#fff",fontSize:28}}>‹</Text></TouchableOpacity>
   <Text style={{color:"#fff",fontSize:24,fontWeight:"900",textAlign:"center"}}>MOBILE GAMING</Text>
