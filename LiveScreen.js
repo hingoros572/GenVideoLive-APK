@@ -160,9 +160,9 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
         setInviteNotice("Host ne aapki request accept kar li.");
         setTimeout(async()=>{try{await room.localParticipant.setMicrophoneEnabled(true);await room.localParticipant.setCameraEnabled(true);setMicOn(true);setCameraOn(true);}catch(e){Alert.alert("Guest camera",e.message||"Camera/mic start nahi hua.");}},350);
       }
-      if(message.type==="join_rejected"&&role!=="host") {setInviteNotice("Host ne JOIN request accept nahi ki.");}
+      if(message.type==="join_rejected"&&role!=="host") {sentJoinRef.current=false;setInviteNotice("Host ne JOIN request accept nahi ki.");}
       if(message.type==="invite_rejected"&&role==="host") setInviteNotice("User ne invitation reject kar di.");
-      if(message.type==="guest_removed"&&role!=="host") {setGuestMode(false);setMicOn(false);setCameraOn(false);setGuestIdentity("");Alert.alert("Live","Host ne aapko guest broadcast se remove kar diya.");}
+      if(message.type==="guest_removed"&&role!=="host") {sentJoinRef.current=false;setGuestMode(false);setMicOn(false);setCameraOn(false);setGuestIdentity("");Alert.alert("Live","Host ne aapko guest broadcast se remove kar diya.");}
       if(message.type==="guest_left"&&role==="host") {setGuestIdentity("");setGuestName("");setGuestMicMuted(false);}
       if(message.type==="live_heart") burstHearts();
       if(message.type==="live_comment") setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:message.name||participant.name||"Viewer",text:message.text||""}]);
