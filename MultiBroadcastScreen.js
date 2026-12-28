@@ -29,7 +29,8 @@ function FloatingMultiEvent({item}) {
   return <Animated.View pointerEvents="none" style={{alignSelf:"flex-start",maxWidth:"92%",marginBottom:5,opacity,transform:[{translateY:y}]}}>
     <View style={{flexDirection:"row",alignItems:"center",backgroundColor:item.kind==="gift"?"#382448ee":"#10101aeb",borderWidth:1,borderColor:item.kind==="gift"?"#ffcf63":"#ffffff55",borderRadius:20,paddingVertical:5,paddingHorizontal:9,gap:7}}>
       {item.image?<Image source={{uri:item.image}} style={{width:25,height:25,borderRadius:13}}/>:<View style={{width:25,height:25,borderRadius:13,backgroundColor:"#51405d",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontWeight:"900"}}>{(item.name||"U").slice(0,1).toUpperCase()}</Text></View>}
-      <View style={{flexShrink:1}}><Text numberOfLines={1} style={{color:item.kind==="gift"?"#ffd36a":"#fff",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}</Text><Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"700"}}>{item.kind==="gift"?(item.emoji||"🎁")+" sent "+(item.gift||"Gift"):item.text}</Text></View>
+      <View style={{flexShrink:1}}><Text numberOfLines={1} style={{color:item.kind==="gift"?"#ffd36a":"#fff",fontSize:10,fontWeight:"900"}}>{item.name||"Viewer"}</Text><Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"700"}}>{item.kind==="gift"?"sent "+(item.gift||"Gift"):item.text}</Text></View>
+      {item.kind==="gift"&&<Text style={{fontSize:34}}>{item.emoji||"🎁"}</Text>}
     </View>
   </Animated.View>;
 }
