@@ -34,6 +34,25 @@ function FloatingMultiEvent({item}) {
     </View>
   </Animated.View>;
 }
+function FloatingGiftCelebration({item}) {
+  const y=React.useRef(new Animated.Value(55)).current;
+  const scale=React.useRef(new Animated.Value(0.28)).current;
+  const opacity=React.useRef(new Animated.Value(0)).current;
+  useEffect(()=>{
+    const animation=Animated.sequence([
+      Animated.parallel([Animated.timing(opacity,{toValue:1,duration:160,useNativeDriver:true}),Animated.spring(scale,{toValue:1.25,speed:12,bounciness:14,useNativeDriver:true}),Animated.timing(y,{toValue:-72,duration:1850,useNativeDriver:true})]),
+      Animated.parallel([Animated.spring(scale,{toValue:1,speed:18,bounciness:7,useNativeDriver:true}),Animated.timing(opacity,{toValue:0,duration:720,useNativeDriver:true})])
+    ]);
+    animation.start();return()=>animation.stop();
+  },[opacity,scale,y]);
+  return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:34,alignItems:"center",opacity,transform:[{translateY:y}]}}>
+    <Animated.Text style={{fontSize:88,textShadowColor:"#ffb84d",textShadowRadius:24,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>
+    <View style={{backgroundColor:"#160e20ee",borderWidth:1.5,borderColor:"#ffd36a",borderRadius:20,paddingHorizontal:15,paddingVertical:7,marginTop:3}}>
+      <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ✨</Text>
+    </View>
+  </Animated.View>;
+}
+
 function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const room=useRoomContext();
   useEffect(()=>{const startAudio=async()=>{try{await AudioSession.startAudioSession();}catch(error){console.log("MULTI BROADCAST AUDIO SESSION:",error?.message||error);}};startAudio();return()=>{try{AudioSession.stopAudioSession();}catch(_){}};},[]);
@@ -207,7 +226,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
     </ScrollView>
-    <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:8}}>{floatingEvents.map(item=><FloatingMultiEvent key={item.id} item={item}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:8}}>{floatingEvents.map(item=>item.kind==="gift"?<FloatingGiftCelebration key={item.id} item={item}/>:<FloatingMultiEvent key={item.id} item={item}/>)}</View>
     {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
