@@ -18,7 +18,7 @@ const DEMO_GIFTS = [
 
 
 
-export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
+export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepareGift, onPrepareDemoGift, coinBalance = 0, onNeedCoins, initialGift = "rose", embedded = false, recipientProfile = {} }) {
   const [selectedId, setSelectedId] = useState(initialGift);
   const [category, setCategory] = useState("All");
   const [demoMode, setDemoMode] = useState(false);
@@ -100,15 +100,14 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, coinBalan
 
   const playDemoGift = () => {
     if (sending) return;
+    if (typeof onPrepareDemoGift === "function") { onPrepareDemoGift(selectedDemo); closePanel(); return; }
     if (typeof onDemoGift === "function") onDemoGift(selectedDemo);
-    setNotice(selectedDemo.name + " animation played · DEMO ONLY");
-    playGiftSound();
-    previewScale.setValue(0.65);
-    Animated.sequence([Animated.spring(previewScale, { toValue:1.35, speed:12, bounciness:14, useNativeDriver:true }),Animated.spring(previewScale, { toValue:1, speed:16, bounciness:8, useNativeDriver:true })]).start();
+    setNotice(selectedDemo.name + " ready · press Send in the comment box");
   };
 
   const sendSelectedGift = async () => {
     if (sending) return;
+    if (typeof onPrepareGift === "function") { onPrepareGift(selectedGift); closePanel(); return; }
     if (Number(coinBalance) < selectedGift.coins) {
       setNotice("Coins kam hain. Wallet se coins add karein.");
       if (onNeedCoins) onNeedCoins(selectedGift);
