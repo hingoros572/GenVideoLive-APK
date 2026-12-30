@@ -1976,11 +1976,13 @@ export default {
         detectionProvider:"Sightengine",
         checkedAt:Date.now()
       };
-      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed&&!aiUncertain;
+      const qualityComplete=qualityAssessment.status==="scored";
+      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed&&!aiUncertain&&qualityComplete;
       if(unsafe) record.decisionReasons.push("Unsafe content indicators mile; manual review zaroori hai.");
       if(copyrightMatch) record.decisionReasons.push("Music fingerprint match mila; rights verification manual review mein hogi.");
       if(aiDetection?.status==="ai_involved") record.decisionReasons.push("AI-generated ya deepfake/AI-manipulated visual signal mila; AI Generated label apply hoga.");
       if(aiUncertain) record.decisionReasons.push("AI authenticity confidence clear nahi; ghalat label se bachne ke liye manual review zaroori hai.");
+      if(!qualityComplete) record.decisionReasons.push("Technical quality metadata mukammal nahi; video quality grade verify karne ke liye manual review zaroori hai.");
       record.moderationStatus=passed?"approved":"pending_review";
       record.status=record.moderationStatus;
 
