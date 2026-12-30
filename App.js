@@ -3849,6 +3849,12 @@ function AppContent() {
         resourceType:cloudData?.resource_type||(photoUrls.length?"image":"video"),
         format:cloudData?.format||"",
         duration:cloudData?.duration||null,
+        videoTechnicalMetadata:{
+          width:Number(selectedVideo?.width||cloudData?.width||0),
+          height:Number(selectedVideo?.height||cloudData?.height||0),
+          fileSizeBytes:Number(selectedVideo?.fileSize||cloudData?.bytes||0),
+          durationSeconds:Number(cloudData?.duration||selectedVideo?.duration||0)
+        },
         music:selectedSound||"Original Sound",
         musicUrl:selectedSound?selectedSoundAudioUrl:"",
         musicTrackId:selectedSound?selectedSoundTrackId:"",
@@ -4059,7 +4065,12 @@ function AppContent() {
         if(!moderationData.postId) {
           throw new Error("Moderation approved hui lekin Firebase post ID nahi mili.");
         }
-          newPost={id:moderationData.postId,...postData,moderationStatus:"approved"};
+          newPost={id:moderationData.postId,...postData,
+            aiGenerated:moderationData.aiClassification?.status==="ai_declared"||moderationData.aiClassification?.status==="ai_involved",
+            aiContentLabel:moderationData.aiClassification?.label||"Needs Review",
+            aiContentClassification:moderationData.aiClassification||null,
+            videoQualityAssessment:moderationData.videoQualityAssessment||null,
+            moderationStatus:"approved"};
         }
       } else {
         const firebaseResponse=await fetch(
