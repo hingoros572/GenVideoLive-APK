@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { loadOrCreateCreatorDna } from "./firebaseRepository";
 import CreatorDnaProfileCard from "./CreatorDnaProfileCard";
+import CreatorDnaControls from "./CreatorDnaControls";
 
 /**
  * Authenticated profile section for the signed-in creator.
@@ -61,5 +62,10 @@ export default function CreatorDnaSection({
     );
   }
 
-  return <CreatorDnaProfileCard record={record} />;
+  return (
+    <View>
+      <CreatorDnaProfileCard record={record} />
+      {record ? <CreatorDnaControls user={user} record={record} onRecordChange={setRecord} /> : null}
+    </View>
+  );
 }
