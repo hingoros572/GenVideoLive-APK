@@ -15,7 +15,7 @@ const json = (body, status = 200) =>
   });
 
 const SAFE_MODELS =
-  "nudity-2.1,violence,gore-2.0,weapon,offensive,self-harm,recreational_drug,audio-moderation";
+  "nudity-2.1,violence,gore-2.0,weapon,offensive,self-harm,recreational_drug,audio-moderation,genai,deepfake";
 
 const AUDIO_CATEGORIES =
   "sexual,insult,discriminatory,email,phone_number,link,extremism,weapon,medical,drug,self_harm,violence,platform_evasion,off_platform_mention,content_trade,money_transaction,minor";
@@ -253,6 +253,25 @@ async function sightengineCheck(videoUrl, env) {
     throw new Error("Sightengine audio scan result confirm nahi hua.");
   }
 
+  const aiFrameScores = frames.map(frame => ({
+    position: Number(frame?.info?.position ?? 0),
+    aiGenerated: Number(frame?.type?.ai_generated),
+    deepfake: Number(frame?.type?.deepfake)
+  })).filter(frame => Number.isFinite(frame.aiGenerated) || Number.isFinite(frame.deepfake));
+  const aiScores = aiFrameScores.map(frame => frame.aiGenerated).filter(Number.isFinite);
+  const deepfakeScores = aiFrameScores.map(frame => frame.deepfake).filter(Number.isFinite);
+  const maxAiScore = aiScores.length ? Math.max(...aiScores) : null;
+  const maxDeepfakeScore = deepfakeScores.length ? Math.max(...deepfakeScores) : null;
+  const aiDetection = {
+    status: maxAiScore === null && maxDeepfakeScore === null ? "unverified" :
+      (maxAiScore >= 0.80 || maxDeepfakeScore >= 0.50 ? "ai_involved" :
+      (maxAiScore > 0.20 ? "uncertain" : "likely_original")),
+    maxAiGeneratedScore: maxAiScore,
+    maxDeepfakeScore,
+    sampledFrames: aiFrameScores.length,
+    frameScores: aiFrameScores.slice(0, 40)
+  };
+
   const audioCategories = audio.detected_categories;
   const audioDetections = audio.detections || {};
 
@@ -270,6 +289,7 @@ async function sightengineCheck(videoUrl, env) {
     status: flagged ? "flagged" : "passed",
     visualRisks: highVisualRisks.slice(0, 30),
     audioFlags: audioFlags.slice(0, 30),
+    aiDetection,
     requestId: data.request?.id || null
   };
 }
@@ -1919,22 +1939,41 @@ export default {
       const copyrightMatch=copyright.status==="fulfilled"&&copyright.value.status==="match_found";
       const copyrightPassed = !copyrightEnabled ||
         (copyright.status==="fulfilled"&&copyright.value.status==="no_match");
-      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed;
+      const aiDetection=safety.status==="fulfilled"?safety.value.aiDetection:null;
+      const aiUncertain=!aiDetection || ["uncertain","unverified"].includes(aiDetection.status);
+      const aiDeclared=postData.aiGenerated===true;
+      const aiInvolved=aiDeclared || aiDetection?.status==="ai_involved";
+      record.aiClassification={
+        status:aiDeclared?"ai_declared":(aiDetection?.status||"unverified"),
+        label:aiInvolved?"AI Generated":(aiDetection?.status==="likely_original"?"Likely Original":"Needs Review"),
+        confidence:aiDetection?.maxAiGeneratedScore??null,
+        deepfakeConfidence:aiDetection?.maxDeepfakeScore??null,
+        detectionProvider:"Sightengine",
+        checkedAt:Date.now()
+      };
+      const passed=safety.status==="fulfilled"&&safety.value.status==="passed"&&copyrightPassed&&!aiUncertain;
       if(unsafe) record.decisionReasons.push("Unsafe content indicators mile; manual review zaroori hai.");
       if(copyrightMatch) record.decisionReasons.push("Music fingerprint match mila; rights verification manual review mein hogi.");
+      if(aiDetection?.status==="ai_involved") record.decisionReasons.push("AI-generated ya deepfake/AI-manipulated visual signal mila; AI Generated label apply hoga.");
+      if(aiUncertain) record.decisionReasons.push("AI authenticity confidence clear nahi; ghalat label se bachne ke liye manual review zaroori hai.");
       record.moderationStatus=passed?"approved":"pending_review";
       record.status=record.moderationStatus;
 
       const queueId=await saveQueue(env,record);
       if(record.moderationStatus==="approved") {
         try {
-          const publishedPost={...postData,moderationStatus:"approved",
-            moderationEngine:"cloudflare-moderation-v3",moderatedAt:Date.now()};
+          const publishedPost={...postData,
+            aiGenerated:aiDeclared||aiDetection?.status==="ai_involved",
+            aiContentLabel:(aiDeclared||aiDetection?.status==="ai_involved")?"AI Generated":"Likely Original",
+            aiContentClassification:record.aiClassification,
+            moderationStatus:"approved",
+            moderationEngine:"cloudflare-moderation-v4",moderatedAt:Date.now()};
           const postId=await publishPost(env,publishedPost);
           await updateQueue(env,queueId,{postId,publishedAt:Date.now(),
             moderationStatus:"approved",status:"approved"});
           return json({ok:true,decision:"approved",queueId,postId,
-            safety:"passed",copyright:copyrightEnabled?"no_match":"skipped",reasons:[]});
+            safety:"passed",copyright:copyrightEnabled?"no_match":"skipped",
+            aiClassification:record.aiClassification,reasons:[]});
         } catch(publishError) {
           record.moderationStatus="pending_review";
           record.status="pending_review";
