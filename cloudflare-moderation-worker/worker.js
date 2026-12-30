@@ -175,6 +175,22 @@ function emailAdminPage(apiKey) {
   </script></body></html>`;
 }
 
+function calculateVideoQuality(postData) {
+  const meta=postData?.videoTechnicalMetadata||{};
+  const width=Number(meta.width||0),height=Number(meta.height||0);
+  const bytes=Number(meta.fileSizeBytes||0),duration=Number(meta.durationSeconds||postData?.duration||0);
+  if(!width||!height||!duration||!bytes) return {status:"incomplete",score:null,level:"Needs Review",width,height,fileSizeBytes:bytes,durationSeconds:duration};
+  const pixels=Math.max(width,height);
+  const resolutionScore=pixels>=2160?40:pixels>=1440?36:pixels>=1080?32:pixels>=720?25:pixels>=480?16:7;
+  const mbps=(bytes*8)/(duration*1000000);
+  const bitrateScore=mbps>=8?30:mbps>=4?26:mbps>=2?21:mbps>=1?14:6;
+  const durationScore=duration>=3&&duration<=180?10:duration>0?5:0;
+  const ratio=width/height;
+  const aspectScore=ratio>=0.45&&ratio<=2.4?10:3;
+  const score=Math.max(0,Math.min(100,resolutionScore+bitrateScore+durationScore+aspectScore));
+  return {status:"scored",score,level:score>=85?"Excellent":score>=70?"Good":score>=50?"Fair":"Low",width,height,bitrateMbps:Number(mbps.toFixed(2)),durationSeconds:duration};
+}
+
 function collectVisualRiskScores(value, output = [], path = "") {
   if (!value || typeof value !== "object") return output;
 
@@ -574,7 +590,7 @@ function adminPage(apiKey) {
  <script>const KEY=${JSON.stringify(apiKey)};let token="";const $=x=>document.getElementById(x);
  $("loginBtn").onclick=async()=>{try{let r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value,password:$("password").value,returnSecureToken:true})});let d=await r.json();if(!r.ok)throw Error(d.error?.message||"Login fail");token=d.idToken;$("login").hidden=true;$("panel").hidden=false;await load()}catch(e){alert(e.message)}};
  async function call(path,data){let r=await fetch(path,{method:data?"POST":"GET",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:data?JSON.stringify(data):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request fail");return d}
- async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}for(const a of (d.auditItems||[])){const line=document.createElement("p");line.className="card";line.textContent=(a.action||"Admin action")+" • "+(a.target||"")+" • "+(a.createdAt?new Date(a.createdAt).toLocaleString():"");$("audit").append(line)}}catch(e){$("status").textContent=e.message}}
+ async function load(){try{$("status").textContent="Pending queue load ho rahi hai...";let d=await call("/admin/queue");$("items").replaceChildren();$("status").textContent=d.items.length+" pending video(s)";for(let x of d.items){let card=document.createElement("div");card.className="card";let h=document.createElement("h3");h.textContent=x.postData?.creator||x.reporterUsername||"Creator";card.append(h);let p=document.createElement("p");p.textContent="Review ID: "+x.id;card.append(p);let videoUrl=String(x.postData?.videoUrl||x.targetUrl||"").trim();let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";if(videoUrl){v.src=videoUrl;card.append(v);let link=document.createElement("a");link.href=videoUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Video link kholen";link.style.cssText="display:block;color:#ff4fc8;word-break:break-all;margin:10px 0";card.append(link)}else{let missing=document.createElement("p");missing.textContent="Video URL record mein maujood nahi hai.";missing.style.color="#ffb45e";card.append(missing)}let reason=document.createElement("p");reason.textContent="Reasons: "+(x.decisionReasons||[]).join(" | ");card.append(reason);let ai=document.createElement("p");ai.textContent="AI authenticity: "+(x.aiClassification?.label||"Needs Review")+" · confidence: "+(x.aiClassification?.confidence==null?"N/A":Math.round(x.aiClassification.confidence*100)+"%");card.append(ai);let quality=document.createElement("p");quality.textContent="Technical video quality: "+(x.qualityAssessment?.score==null?"Not scored":x.qualityAssessment.score+"/100 · "+x.qualityAssessment.level);card.append(quality);let row=document.createElement("div");row.className="actions";for(let [label,decision] of [["Approve","approve"],["Reject","reject"]]){let b=document.createElement("button");b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this video?"))return;try{await call("/admin/review",{queueId:x.id,decision});await load()}catch(e){alert(e.message)}};row.append(b)}card.append(row);$("items").append(card)}for(const a of (d.auditItems||[])){const line=document.createElement("p");line.className="card";line.textContent=(a.action||"Admin action")+" • "+(a.target||"")+" • "+(a.createdAt?new Date(a.createdAt).toLocaleString():"");$("audit").append(line)}}catch(e){$("status").textContent=e.message}}
  $("refresh").onclick=load;$("logout").onclick=()=>{token="";$("panel").hidden=true;$("login").hidden=false;$("items").replaceChildren()};</script></body></html>`;
 }
 
@@ -1841,7 +1857,14 @@ export default {
         const patch={moderationStatus:decision==="approve"?"approved":"rejected",status:decision==="approve"?"approved":"rejected",reviewedAt:Date.now()};
         if(decision==="approve") {
           if(!record.postData?.videoUrl||!record.postData?.ownerId) return json({error:"Queue post data mukammal nahi."},400);
-          const postId=await publishPost(env,{...record.postData,moderationStatus:"approved",moderationEngine:"cloudflare-manual-review",moderatedAt:Date.now()});
+          const classification=record.aiClassification||{status:"manual_review",label:"Needs Review",confidence:null};
+          const isAi=classification.status==="ai_declared"||classification.status==="ai_involved";
+          const postId=await publishPost(env,{...record.postData,
+            aiGenerated:isAi,
+            aiContentLabel:isAi?"AI Generated":(classification.status==="likely_original"?"Likely Original":"Needs Review"),
+            aiContentClassification:{...classification,reviewedBy:admin.localId,reviewedAt:Date.now()},
+            videoQualityAssessment:{...(record.qualityAssessment||{}),contentType:isAi?"AI Generated":(classification.status==="likely_original"?"Likely Original":"Unverified")},
+            moderationStatus:"approved",moderationEngine:"cloudflare-manual-review",moderatedAt:Date.now()});
           patch.postId=postId;patch.publishedAt=Date.now();
         }
         await updateQueue(env,id,patch);return json({ok:true,decision,postId:patch.postId||null});
@@ -1939,6 +1962,8 @@ export default {
       const copyrightMatch=copyright.status==="fulfilled"&&copyright.value.status==="match_found";
       const copyrightPassed = !copyrightEnabled ||
         (copyright.status==="fulfilled"&&copyright.value.status==="no_match");
+      const qualityAssessment=calculateVideoQuality(postData);
+      record.qualityAssessment=qualityAssessment;
       const aiDetection=safety.status==="fulfilled"?safety.value.aiDetection:null;
       const aiUncertain=!aiDetection || ["uncertain","unverified"].includes(aiDetection.status);
       const aiDeclared=postData.aiGenerated===true;
@@ -1966,6 +1991,7 @@ export default {
             aiGenerated:aiDeclared||aiDetection?.status==="ai_involved",
             aiContentLabel:(aiDeclared||aiDetection?.status==="ai_involved")?"AI Generated":"Likely Original",
             aiContentClassification:record.aiClassification,
+            videoQualityAssessment:{...qualityAssessment,contentType:(aiDeclared||aiDetection?.status==="ai_involved")?"AI Generated":"Likely Original"},
             moderationStatus:"approved",
             moderationEngine:"cloudflare-moderation-v4",moderatedAt:Date.now()};
           const postId=await publishPost(env,publishedPost);
