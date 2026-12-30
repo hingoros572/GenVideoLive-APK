@@ -86,6 +86,20 @@ export default function CreatorDnaControls({ user, record, onRecordChange }) {
       </View>
 
       <View style={{ height: 1, backgroundColor: "#34344a", marginVertical: 12 }} />
+      <Text style={{ color: "#fff", fontSize: 13, fontWeight: "900" }}>UNLOCKED ACHIEVEMENTS</Text>
+      {Object.keys(record?.achievements || {}).length === 0 ? (
+        <Text style={{ color: muted, fontSize: 10, marginTop: 7 }}>Achievements unlock honay par yahan show honge.</Text>
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+          {Object.entries(record.achievements).map(([id, item]) => (
+            <View key={id} style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(231,185,75,0.12)", borderWidth: 1, borderColor: "#8e7132" }}>
+              <Text style={{ color: "#e7b94b", fontSize: 9, fontWeight: "900" }}>{item.title || id}</Text>
+              <Text style={{ color: muted, fontSize: 8, marginTop: 2 }}>+{Number(item.xp || 0)} XP</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={{ height: 1, backgroundColor: "#34344a", marginVertical: 12 }} />
       <Text style={{ color: "#fff", fontSize: 13, fontWeight: "900" }}>CREATOR COLLABORATIONS</Text>
       <Text style={{ color: muted, fontSize: 10, marginTop: 4 }}>Creator ka account UID enter karke collaboration invite bhejein.</Text>
       <View style={{ flexDirection: "row", gap: 8, marginTop: 9 }}>
