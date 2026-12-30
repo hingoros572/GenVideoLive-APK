@@ -171,7 +171,7 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
    </View>}
    <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
     <TextInput value={comment} onChangeText={setComment} onSubmitEditing={post} returnKeyType="send" placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,minHeight:40,maxHeight:70,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,paddingVertical:7}}/>
-    <TouchableOpacity onPress={post} disabled={busy} style={{backgroundColor:PINK,paddingHorizontal:12,paddingVertical:10,borderRadius:20,opacity:busy?0.7:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{busy?(pendingGift?"Sending...":"Sending"):"Send"}</Text></TouchableOpacity>
+    <TouchableOpacity onPress={post} disabled={busy} style={{backgroundColor:PINK,paddingHorizontal:12,paddingVertical:10,borderRadius:20,opacity:busy?0.7:1}}><Text style={{color:"#fff",fontWeight:"900"}}>{busy?(pendingGift?"Sending gift...":"Sending"):(pendingGift?"SEND GIFT":"Send")}</Text></TouchableOpacity>
     <TouchableOpacity onPress={()=>setGiftOpen(v=>!v)} style={{width:40,height:40,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>🎁</Text></TouchableOpacity>
     <TouchableOpacity onPress={shareBroadcast} style={{width:40,height:40,borderRadius:21,backgroundColor:"#303d5b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20,color:"#fff"}}>↗</Text></TouchableOpacity>
    </View>
