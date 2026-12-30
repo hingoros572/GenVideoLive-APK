@@ -1439,6 +1439,7 @@ function AppContent() {
   const [aiSubtitlesEnabled,setAiSubtitlesEnabled] = useState(true);
   const [subtitleLanguage,setSubtitleLanguage] = useState("Urdu");
   const [aiGenerated,setAiGenerated] = useState(false);
+  const [aiAssistedEditing,setAiAssistedEditing] = useState(false);
   const [saveAsDraft,setSaveAsDraft] = useState(false);
 
   const [selectedSound,setSelectedSound] = useState("");
@@ -3872,6 +3873,7 @@ function AppContent() {
         allowReuse,
         videoLanguage,
         aiGenerated,
+        aiAssistedEditing,
         aiSubtitlesEnabled:!!aiSubtitlesEnabled,
         subtitleLanguage:aiSubtitlesEnabled?"viewer":"",
         aiSubtitleStatus,
@@ -6076,7 +6078,7 @@ function AppContent() {
             <TextInput value={postHashtags} onChangeText={setPostHashtags} placeholder="Apne hashtags likhein: #fun #video" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:9}}/>
             <TextInput value={postMention} onChangeText={setPostMention} placeholder="@username mention karein" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginBottom:14}}/>
             <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="disclosure"?"":"disclosure")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>▣  Content disclosure and ads</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
-            {openPostSection==="disclosure"&&<View style={{padding:12,backgroundColor:"#f5f5f5",borderRadius:10}}><TouchableOpacity onPress={()=>setAiGenerated(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiGenerated?"✓":"○"} AI-generated content</Text></TouchableOpacity></View>}
+            {openPostSection==="disclosure"&&<View style={{padding:12,backgroundColor:"#f5f5f5",borderRadius:10}}><TouchableOpacity onPress={()=>setAiGenerated(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiGenerated?"✓":"○"} AI-generated content</Text></TouchableOpacity><TouchableOpacity onPress={()=>setAiAssistedEditing(v=>!v)}><Text style={{color:"#111",padding:8}}>{aiAssistedEditing?"✓":"○"} AI-assisted editing / enhancement</Text></TouchableOpacity><Text style={{color:"#666",fontSize:11,lineHeight:16}}>AI se video ka koi hissa generate, replace, enhance ya alter kiya ho to disclosure select karein. Normal cuts, transitions aur color filters AI-assisted editing nahi hain.</Text></View>}
             <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="location"?"":"location")} style={{paddingVertical:17,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"800"}} translate>⌖  Location</Text><Text style={{color:"#777"}} translate>›</Text></TouchableOpacity>
             {openPostSection==="location"&&<TextInput value={postLocation} onChangeText={setPostLocation} placeholder="Enter location" placeholderTextColor="#888" style={{borderWidth:1,borderColor:"#ddd",borderRadius:12,padding:12,color:"#111",marginTop:8}}/>}
             <Text style={{color:"#111",fontWeight:"900",fontSize:16,marginTop:18,marginBottom:8}} translate>Who can view this post?</Text>
