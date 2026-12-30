@@ -3627,7 +3627,9 @@ function AppContent() {
 
     let cloudinaryUploaded=false;
     let backgroundVideoUploadUri="";
-    const useNativeBackgroundUpload=Platform.OS==="android"&&!!selectedVideo?.uri&&createPhotos.length===0&&!aiSubtitlesEnabled&&!audioCopyrightCheckEnabled&&!videoQualityCheckEnabled;
+    // All uploaded videos must pass the server-side AI authenticity and safety gate before publishing.
+      // The legacy native background path writes posts directly and therefore bypasses that gate.
+      const useNativeBackgroundUpload=false;
 
     try {
       lastUploadNoticeBucket=-1;
@@ -3989,7 +3991,7 @@ function AppContent() {
         await AsyncStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({
           ...freshUser,username:username||user.email?.split("@")[0]||"User"
         }));
-        const checksEnabled=!!audioCopyrightCheckEnabled||!!videoQualityCheckEnabled;
+        const checksEnabled=!!selectedVideo?.uri||!!audioCopyrightCheckEnabled||!!videoQualityCheckEnabled;
         if(!checksEnabled) {
           setUploadStage("Checks OFF hain — video seedha Firebase mein publish ho rahi hai...");
           const directResponse=await fetch(
@@ -4017,7 +4019,9 @@ function AppContent() {
               postData,
               checks:{
                 copyright:!!audioCopyrightCheckEnabled,
-                videoQuality:!!videoQualityCheckEnabled
+                videoQuality:!!videoQualityCheckEnabled,
+                aiAuthenticity:true,
+                contentSafety:true
               }
             })
           });
@@ -6068,7 +6072,8 @@ function AppContent() {
             <View style={{flexDirection:"row",gap:7}}>{["Public","Friends","Private"].map(v=><TouchableOpacity key={v} onPress={()=>setPrivacy(v)} style={{flex:1,paddingVertical:13,borderRadius:11,alignItems:"center",backgroundColor:privacy===v?C.pink:"#eee"}}><Text style={{color:privacy===v?"#fff":"#111",fontWeight:"900"}}>{v}</Text></TouchableOpacity>)}</View>
             <TouchableOpacity onPress={()=>setOpenPostSection(v=>v==="more"?"":"more")} style={{paddingVertical:18,marginTop:8,borderBottomWidth:1,borderColor:"#ddd",flexDirection:"row",justifyContent:"space-between"}}><Text style={{color:"#111",fontSize:16,fontWeight:"900"}} translate>⚙ More options</Text><Text style={{color:"#777"}}>{openPostSection==="more"?"⌄":"›"}</Text></TouchableOpacity>
             {openPostSection==="more"&&<View style={{backgroundColor:"#f5f5f5",borderRadius:13,paddingHorizontal:12,marginTop:8}}>
-              <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>AI checks before publishing</Text>
+              <Text style={{color:"#111",fontWeight:"900",marginTop:10}} translate>Automatic video checks</Text>
+               <Text style={{color:"#555",fontSize:12,lineHeight:17,marginTop:6}} translate>Har uploaded video publish hone se pehle AI-generated/deepfake detection aur unsafe-content scan se guzregi. Unclear result admin review mein jayega. Live Broadcast is check ka hissa nahi.</Text>
               {toggleRow("Video quality check",videoQualityCheckEnabled,(value)=>{
                 setVideoQualityCheckEnabled(value);
                 if(value) runUploadPrechecks({copyright:false,videoQuality:true});
