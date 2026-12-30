@@ -80,7 +80,16 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const isHost=active.role==="host";
   useEffect(()=>{let alive=true;const load=async()=>{if(!user?.id||!user?.token)return;try{const response=await fetch(`${DATABASE_URL}/wallets/${encodeURIComponent(user.id)}.json?auth=${encodeURIComponent(user.token)}`,{headers:{"Cache-Control":"no-cache"}});const data=await response.json().catch(()=>null);if(response.ok&&alive)setCoinBalance(Math.max(0,Number(data?.coinsBalance??data?.coins??0)||0));}catch(_){}};load();return()=>{alive=false;};},[user?.id,user?.token]);
   const headers=useMemo(()=>({Authorization:"Bearer "+(user?.token||""),"Content-Type":"application/json"}),[user?.token]);
-  const send=useCallback(async(message,identity)=>room.localParticipant.publishData(encode(message),{reliable:true,...(identity?{destinationIdentities:[identity]}:{})},"gvl-multi-broadcast"),[room]);
+  const send=useCallback(async(message,identity)=>{
+    if(!room?.localParticipant || (room.state && room.state!=="connected")) throw new Error("LIVE connection reconnect ho rahi hai. 2-3 second baad dobara SEND karein.");
+    try {
+      await room.localParticipant.publishData(encode(message),{reliable:true,...(identity?{destinationIdentities:[identity]}:{})},"gvl-multi-broadcast");
+    } catch(error) {
+      const detail=String(error?.message||error||"");
+      if(/pc manager is closed|peer.?connection.*closed|not connected/i.test(detail)) throw new Error("LIVE connection temporarily band ho gayi hai. LIVE reconnect hone dein, phir gift dobara SEND karein.");
+      throw error;
+    }
+  },[room]);
   const control=useCallback(async(identity,action,trackSid,trackKind)=>{
     const response=await fetch(API+"/api/live/guest-control",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName,identity,action,trackSid,trackKind})});
     return jsonResponse(response,"Guest control apply nahi hua.");
@@ -238,6 +247,7 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={comment} onChangeText={setComment} onFocus={()=>setMenuOpen(false)} onSubmitEditing={postComment} returnKeyType="send" blurOnSubmit={false} placeholder="Comment..." placeholderTextColor="#aaa" style={{flex:1,color:"#fff",backgroundColor:"#25253a",borderRadius:22,paddingHorizontal:14,minHeight:41,maxHeight:80}}/>
+        {!!pendingGift&&<TouchableOpacity onPress={postComment} disabled={busy} style={{backgroundColor:PINK,borderRadius:21,paddingHorizontal:12,minHeight:41,alignItems:"center",justifyContent:"center",opacity:busy?0.6:1}}><Text style={{color:"#fff",fontSize:11,fontWeight:"900"}}>{busy?"SENDING...":"SEND GIFT"}</Text></TouchableOpacity>}
         {isHost&&<TouchableOpacity onPress={()=>{setGuestPanelOpen(v=>!v);setGiftOpen(false);}} style={{width:41,height:41,borderRadius:21,backgroundColor:"#285b68",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>👥</Text>{pending.length>0&&<View style={{position:"absolute",top:-3,right:-3,minWidth:17,height:17,borderRadius:9,backgroundColor:PINK,alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:9,fontWeight:"900"}}>{pending.length>9?"9+":pending.length}</Text></View>}</TouchableOpacity>}
         <TouchableOpacity onPress={()=>{setGuestPanelOpen(false);setGiftOpen(v=>!v);}} style={{width:41,height:41,borderRadius:21,backgroundColor:"#70418b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:20}}>🎁</Text></TouchableOpacity>
         <TouchableOpacity onPress={shareBroadcast} style={{width:41,height:41,borderRadius:21,backgroundColor:"#303d5b",alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:19,color:"#fff"}}>↗</Text></TouchableOpacity>
