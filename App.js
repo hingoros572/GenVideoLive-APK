@@ -1442,7 +1442,8 @@ function AppContent() {
   const [allowComments,setAllowComments] = useState(true);
   const [allowReuse,setAllowReuse] = useState(true);
   const [videoLanguage,setVideoLanguage] = useState("English");
-  const [aiSubtitlesEnabled,setAiSubtitlesEnabled] = useState(true);
+  // AI captions are mandatory and automatic for every uploaded video.
+  const aiSubtitlesEnabled = true;
   const [subtitleLanguage,setSubtitleLanguage] = useState("Urdu");
   const [aiGenerated,setAiGenerated] = useState(false);
   const [aiAssistedEditing,setAiAssistedEditing] = useState(false);
@@ -3792,9 +3793,8 @@ function AppContent() {
           aiSubtitleDetectedLanguage=transcriptData.detectedLanguage||null;
           aiSubtitleStatus="ready";
         } catch(subtitleError) {
-          aiSubtitleStatus="failed";
-          console.log("AI SUBTITLES:",subtitleError?.message||subtitleError);
-          Alert.alert("AI Subtitles","Video publish ho jayegi, lekin subtitles nahi ban sake. Error: "+String(subtitleError?.message||"Unknown error").slice(0,220));
+          // Do not publish an uploaded video without its required automatic captions.
+          throw new Error("AI captions tayyar nahi ho sake, is liye video publish nahi hui. Internet/service theek hone par dobara upload karein. Detail: "+String(subtitleError?.message||"Unknown error").slice(0,180));
         }
       }
 
@@ -6230,9 +6230,8 @@ function AppContent() {
           <TouchableOpacity style={styles.selectedBox} onPress={()=>setAllowReuse(v=>!v)}><Text style={styles.selectedTitle}>{allowReuse?"✓":"○"}  {allowReuse?"Reuse On":"Reuse Off"}</Text></TouchableOpacity>
           <Text style={styles.fieldLabel} translate>Video language</Text>
           <View style={styles.buttonRow}>{["English","Urdu","Other"].map(v=><Button key={v} title={v} secondary={videoLanguage!==v} onPress={()=>setVideoLanguage(v)} style={{flex:1}}/>)}</View>
-          <Text style={styles.fieldLabel}>AI Subtitles</Text>
-          <TouchableOpacity onPress={()=>setAiSubtitlesEnabled(v=>!v)} style={[styles.selectedBox,{borderColor:aiSubtitlesEnabled?C.magenta:C.card2,marginBottom:10}]}><Text style={styles.selectedTitle}>{aiSubtitlesEnabled?"✓  AI Subtitles ON":"○  AI Subtitles OFF"}</Text><Text style={styles.helpText}>Video ki awaaz se subtitles banayein.</Text></TouchableOpacity>
-          {aiSubtitlesEnabled&&<Text style={styles.helpText}>Captions har viewer ko uski Settings mein select ki hui app language mein nazar aayenge. Original audio transcript aur timing محفوظ rahegi.</Text>}
+          <Text style={styles.fieldLabel}>AI Captions · Automatic ON</Text>
+          <View style={[styles.selectedBox,{borderColor:C.magenta,marginBottom:10}]}><Text style={styles.selectedTitle}>✓  AI Captions ON — Every video</Text><Text style={styles.helpText}>Har uploaded video ki awaaz se Urdu, English ya mixed-language subtitles khud banenge. Captions video ke saath synchronized honge aur viewers ki app language ke mutabiq translate honge.</Text></View>
           <Text style={styles.fieldLabel} translate>Add link</Text>
           <TextInput style={styles.input} placeholder="https://..." placeholderTextColor={C.gray} value={postLink} onChangeText={setPostLink} autoCapitalize="none"/>
           <Button title={uploading?"Uploading...":"🚀 Publish Video"} onPress={uploadVideoPost} disabled={uploading}/>
