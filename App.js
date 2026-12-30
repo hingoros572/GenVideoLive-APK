@@ -28,6 +28,7 @@ import BuyCoinsScreen from "./BuyCoinsScreen";
 import { EditorEngineScreen } from "./src/editorEngine";
 import { CreatorDnaSection } from "./src/creatorDNA";
 import { loadOrCreateCreatorDna, buildVideoDnaMetadata } from "./src/creatorDNA";
+import { recordCreatorDnaPublishedPost } from "./src/creatorDNA/firebaseRepository";
 import { enqueueBackgroundVideoUpload, getBackgroundVideoUploadStatus, retryBackgroundVideoUpload } from "./modules/background-upload/src";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -694,6 +695,13 @@ function ReelCard({
 
   return (
     <View collapsable={false} style={[styles.reelPage,{height,backgroundColor:reel.background||"#21172d"}]}>
+      {reel.videoUrl && reel.creatorDna?.signatureEnabled === true && reel.creatorDna?.showDnaBadge !== false && (
+        <View pointerEvents="none" style={{position:"absolute",top:54,left:14,zIndex:12,flexDirection:"row",alignItems:"center",paddingHorizontal:9,paddingVertical:6,borderRadius:14,backgroundColor:"rgba(12,12,22,0.78)",borderWidth:1,borderColor:reel.creatorDna?.signaturePalette==="Solar Crown"?"#e7b94b":"#ff4fc8"}}>
+          <Text style={{color:reel.creatorDna?.signaturePalette==="Solar Crown"?"#e7b94b":"#ff4fc8",fontSize:9,fontWeight:"900",letterSpacing:0.5}}>✦ DNA</Text>
+          <Text style={{color:"#fff",fontSize:8,marginLeft:6}}>{String(reel.creatorDna?.creatorDnaId||"GEN VIDEO LIVE").slice(0,18)}</Text>
+        </View>
+      )}
+
       {reel.videoUrl ? (
         <Video
           source={{uri:cachedVideoUri||reel.videoUrl}}
@@ -4063,6 +4071,18 @@ function AppContent() {
           throw new Error(firebaseData?.error||"Firebase post save nahi kar saka. Database rules check karein.");
         }
         newPost={id:firebaseData.name,...postData};
+      }
+
+      // Award DNA progress only after the authenticated backend verifies the saved post owner.
+      if(newPost?.id && newPost?.videoUrl) {
+        try {
+          await recordCreatorDnaPublishedPost({
+            user:{...user,token:audioLibraryToken||user.token},
+            postId:newPost.id
+          });
+        } catch(creatorDnaAwardError) {
+          console.log("CREATOR DNA PUBLISH EVENT:",creatorDnaAwardError?.message||creatorDnaAwardError);
+        }
       }
 
       // Cloudinary delivery transformation video se full-length MP3 audio nikalti hai.
