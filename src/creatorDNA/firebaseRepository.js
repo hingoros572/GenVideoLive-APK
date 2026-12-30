@@ -1,31 +1,29 @@
-const FUNCTIONS_BASE = "https://asia-southeast1-gen-video-live.cloudfunctions.net";
+const CREATOR_DNA_API = "https://gen-live-background-api.vercel.app/api/creator-dna";
 
-async function callCreatorDnaFunction(name, user, payload = {}) {
+async function callCreatorDnaApi(user, payload = {}) {
   if (!user?.token) throw new Error("Login session available nahi hai.");
-  const response = await fetch(FUNCTIONS_BASE + "/" + name, {
+  const response = await fetch(CREATOR_DNA_API, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + user.token
     },
-    body: JSON.stringify({ data: payload })
+    body: JSON.stringify(payload)
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || body.error) {
-    const message = body.error?.message || body.error || "Creator DNA server request failed.";
-    throw new Error(String(message));
-  }
-  return body.result || body.data || {};
+  if (!response.ok) throw new Error(String(body.error || "Creator DNA server request failed."));
+  return body;
 }
 
 export async function loadOrCreateCreatorDna({ user }) {
-  const result = await callCreatorDnaFunction("creatorDnaGetOrCreate", user);
+  const result = await callCreatorDnaApi(user, { action: "profile" });
   if (!result.record) throw new Error("Creator DNA record server se nahi mila.");
   return result.record;
 }
 
 export async function updateCreatorDna({ user, patch }) {
-  const result = await callCreatorDnaFunction("creatorDnaUpdateSettings", user, {
+  const result = await callCreatorDnaApi(user, {
+    action: "settings",
     privacy: patch?.privacy || {},
     signature: patch?.signature || {}
   });
@@ -34,18 +32,18 @@ export async function updateCreatorDna({ user, patch }) {
 }
 
 export async function recordCreatorDnaPublishedPost({ user, postId }) {
-  return callCreatorDnaFunction("creatorDnaRecordPublishedPost", user, { postId });
+  return callCreatorDnaApi(user, { action: "published", postId });
 }
 
 export async function inviteCreatorDnaCollaboration({ user, partnerUid, postId = "" }) {
-  return callCreatorDnaFunction("creatorDnaInviteCollaboration", user, { partnerUid, postId });
+  return callCreatorDnaApi(user, { action: "invite", partnerUid, postId });
 }
 
 export async function respondCreatorDnaCollaboration({ user, collaborationId, accept }) {
-  return callCreatorDnaFunction("creatorDnaRespondCollaboration", user, { collaborationId, accept: !!accept });
+  return callCreatorDnaApi(user, { action: "respond", collaborationId, accept: !!accept });
 }
 
 export async function listCreatorDnaCollaborations({ user }) {
-  const result = await callCreatorDnaFunction("creatorDnaListCollaborations", user);
+  const result = await callCreatorDnaApi(user, { action: "list" });
   return Array.isArray(result.items) ? result.items : [];
 }
