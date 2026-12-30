@@ -155,11 +155,19 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   useEffect(()=>{if(role==="host")loadGiftLevelDashboard();},[role,loadGiftLevelDashboard]);
 
   const send=useCallback(async(message,identity)=> {
-    if(!room?.localParticipant) throw new Error("LIVE connection abhi ready nahi. Dobara try karein.");
-    await room.localParticipant.publishData(encodeMessage(message),{
-      reliable:true,
-      ...(identity?{destinationIdentities:[identity]}:{})
-    },TOPIC);
+    if(!room?.localParticipant || (room.state && room.state!=="connected")) throw new Error("LIVE connection reconnect ho rahi hai. 2-3 second baad dobara SEND karein.");
+    try {
+      await room.localParticipant.publishData(encodeMessage(message),{
+        reliable:true,
+        ...(identity?{destinationIdentities:[identity]}:{})
+      },TOPIC);
+    } catch(error) {
+      const detail=String(error?.message||error||"");
+      if(/pc manager is closed|peer.?connection.*closed|not connected/i.test(detail)) {
+        throw new Error("LIVE connection temporarily band ho gayi hai. LIVE reconnect hone dein, phir gift dobara SEND karein.");
+      }
+      throw error;
+    }
   },[room]);
 
   const callGuestControl=useCallback(async(action,identity,trackSid)=> {
