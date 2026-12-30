@@ -164,6 +164,10 @@
     "creatorDnaCollaborations": {
       ".read": false,
       ".write": false
+    },
+    "creatorDnaPublishedPosts": {
+      ".read": false,
+      ".write": false
     }
   }
 }
