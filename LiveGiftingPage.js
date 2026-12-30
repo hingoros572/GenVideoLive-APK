@@ -13,7 +13,9 @@ const DEMO_GIFTS = [
   { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },
   { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },
   { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },
-  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }
+  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" },
+  { id:"demo_lion", name:"Lion / Sher", emoji:"🦁", color:"#e7b94b" },
+  { id:"demo_liner", name:"Liner", emoji:"✈️", color:"#65d9ff" }
 ];
 
 
@@ -22,7 +24,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   const [selectedId, setSelectedId] = useState(initialGift);
   const [category, setCategory] = useState("All");
   const [demoMode, setDemoMode] = useState(false);
-  const [selectedDemoId, setSelectedDemoId] = useState("demo_rose");
+  const [selectedDemoId, setSelectedDemoId] = useState("demo_lion");
   const selectedDemo = DEMO_GIFTS.find(item => item.id === selectedDemoId) || DEMO_GIFTS[0];
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -177,7 +179,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
           <TouchableOpacity onPress={()=>setDemoMode(false)} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:!demoMode?"#5a234c":"#242436",borderWidth:1,borderColor:!demoMode?PINK:"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>REAL GIFTS</Text></TouchableOpacity>
           <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (5)</Text></TouchableOpacity>
         </View>
-        {!demoMode&&<View style={{ flexDirection:"row", gap:8, marginTop:0, marginBottom:12 }}>
+        {<View style={{ flexDirection:"row", gap:8, marginTop:0, marginBottom:12 }}>
           {categories.map(item => (
             <TouchableOpacity key={item} onPress={() => setCategory(item)} style={{ flex:1, paddingVertical:9, borderRadius:18, backgroundColor:category===item?"#5a234c":"#242436", borderWidth:1, borderColor:category===item?PINK:"#38384b", alignItems:"center" }}>
               <Text style={{ color:"#fff", fontSize:10, fontWeight:"900" }}>{item}</Text>
