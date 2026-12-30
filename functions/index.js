@@ -463,13 +463,28 @@ exports.creatorDnaRecordPublishedPost=functions.region(REGION).https.onCall(asyn
   if(!/^[A-Za-z0-9_-]{1,160}$/.test(postId))fail("invalid-argument","Valid published post ID required.");
   const post=(await db.ref("posts/"+postId).get()).val();
   if(!post||String(post.ownerId||post.userId||"")!==uid)fail("permission-denied","Published post ownership could not be verified.");
-  const record=await ensureCreatorDna(uid);
-  const count=Math.max(0,Number(record.evolution&&record.evolution.totalPublishedVideos)||0)+1;
-  await db.ref("creatorDNA/"+uid+"/evolution/totalPublishedVideos").set(count);
+  await ensureCreatorDna(uid);
+  const eventRef=db.ref("creatorDnaPublishedPosts/"+uid+"/"+postId);
+  const claim=await eventRef.transaction(current=>current||{postId,createdAt:Date.now()},undefined,false);
+  if(!claim.committed){
+    const saved=(await db.ref("creatorDNA/"+uid).get()).val()||{};
+    return {ok:true,duplicate:true,totalPublishedVideos:Number(saved.evolution?.totalPublishedVideos)||0};
+  }
+  let count=0;
+  const dnaRef=db.ref("creatorDNA/"+uid);
+  const update=await dnaRef.transaction(record=>{
+    if(!record)return;
+    record.evolution=record.evolution||{};
+    count=Math.max(0,Number(record.evolution.totalPublishedVideos)||0)+1;
+    record.evolution.totalPublishedVideos=count;
+    record.updatedAt=Date.now();
+    return record;
+  },undefined,false);
+  if(!update.committed)fail("aborted","Creator DNA publish count could not be updated.");
   let achievement=null;
   if(count===1)achievement=await awardCreatorDnaAchievement(uid,"first_publish","publish:"+postId);
   else if(count>=5)achievement=await awardCreatorDnaAchievement(uid,"five_publishes","publish-milestone:5");
-  return {ok:true,totalPublishedVideos:count,achievementAwarded:!!achievement?.awarded};
+  return {ok:true,duplicate:false,totalPublishedVideos:count,achievementAwarded:!!achievement?.awarded};
 });
 exports.creatorDnaInviteCollaboration=functions.region(REGION).https.onCall(async(data,context)=>{
   const uid=requireUser(context),partnerUid=String(data&&data.partnerUid||"").trim();
@@ -497,6 +512,14 @@ exports.creatorDnaRespondCollaboration=functions.region(REGION).https.onCall(asy
     await Promise.all([
       db.ref("creatorDNA/"+uid+"/collaborations/"+collaborationId).set({partnerUid:inviter,status:"accepted",createdAt:Date.now()}),
       db.ref("creatorDNA/"+inviter+"/collaborations/"+collaborationId).set({partnerUid:uid,status:"accepted",createdAt:Date.now()})
+    ]);
+    await Promise.all([uid,inviter].map(async creatorUid=>{
+      const ref=db.ref("creatorDNA/"+creatorUid);
+      await ref.child("evolution/collaborations").transaction(value=>Math.max(0,Number(value)||0)+1,undefined,false);
+    }));
+    await Promise.all([
+      awardCreatorDnaAchievement(uid,"first_collab","collab:"+collaborationId),
+      awardCreatorDnaAchievement(inviter,"first_collab","collab:"+collaborationId)
     ]);
   }
   return {ok:true,status:result.snapshot.val().status};
