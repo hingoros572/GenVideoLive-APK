@@ -60,7 +60,9 @@ export function buildVideoDnaMetadata(record) {
     signatureSeed: record.identity.signatureSeed,
     signaturePattern: record.identity.pattern,
     signaturePalette: record.identity.palette?.name || "Creator Original",
-    signatureEnabled: record.signature?.enabled === true
+    signatureEnabled: record.signature?.enabled === true,
+    showDnaBadge: record.privacy?.showDnaBadge !== false,
+    showEvolution: record.privacy?.showEvolution !== false
   };
 }
 
