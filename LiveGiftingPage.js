@@ -141,7 +141,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   const categories = ["All", "Popular", "Premium", "Luxury"];
 
   return (
-    <Animated.View style={{ flexGrow:0, height:embedded?460:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden", transform:[{translateY:slideY}] }}>
+    <Animated.View style={{ flexGrow:0, height:embedded?300:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden", transform:[{translateY:slideY}] }}>
       <View style={{ flexDirection:"row", alignItems:"center", paddingHorizontal:16, paddingBottom:12 }}>
         {embedded?<TouchableOpacity onPress={closePanel} style={{ width:34, height:34, borderRadius:17, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:22 }}>×</Text></TouchableOpacity>:<TouchableOpacity onPress={closePanel} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
         <View style={{ flex:1, alignItems:"center" }}>
