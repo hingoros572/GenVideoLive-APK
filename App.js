@@ -26,6 +26,7 @@ import MusicLibraryScreen from "./MusicLibraryScreen";
 import WalletEngineScreen from "./WalletEngine";
 import BuyCoinsScreen from "./BuyCoinsScreen";
 import { EditorEngineScreen } from "./src/editorEngine";
+import { CreatorDnaSection } from "./src/creatorDNA";
 import { enqueueBackgroundVideoUpload, getBackgroundVideoUploadStatus, retryBackgroundVideoUpload } from "./modules/background-upload/src";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -6927,6 +6928,7 @@ function AppContent() {
           </View>
         </View>
 
+        {!viewingOther&&user?.id&&<CreatorDnaSection user={user} username={shownUsername} databaseUrl="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app" />}
         {!viewingOther&&<View style={styles.profileTabBar}>
           {["Videos","Drafts","Reposted","Liked","Private"].map(tab=>(
             <TouchableOpacity
