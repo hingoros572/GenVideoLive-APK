@@ -97,16 +97,6 @@ export default function WalletEngineScreen({ user, onBack, onBuyCoins }) {
           </View>
         </View>
 
-        <View style={{backgroundColor:CARD,borderRadius:15,padding:14,marginTop:12,borderWidth:1,borderColor:"#49334e"}}>
-          <Text style={{color:GOLD,fontSize:10,fontWeight:"900",letterSpacing:1}}>PENDING CREATOR SHARE</Text>
-          <Text style={{color:WHITE,fontSize:22,fontWeight:"900",marginTop:5}}>{money(wallet.pendingUsd)}</Text>
-          <Text style={{color:MUTED,fontSize:10,marginTop:4,lineHeight:15}}>70% creator share; USD settlement is pending Payoneer/provider approval and admin review.</Text>
-          <View style={{height:1,backgroundColor:"#49334e",marginVertical:10}}/>
-          <Text style={{color:GOLD,fontSize:10,fontWeight:"900",letterSpacing:1}}>PENDING LIVE GIFT COINS</Text>
-          <Text style={{color:WHITE,fontSize:22,fontWeight:"900",marginTop:5}}>{Number(wallet.pendingGiftCoins||0).toLocaleString()} Coins</Text>
-          <Text style={{color:MUTED,fontSize:10,marginTop:4,lineHeight:15}}>Received gifts are recorded in coins and the approved USD creator share. Cash-out stays disabled until payout provider approval and settlement.</Text>
-        </View>
-
         <View style={s.actionRow}>
           <TouchableOpacity style={s.withdrawButton} onPress={() => setWithdrawOpen(v => !v)}>
             <Ionicons name="arrow-down-circle-outline" size={21} color={WHITE}/><Text style={s.withdrawText}>Withdraw</Text>
