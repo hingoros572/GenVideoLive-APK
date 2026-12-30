@@ -695,6 +695,12 @@ function ReelCard({
 
   return (
     <View collapsable={false} style={[styles.reelPage,{height,backgroundColor:reel.background||"#21172d"}]}>
+      {reel.videoUrl && (reel.aiGenerated===true || reel.aiContentLabel==="AI Generated") && (
+        <View pointerEvents="none" style={{position:"absolute",top:reel.creatorDna?.signatureEnabled===true?88:54,left:14,zIndex:12,paddingHorizontal:10,paddingVertical:6,borderRadius:12,backgroundColor:"rgba(12,12,22,0.84)",borderWidth:1,borderColor:"#e7b94b"}}>
+          <Text style={{color:"#e7b94b",fontSize:10,fontWeight:"900",letterSpacing:0.4}}>AI GENERATED</Text>
+        </View>
+      )}
+
       {reel.videoUrl && reel.creatorDna?.signatureEnabled === true && reel.creatorDna?.showDnaBadge !== false && (
         <View pointerEvents="none" style={{position:"absolute",top:54,left:14,zIndex:12,flexDirection:"row",alignItems:"center",paddingHorizontal:9,paddingVertical:6,borderRadius:14,backgroundColor:"rgba(12,12,22,0.78)",borderWidth:1,borderColor:reel.creatorDna?.signaturePalette==="Solar Crown"?"#e7b94b":"#ff4fc8"}}>
           <Text style={{color:reel.creatorDna?.signaturePalette==="Solar Crown"?"#e7b94b":"#ff4fc8",fontSize:9,fontWeight:"900",letterSpacing:0.5}}>✦ DNA</Text>
