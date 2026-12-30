@@ -362,3 +362,142 @@ exports.reviewWalletWithdrawal=functions.region(REGION).https.onCall(async(data,
   if(!result.committed)fail("failed-precondition","Withdrawal is missing or has already been reviewed.");
   return {success:true,status:nextStatus};
 });
+
+
+// Creator DNA: all progression writes are server-authoritative. Client writes to
+// /creatorDNA and /creatorDnaCollaborations are denied by the RTDB rules.
+const CREATOR_DNA_LEVELS = [
+  {level:1,name:"Spark",minXp:0},{level:2,name:"Pulse",minXp:100},
+  {level:3,name:"Orbit",minXp:300},{level:4,name:"Nova",minXp:700},
+  {level:5,name:"Supernova",minXp:1500},{level:6,name:"Cosmic Icon",minXp:3000}
+];
+const CREATOR_DNA_ACHIEVEMENTS = {
+  first_publish:{title:"First Signal",xp:25},
+  five_publishes:{title:"Rising Creator",xp:50},
+  first_collab:{title:"Connected DNA",xp:50},
+  ten_collabs:{title:"Creative Network",xp:150},
+  community_100:{title:"Community Signal",xp:100},
+  community_1000:{title:"Creator Beacon",xp:300}
+};
+function creatorDnaIdentity(uid){
+  const hash=(value,seed)=>{let h=seed>>>0;for(let i=0;i<value.length;i++){h^=value.charCodeAt(i);h=Math.imul(h,0x01000193);}return(h>>>0).toString(16).padStart(8,"0");};
+  const seed=hash(uid,0x27d4eb2d);
+  const palettes=[
+    {name:"Solar Crown",primary:"#e7b94b",secondary:"#ff315f",accent:"#ff4fc8"},
+    {name:"Neon Pulse",primary:"#38d996",secondary:"#25f4ee",accent:"#7b61ff"},
+    {name:"Royal Flame",primary:"#ff4fc8",secondary:"#ff315f",accent:"#e7b94b"},
+    {name:"Ocean Signal",primary:"#25f4ee",secondary:"#477bff",accent:"#38d996"},
+    {name:"Violet Orbit",primary:"#a78bfa",secondary:"#ff4fc8",accent:"#25f4ee"}
+  ];
+  const n=parseInt(seed,16)>>>0;
+  return {
+    schemaVersion:1,
+    dnaId:"GVDNA-"+hash(uid,0x811c9dc5)+hash(uid,0x9e3779b9).toUpperCase(),
+    ownerUid:uid,
+    createdAt:Date.now(),updatedAt:Date.now(),
+    identity:{avatarSeed:seed,signatureSeed:hash(uid,0x165667b1),pattern:n%8,palette:palettes[n%palettes.length]},
+    evolution:{xp:0,level:1,stage:"Spark",totalPublishedVideos:0,collaborations:0},
+    privacy:{showDnaBadge:true,showEvolution:true},
+    signature:{enabled:false,styleVersion:1}
+  };
+}
+function creatorDnaLevel(xp){
+  let current=CREATOR_DNA_LEVELS[0],next=null;
+  for(const level of CREATOR_DNA_LEVELS){if(xp>=level.minXp)current=level;else{next=level;break;}}
+  return {xp,level:current.level,stage:current.name,nextLevel:next?next.level:null,xpForNextLevel:next?next.minXp:null,progress:next?Math.min(1,(xp-current.minXp)/(next.minXp-current.minXp)):1};
+}
+async function ensureCreatorDna(uid){
+  const ref=db.ref("creatorDNA/"+uid);
+  const result=await ref.transaction(current=>current||creatorDnaIdentity(uid),undefined,false);
+  const record=result.snapshot.val();
+  if(!record||!record.dnaId)throw new functions.https.HttpsError("internal","Creator DNA could not be initialized.");
+  return record;
+}
+async function awardCreatorDnaAchievement(uid,achievementId,eventKey,extra={}){
+  const definition=CREATOR_DNA_ACHIEVEMENTS[achievementId];
+  if(!definition)throw new functions.https.HttpsError("invalid-argument","Unknown Creator DNA achievement.");
+  const dnaRef=db.ref("creatorDNA/"+uid);
+  let awarded=false;
+  const result=await dnaRef.transaction(record=>{
+    if(!record)return;
+    record.evolution=record.evolution||{xp:0};
+    record.achievements=record.achievements||{};
+    record.processedEvents=record.processedEvents||{};
+    if(record.achievements[achievementId]||record.processedEvents[eventKey])return;
+    const xp=Math.max(0,Number(record.evolution.xp)||0)+definition.xp;
+    record.evolution={...record.evolution,...creatorDnaLevel(xp)};
+    record.achievements[achievementId]={title:definition.title,xp:definition.xp,unlockedAt:Date.now(),...extra};
+    record.processedEvents[eventKey]=true;
+    record.updatedAt=Date.now();
+    awarded=true;
+    return record;
+  },undefined,false);
+  return {awarded,record:result.snapshot.val()};
+}
+exports.creatorDnaGetOrCreate=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context);
+  const record=await ensureCreatorDna(uid);
+  return {record};
+});
+exports.creatorDnaUpdateSettings=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context);
+  const body=data||{},privacy=body.privacy||{},signature=body.signature||{};
+  const allowedPrivacy=["showDnaBadge","showEvolution"];
+  const allowedSignature=["enabled"];
+  for(const key of Object.keys(privacy))if(!allowedPrivacy.includes(key)||typeof privacy[key]!=="boolean")fail("invalid-argument","Invalid Creator DNA privacy setting.");
+  for(const key of Object.keys(signature))if(!allowedSignature.includes(key)||typeof signature[key]!=="boolean")fail("invalid-argument","Invalid Creator DNA signature setting.");
+  const ref=db.ref("creatorDNA/"+uid);
+  const result=await ref.transaction(record=>{
+    if(!record)return;
+    record.privacy={showDnaBadge:true,showEvolution:true,...(record.privacy||{}),...privacy};
+    record.signature={enabled:false,styleVersion:1,...(record.signature||{}),...signature};
+    record.updatedAt=Date.now();
+    return record;
+  },undefined,false);
+  if(!result.committed)fail("not-found","Creator DNA record not found.");
+  return {record:result.snapshot.val()};
+});
+exports.creatorDnaRecordPublishedPost=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context);
+  const postId=String(data&&data.postId||"");
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(postId))fail("invalid-argument","Valid published post ID required.");
+  const post=(await db.ref("posts/"+postId).get()).val();
+  if(!post||String(post.ownerId||post.userId||"")!==uid)fail("permission-denied","Published post ownership could not be verified.");
+  const record=await ensureCreatorDna(uid);
+  const count=Math.max(0,Number(record.evolution&&record.evolution.totalPublishedVideos)||0)+1;
+  await db.ref("creatorDNA/"+uid+"/evolution/totalPublishedVideos").set(count);
+  let achievement=null;
+  if(count===1)achievement=await awardCreatorDnaAchievement(uid,"first_publish","publish:"+postId);
+  else if(count>=5)achievement=await awardCreatorDnaAchievement(uid,"five_publishes","publish-milestone:5");
+  return {ok:true,totalPublishedVideos:count,achievementAwarded:!!achievement?.awarded};
+});
+exports.creatorDnaInviteCollaboration=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context),partnerUid=String(data&&data.partnerUid||"").trim();
+  const postId=String(data&&data.postId||"").trim();
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)||partnerUid===uid)fail("invalid-argument","A different valid creator account is required.");
+  const partner=await admin.auth().getUser(partnerUid).catch(()=>null);
+  if(!partner)fail("not-found","Invited creator account was not found.");
+  const ref=db.ref("creatorDnaCollaborations").push();
+  const invite={id:ref.key,participants:{[uid]:true,[partnerUid]:true},inviterUid:uid,inviteeUid:partnerUid,postId,status:"pending",createdAt:Date.now(),updatedAt:Date.now()};
+  await ref.set(invite);
+  return {invite};
+});
+exports.creatorDnaRespondCollaboration=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context),collaborationId=String(data&&data.collaborationId||""),accept=data&&data.accept===true;
+  if(!/^[A-Za-z0-9_-]{8,160}$/.test(collaborationId))fail("invalid-argument","Valid collaboration ID required.");
+  const ref=db.ref("creatorDnaCollaborations/"+collaborationId);
+  const result=await ref.transaction(item=>{
+    if(!item||item.inviteeUid!==uid||item.status!=="pending")return;
+    item.status=accept?"accepted":"declined";item.respondedAt=Date.now();item.updatedAt=Date.now();return item;
+  },undefined,false);
+  if(!result.committed)fail("permission-denied","This invitation is not available to your account.");
+  if(accept){
+    const inviter=result.snapshot.val().inviterUid;
+    await Promise.all([ensureCreatorDna(uid),ensureCreatorDna(inviter)]);
+    await Promise.all([
+      db.ref("creatorDNA/"+uid+"/collaborations/"+collaborationId).set({partnerUid:inviter,status:"accepted",createdAt:Date.now()}),
+      db.ref("creatorDNA/"+inviter+"/collaborations/"+collaborationId).set({partnerUid:uid,status:"accepted",createdAt:Date.now()})
+    ]);
+  }
+  return {ok:true,status:result.snapshot.val().status};
+});
