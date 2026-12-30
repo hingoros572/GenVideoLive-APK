@@ -3,3 +3,4 @@ export { DNA_LEVELS, getDnaEvolution, normalizeCreatorDnaRecord } from "./evolut
 export { loadOrCreateCreatorDna, updateCreatorDna } from "./firebaseRepository";
 export { default as CreatorDnaAvatar } from "./CreatorDnaAvatar";
 export { default as CreatorDnaProfileCard } from "./CreatorDnaProfileCard";
+export { default as CreatorDnaSection } from "./CreatorDnaSection";
