@@ -1966,7 +1966,7 @@ export default {
       record.qualityAssessment=qualityAssessment;
       const aiDetection=safety.status==="fulfilled"?safety.value.aiDetection:null;
       const aiUncertain=!aiDetection || ["uncertain","unverified"].includes(aiDetection.status);
-      const aiDeclared=postData.aiGenerated===true;
+      const aiDeclared=postData.aiGenerated===true||postData.aiAssistedEditing===true;
       const aiInvolved=aiDeclared || aiDetection?.status==="ai_involved";
       record.aiClassification={
         status:aiDeclared?"ai_declared":(aiDetection?.status||"unverified"),
@@ -1999,7 +1999,8 @@ export default {
             moderationStatus:"approved",status:"approved"});
           return json({ok:true,decision:"approved",queueId,postId,
             safety:"passed",copyright:copyrightEnabled?"no_match":"skipped",
-            aiClassification:record.aiClassification,reasons:[]});
+            aiClassification:record.aiClassification,
+            videoQualityAssessment:{...qualityAssessment,contentType:aiInvolved?"AI Generated":"Likely Original"},reasons:[]});
         } catch(publishError) {
           record.moderationStatus="pending_review";
           record.status="pending_review";
