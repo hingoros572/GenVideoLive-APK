@@ -436,8 +436,13 @@ async function awardCreatorDnaAchievement(uid,achievementId,eventKey,extra={}){
 }
 exports.creatorDnaGetOrCreate=functions.region(REGION).https.onCall(async(data,context)=>{
   const uid=requireUser(context);
-  const record=await ensureCreatorDna(uid);
-  return {record};
+  await ensureCreatorDna(uid);
+  const followerRows=(await db.ref("followers/"+uid).get()).val()||{};
+  const followerCount=Object.keys(followerRows).length;
+  if(followerCount>=100)await awardCreatorDnaAchievement(uid,"community_100","followers-milestone:100");
+  if(followerCount>=1000)await awardCreatorDnaAchievement(uid,"community_1000","followers-milestone:1000");
+  const record=(await db.ref("creatorDNA/"+uid).get()).val();
+  return {record,followerCount};
 });
 exports.creatorDnaUpdateSettings=functions.region(REGION).https.onCall(async(data,context)=>{
   const uid=requireUser(context);
@@ -516,6 +521,10 @@ exports.creatorDnaRespondCollaboration=functions.region(REGION).https.onCall(asy
     await Promise.all([uid,inviter].map(async creatorUid=>{
       const ref=db.ref("creatorDNA/"+creatorUid);
       await ref.child("evolution/collaborations").transaction(value=>Math.max(0,Number(value)||0)+1,undefined,false);
+    }));
+    await Promise.all([uid,inviter].map(async creatorUid=>{
+      const count=Number((await db.ref("creatorDNA/"+creatorUid+"/evolution/collaborations").get()).val()||0);
+      if(count>=10)await awardCreatorDnaAchievement(creatorUid,"ten_collabs","collaboration-milestone:10");
     }));
     await Promise.all([
       awardCreatorDnaAchievement(uid,"first_collab","collab:"+collaborationId),
