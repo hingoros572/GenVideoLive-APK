@@ -2752,7 +2752,8 @@ function AppContent() {
           <Text style={{color:C.white,fontSize:25,fontWeight:"900"}} translate>Video details</Text>
           <Text style={{color:C.gray,fontSize:13,marginTop:5}}>Post by @{post.creator||"User"}</Text>
           <View style={{backgroundColor:C.card,borderRadius:16,padding:15,marginTop:18,borderWidth:1,borderColor:"#39334d"}}>
-            <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>UPLOADED DATE</Text>
+            <View style={{backgroundColor:C.card,borderRadius:14,padding:15,marginTop:12,borderWidth:1,borderColor:"#39334d"}}><Text style={{color:C.gray,fontSize:12,fontWeight:"800"}}>CONTENT AUTHENTICITY</Text><Text style={{color:C.white,fontSize:16,fontWeight:"900",marginTop:6}}>{post.aiContentLabel||post.aiContentClassification?.label||"Not yet verified"}</Text><Text style={{color:C.gray,fontSize:12,marginTop:5}}>AI confidence: {post.aiContentClassification?.confidence==null?"Not available":Math.round(post.aiContentClassification.confidence*100)+"%"}</Text><Text style={{color:C.gray,fontSize:12,marginTop:8}}>TECHNICAL VIDEO QUALITY</Text><Text style={{color:C.white,fontSize:16,fontWeight:"900",marginTop:5}}>{post.videoQualityAssessment?.score==null?"Not scored":post.videoQualityAssessment.score+"/100 · "+(post.videoQualityAssessment.level||"Scored")}</Text></View>
+           <Text style={{color:C.gray,fontSize:12,fontWeight:"700"}} translate>UPLOADED DATE</Text>
             <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadDate}</Text>
             <Text style={{color:C.gray,fontSize:12,fontWeight:"700",marginTop:14}} translate>UPLOADED TIME</Text>
             <Text style={{color:C.white,fontSize:17,fontWeight:"800",marginTop:5}}>{uploadTime}</Text>
