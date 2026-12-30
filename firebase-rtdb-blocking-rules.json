@@ -154,6 +154,16 @@
         ".read": false,
         ".write": false
       }
+    },
+    "creatorDNA": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "creatorDnaCollaborations": {
+      ".read": "auth != null && data.child('participants').child(auth.uid).val() === true",
+      ".write": false
     }
   }
 }
