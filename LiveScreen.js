@@ -341,7 +341,7 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
     <View style={{position:"absolute",left:10,right:10,bottom:15,gap:9}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <TextInput value={commentText} onChangeText={setCommentText} blurOnSubmit={false} placeholder="Add a comment..." placeholderTextColor="#ddd" returnKeyType="send" onSubmitEditing={postComment} style={{flex:1,color:"#fff",backgroundColor:"#0009",borderWidth:1,borderColor:"#ffffff55",borderRadius:22,paddingHorizontal:15,paddingVertical:10,fontSize:13}}/>
-        <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:15,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>Send</Text></TouchableOpacity>
+        <TouchableOpacity onPress={postComment} style={{backgroundColor:PINK,borderRadius:20,paddingHorizontal:15,paddingVertical:11}}><Text style={{color:"#fff",fontWeight:"900"}}>{pendingGift?"SEND GIFT":"Send"}</Text></TouchableOpacity>
       </View>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-around",backgroundColor:"#0005",borderRadius:18,paddingVertical:6}}>
         <TouchableOpacity onPress={()=>setInviteNotice("Emoji reactions coming soon.")} style={{alignItems:"center",paddingHorizontal:8}}><Text style={{fontSize:23}}>😊</Text></TouchableOpacity>
