@@ -27,6 +27,7 @@ import WalletEngineScreen from "./WalletEngine";
 import BuyCoinsScreen from "./BuyCoinsScreen";
 import { EditorEngineScreen } from "./src/editorEngine";
 import { CreatorDnaSection } from "./src/creatorDNA";
+import { loadOrCreateCreatorDna, buildVideoDnaMetadata } from "./src/creatorDNA";
 import { enqueueBackgroundVideoUpload, getBackgroundVideoUploadStatus, retryBackgroundVideoUpload } from "./modules/background-upload/src";
 // Preview playback uses expo-av; MediaEngine handles final native composition.
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -3804,9 +3805,25 @@ function AppContent() {
         }
       }
 
+      // Attach the authenticated creator's stable DNA identity to every new published post.
+      // XP is intentionally not awarded from this client-side upload flow.
+      let creatorDnaMetadata=null;
+      try {
+        const creatorDnaRecord=await loadOrCreateCreatorDna({
+          databaseUrl:DATABASE_URL,
+          user,
+          username
+        });
+        creatorDnaMetadata=buildVideoDnaMetadata(creatorDnaRecord);
+      } catch(creatorDnaError) {
+        console.log("CREATOR DNA POST LINK:",creatorDnaError?.message||creatorDnaError);
+      }
+
       const postData={
         ownerId:user.id,
         userId:user.id,
+        creatorDna:creatorDnaMetadata,
+        creatorDnaId:creatorDnaMetadata?.creatorDnaId||"",
         creator:username,
         avatarUrl:profileImage||"",
         location:location||"",
