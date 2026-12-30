@@ -68,7 +68,8 @@ function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const floatingId=React.useRef(0);
   const pushFloating=useCallback(event=>{const item={...event,id:++floatingId.current};setFloatingEvents(old=>[...old.slice(-5),item]);setTimeout(()=>setFloatingEvents(old=>old.filter(x=>x.id!==item.id)),3200);},[]);
   const [coinBalance,setCoinBalance]=useState(0);
-  const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");\n  const [pendingGift,setPendingGift]=useState(null);
+  const [giftOpen,setGiftOpen]=useState(false),[giftBusy,setGiftBusy]=useState(false),[giftNotice,setGiftNotice]=useState("");
+  const [pendingGift,setPendingGift]=useState(null);
   const [guestPanelOpen,setGuestPanelOpen]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
   const levelPulse=React.useRef(new Animated.Value(1)).current;
