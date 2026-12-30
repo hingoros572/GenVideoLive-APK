@@ -501,3 +501,11 @@ exports.creatorDnaRespondCollaboration=functions.region(REGION).https.onCall(asy
   }
   return {ok:true,status:result.snapshot.val().status};
 });
+
+exports.creatorDnaListCollaborations=functions.region(REGION).https.onCall(async(data,context)=>{
+  const uid=requireUser(context);
+  const rows=(await db.ref("creatorDnaCollaborations").get()).val()||{};
+  const items=Object.entries(rows).filter(([,item])=>item&&item.participants&&item.participants[uid]===true)
+    .map(([id,item])=>({id,...item})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,100);
+  return {items};
+});
