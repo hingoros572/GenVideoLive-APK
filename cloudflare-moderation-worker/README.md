@@ -6,15 +6,18 @@ This is a separate Cloudflare Worker. It does not replace the existing Help Chat
 
 - Verifies the Firebase ID token with Firebase Identity Toolkit.
 - Accepts only HTTPS videos hosted on `res.cloudinary.com`.
-- Sends video frames and supported audio moderation categories to Sightengine.
+- Sends video frames to Sightengine for content safety, AI-generated video (`genai`) and face-swap/deepfake (`deepfake`) analysis.
+- Separates likely-original, AI-generated/AI-manipulated, and uncertain results using confidence thresholds. Uncertain or unavailable AI checks go to manual review; no automatic original label is assigned when confidence is unclear.
+- Adds a technical quality grade from uploaded dimensions, duration and file size/bitrate metadata. This is a technical score, not a subjective artistic-quality verdict.
 - Sends small MP4 samples (maximum 4 MiB) to ACRCloud Identification API for music recognition.
 - Writes every automatic scan result to Firebase Realtime Database `contentSafetyQueue`.
-- Returns `approved` only when both configured providers complete successfully, no configured risk score reaches 0.80, and ACRCloud returns no music match.
-- Sends unsafe, copyright-matched, oversized, failed, or unconfigured checks to `pending_review`. A music match is not itself proof of infringement; rights must be reviewed manually.
+- Returns `approved` only when the safety scan completes without a configured risk flag, AI-authenticity confidence is clear, and any enabled ACRCloud copyright scan returns no match.
+- Sends unsafe, copyright-matched, uncertain AI-authenticity, incomplete technical-quality, failed, or unconfigured checks to `pending_review`. A music match is not itself proof of infringement; rights must be reviewed manually.
 
 ## Important limitations
 
-- Sightengine short-video sync API is intended for videos under 60 seconds.
+- Sightengine short-video sync API is intended for videos under 60 seconds. The `genai` model targets fully AI-generated visual video; `deepfake` targets face swaps/manipulation. These detectors cannot guarantee detection of every AI-assisted edit such as object removal, AI retouching or enhancement. Creators must disclose AI-assisted editing, and ambiguous cases go to review.
+- The technical quality score uses resolution, bitrate, duration and aspect ratio only; it does not judge storytelling, aesthetics or creator skill.
 - ACRCloud Identify works best with short samples; this implementation sends the MP4 itself and caps it at 4 MiB. Larger videos are sent to manual review. This is a first integration, not a legal copyright verdict.
 - The Worker provides the existing moderation Admin Panel plus authenticated Help Support administration endpoints. The Support Inbox is available at `/admin/support`.
 - Help Support messages are stored under each user's `users/{uid}/helpSupportChat` record using privileged server-side access. Admin replies are written by the Worker after verifying the configured `ADMIN_UID`.
