@@ -162,7 +162,7 @@
       }
     },
     "creatorDnaCollaborations": {
-      ".read": "auth != null && data.child('participants').child(auth.uid).val() === true",
+      ".read": false,
       ".write": false
     }
   }
