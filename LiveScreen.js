@@ -124,7 +124,8 @@ function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,on
   const burstHearts=useCallback(()=>{const colors=["#ff1744","#ff4d6d","#ff8fab","#ffbe0b","#fb5607","#c77dff","#4cc9f0","#80ed99","#f72585","#ffd166"];const burst=Array.from({length:12},(_,i)=>({id:++heartId.current,color:colors[i%colors.length],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.45),x:(i-5.5)*10}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-240-(i%4)*28,duration:760,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:760,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.2,speed:24,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),820);},[]);
   const lastLikeTap=useRef(0);
   const heartId=useRef(0);
-  const [commentText,setCommentText]=useState("");\n  const [pendingGift,setPendingGift]=useState(null);
+  const [commentText,setCommentText]=useState("");
+  const [pendingGift,setPendingGift]=useState(null);
   const [giftNotice,setGiftNotice]=useState("");
   const [guestPanelOpen,setGuestPanelOpen]=useState(false);
   const [hostControlsOpen,setHostControlsOpen]=useState(false);
