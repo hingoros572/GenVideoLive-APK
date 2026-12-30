@@ -69,7 +69,7 @@ export default function CreatorDnaControls({ user, record, onRecordChange }) {
     <View style={{ marginHorizontal: 14, marginBottom: 12, padding: 14, borderRadius: 16, backgroundColor: "#1c1c2b", borderWidth: 1, borderColor: "#34344a" }}>
       <Text style={{ color: "#fff", fontSize: 13, fontWeight: "900", marginBottom: 10 }}>DNA PRIVACY & SIGNATURE</Text>
       {[
-        ["Show DNA badge on profile", "showDnaBadge", privacy.showDnaBadge !== false],
+        ["Show DNA badge on public videos", "showDnaBadge", privacy.showDnaBadge !== false],
         ["Show evolution level", "showEvolution", privacy.showEvolution !== false]
       ].map(([label, key, value]) => (
         <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 6 }}>
