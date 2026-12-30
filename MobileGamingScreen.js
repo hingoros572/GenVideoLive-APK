@@ -14,7 +14,7 @@ async function jsonResponse(response,label){const raw=await response.text();let 
 function encode(value){return new TextEncoder().encode(JSON.stringify(value));}
 function decode(value){try{return JSON.parse(new TextDecoder().decode(value));}catch(_){return null;}}
 function parseMeta(value){try{return typeof value==="string"?JSON.parse(value||"{}"):(value||{});}catch(_){return {};}}
-async function playIncomingGiftSound(){try{const {sound}=await Audio.Sound.createAsync(GIFT_SOUND,{shouldPlay:true,volume:0.82});sound.setOnPlaybackStatusUpdate(status=>{if(status?.didJustFinish)sound.unloadAsync().catch(()=>{});});}catch(_){}}
+async function playIncomingGiftSound(){try{const {sound}=await Audio.Sound.createAsync(GIFT_SOUND,{shouldPlay:true,volume:0.95,rate:0.96,shouldCorrectPitch:true});let pass=0;sound.setOnPlaybackStatusUpdate(async status=>{if(status?.didJustFinish){pass+=1;if(pass===1){try{await sound.setRateAsync(1.2,true);await sound.setPositionAsync(0);await sound.replayAsync();}catch(_){sound.unloadAsync().catch(()=>{});}}else sound.unloadAsync().catch(()=>{});}});}catch(_){}}
 
 function FloatingLiveEvent({item,onDone}) {
  const rise=React.useRef(new Animated.Value(0)).current;
