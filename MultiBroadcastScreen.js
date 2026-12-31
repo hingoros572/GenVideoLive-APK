@@ -36,32 +36,32 @@ function FloatingMultiEvent({item}) {
   </Animated.View>;
 }
 function FloatingGiftCelebration({item}) {
-  const y=useRef(new Animated.Value(8)).current;
-  const scale=useRef(new Animated.Value(0.9)).current;
+  const y=useRef(new Animated.Value(0)).current;
+  const scale=useRef(new Animated.Value(0.94)).current;
   const opacity=useRef(new Animated.Value(0)).current;
-  const rainbow=useRef(new Animated.Value(0)).current;
+  const spin=useRef(new Animated.Value(0)).current;
   const giftName=String(item.gift||"");
   const isLion=/lion|sher/i.test(giftName);
   const isDragon=/dragon/i.test(giftName);
   const isLiner=/liner/i.test(giftName);
   useEffect(()=>{
-    const colors=Animated.loop(Animated.timing(rainbow,{toValue:1,duration:2600,useNativeDriver:false}));colors.start();
+    const ring=Animated.loop(Animated.timing(spin,{toValue:1,duration:2200,useNativeDriver:true}));
+    ring.start();
     Animated.parallel([
-      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(isLiner?7500:2350),Animated.timing(opacity,{toValue:0,duration:500,useNativeDriver:true})]),
-      Animated.sequence([Animated.spring(scale,{toValue:1,useNativeDriver:true}),Animated.delay(isLiner?7500:2300),Animated.timing(scale,{toValue:.94,duration:500,useNativeDriver:true})]),
-      Animated.timing(y,{toValue:-16,duration:isLiner?8000:2850,useNativeDriver:true})
+      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(isLiner?8000:Math.max(2500,Number(item.durationMs)||5000)),Animated.timing(opacity,{toValue:0,duration:350,useNativeDriver:true})]),
+      Animated.spring(scale,{toValue:1,useNativeDriver:true}),
+      Animated.timing(y,{toValue:-8,duration:isLiner?8000:Math.max(2500,Number(item.durationMs)||5000),useNativeDriver:true})
     ]).start();
-    return()=>colors.stop();
-  },[opacity,scale,y,rainbow]);
-  const rainbowColor=rainbow.interpolate({inputRange:[0,.17,.34,.51,.68,.85,1],outputRange:["#ff315f","#ffb02e","#38d996","#36baff","#8b5cf6","#ff4fc8","#ff315f"]});
+    return()=>ring.stop();
+  },[opacity,scale,y,spin]);
+  const rotation=spin.interpolate({inputRange:[0,1],outputRange:["0deg","360deg"]});
+  const isVideoGift=isLion||isDragon||isLiner;
   return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
-    {(isLion||isDragon||isLiner)?<View style={{width:260,height:174,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
-      <Video source={isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:250,height:164,backgroundColor:"transparent"}}/>
-      {isLiner&&<Animated.Text style={{position:"absolute",top:0,fontSize:28,transform:[{translateX:rainbow.interpolate({inputRange:[0,1],outputRange:[-100,100]})},{rotate:"-8deg"}]}}>🌈</Animated.Text>}
-    </View>:<Animated.Text style={{fontSize:64,textShadowColor:"#ffb84d",textShadowRadius:18,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>}
-    <View style={{backgroundColor:"#10101acc",borderWidth:1,borderColor:"#ffffff30",borderRadius:18,paddingHorizontal:14,paddingVertical:6,marginTop:5}}>
-      <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ×1 ✨</Text>
-    </View>
+    {isVideoGift?<View style={{width:300,height:205,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
+      <Animated.View style={{position:"absolute",width:286,height:176,borderRadius:1000,borderWidth:5,borderColor:"#ff315f",transform:[{rotate:rotation}]}}/>
+      <Animated.View style={{position:"absolute",width:286,height:176,borderRadius:1000,borderWidth:3,borderTopColor:"#ffb02e",borderRightColor:"#38d996",borderBottomColor:"#36baff",borderLeftColor:"#ff4fc8",transform:[{rotate:rotation}]}}/>
+      <Video source={isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:280,height:185,backgroundColor:"transparent"}}/>
+    </View>:<Animated.Text style={{fontSize:64}}>{item.emoji||"🎁"}</Animated.Text>}
   </Animated.View>;
 }function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
   const room=useRoomContext();
@@ -238,7 +238,7 @@ function FloatingGiftCelebration({item}) {
       {!isHost&&<Button title="Leave Broadcast" color="#555568" onPress={()=>{setMenuOpen(false);onLeave();}}/>}
     </View>}
     <ScrollView contentContainerStyle={{paddingHorizontal:10,paddingBottom:10}}>
-      {!!giftNotice&&<View style={{alignSelf:"center",backgroundColor:"#6b285c",paddingHorizontal:13,paddingVertical:7,borderRadius:18,marginBottom:5}}><Text style={{color:"#fff",fontWeight:"900",fontSize:12}}>{giftNotice}</Text></View>}
+      
 
       <ImageBackground source={require("./assets/icon.png")} resizeMode="cover" imageStyle={{opacity:0.22,borderRadius:16}} style={{borderRadius:16,overflow:"hidden",padding:8,backgroundColor:BG}}>
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>
@@ -252,7 +252,7 @@ function FloatingGiftCelebration({item}) {
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
     </ScrollView>
     <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:8}}>{floatingEvents.filter(item=>item.kind!=="gift").map(item=><FloatingMultiEvent key={item.id} item={item}/>)}</View>
-    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:58,height:190,zIndex:22,alignItems:"center",justifyContent:"flex-end"}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:8,height:230,zIndex:22,alignItems:"center",justifyContent:"flex-end"}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
     
     <View pointerEvents="none" style={{position:"absolute",left:12,bottom:112,zIndex:9,backgroundColor:"#090910b8",borderRadius:18,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#ff5c86",fontSize:13,fontWeight:"900"}}>♥ {likeCount.toLocaleString("en-US")}</Text></View>
     {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
