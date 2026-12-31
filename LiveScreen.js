@@ -4,6 +4,7 @@ import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, regis
 import { Audio, Video } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
+import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
 import { useWindowDimensions } from "react-native";
 import { Track, RoomEvent } from "livekit-client";
 import { CameraView } from "expo-camera";
@@ -72,20 +73,22 @@ function FloatingGiftCelebration({item}) {
   const giftName=String(item.gift||"");
   const isLion=/lion|sher/i.test(giftName);
   const isDragon=/dragon/i.test(giftName);
+  const isLiner=/liner/i.test(giftName);
   useEffect(()=>{
     const colors=Animated.loop(Animated.timing(rainbow,{toValue:1,duration:2600,useNativeDriver:false}));colors.start();
     Animated.parallel([
-      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(2350),Animated.timing(opacity,{toValue:0,duration:500,useNativeDriver:true})]),
-      Animated.sequence([Animated.spring(scale,{toValue:1,useNativeDriver:true}),Animated.delay(2300),Animated.timing(scale,{toValue:.94,duration:500,useNativeDriver:true})]),
-      Animated.timing(y,{toValue:-16,duration:2850,useNativeDriver:true})
+      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(isLiner?7500:2350),Animated.timing(opacity,{toValue:0,duration:500,useNativeDriver:true})]),
+      Animated.sequence([Animated.spring(scale,{toValue:1,useNativeDriver:true}),Animated.delay(isLiner?7500:2300),Animated.timing(scale,{toValue:.94,duration:500,useNativeDriver:true})]),
+      Animated.timing(y,{toValue:-16,duration:isLiner?8000:2850,useNativeDriver:true})
     ]).start();
     return()=>colors.stop();
   },[opacity,scale,y,rainbow]);
   const rainbowColor=rainbow.interpolate({inputRange:[0,.17,.34,.51,.68,.85,1],outputRange:["#ff315f","#ffb02e","#38d996","#36baff","#8b5cf6","#ff4fc8","#ff315f"]});
   return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
-    {(isLion||isDragon)?<Animated.View style={{padding:3,borderRadius:24,borderWidth:4,borderColor:rainbowColor,backgroundColor:"#10101acc",shadowColor:"#ff4fc8",shadowOpacity:.5,shadowRadius:16,elevation:12}}>
-      <Video source={isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:220,height:148,backgroundColor:"transparent"}}/>
-    </Animated.View>:<Animated.Text style={{fontSize:64,textShadowColor:"#ffb84d",textShadowRadius:18,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>}
+    {(isLion||isDragon||isLiner)?<View style={{width:260,height:174,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
+      <Video source={isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:250,height:164,backgroundColor:"transparent"}}/>
+      {isLiner&&<Animated.Text style={{position:"absolute",top:0,fontSize:28,transform:[{translateX:rainbow.interpolate({inputRange:[0,1],outputRange:[-100,100]})},{rotate:"-8deg"}]}}>🌈</Animated.Text>}
+    </View>:<Animated.Text style={{fontSize:64,textShadowColor:"#ffb84d",textShadowRadius:18,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>}
     <View style={{backgroundColor:"#10101acc",borderWidth:1,borderColor:"#ffffff30",borderRadius:18,paddingHorizontal:14,paddingVertical:6,marginTop:5}}>
       <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ×1 ✨</Text>
     </View>
@@ -126,7 +129,7 @@ function FloatingGiftCelebration({item}) {
   const [likeCount,setLikeCount]=useState(Number(active?.likeCount)||0);
   const [floatingEvents,setFloatingEvents]=useState([]);
   const floatingId=useRef(0);
-  const pushFloating=useCallback((event)=>{const item={...event,id:++floatingId.current};setFloatingEvents(old=>[...old.slice(-5),item]);setTimeout(()=>setFloatingEvents(old=>old.filter(x=>x.id!==item.id)),3100);},[]);
+  const pushFloating=useCallback((event)=>{const item={...event,id:++floatingId.current};setFloatingEvents(old=>[...old.slice(-5),item]);setTimeout(()=>setFloatingEvents(old=>old.filter(x=>x.id!==item.id)),/liner/i.test(String(event.gift||""))?8200:3100);},[]);
   const [heartBursts,setHeartBursts]=useState([]);
   const burstHearts=useCallback(()=>{const colors=["#ff1744","#ff4d6d","#ff8fab","#ffbe0b","#fb5607","#c77dff","#4cc9f0","#80ed99","#f72585","#ffd166"];const burst=Array.from({length:12},(_,i)=>({id:++heartId.current,color:colors[i%colors.length],y:new Animated.Value(0),opacity:new Animated.Value(1),scale:new Animated.Value(0.45),x:(i-5.5)*10}));setHeartBursts(prev=>[...prev,...burst]);burst.forEach((h,i)=>Animated.parallel([Animated.timing(h.y,{toValue:-240-(i%4)*28,duration:760,useNativeDriver:true}),Animated.timing(h.opacity,{toValue:0,duration:760,useNativeDriver:true}),Animated.spring(h.scale,{toValue:1.2,speed:24,useNativeDriver:true})]).start());setTimeout(()=>setHeartBursts(prev=>prev.filter(h=>!burst.some(b=>b.id===h.id))),820);},[]);
   const lastLikeTap=useRef(0);
@@ -234,7 +237,7 @@ function FloatingGiftCelebration({item}) {
       if(message.type==="live_heart") {burstHearts();setLikeCount(value=>value+1);}
       if(message.type==="live_comment"||message.type==="comment") {const name=message.name||participant.name||"Viewer";const text=message.text||"";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name,text}]);pushFloating({kind:"comment",name,text,image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}
       if(message.type==="live_join") pushFloating({kind:"join",name:message.name||participant.name||"Viewer",image:message.image||""});
-      if(message.type==="live_demo_gift"){const sender=message.name||participant.name||"Viewer";const gift=message.gift||"Demo Gift";if(/lion|sher|dragon/i.test(gift))setLionGiftKey(value=>value+1);let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}pushFloating({kind:"gift",name:sender,gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}if(message.type==="live_gift") {if(message.giftId==="lion"||message.giftId==="dragon")setLionGiftKey(value=>value+1);const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name:sender,gift,text:"sent "+gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});pushFloating({kind:"comment",name:sender,text:"sent "+gift+" ×1",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
+      if(message.type==="live_demo_gift"){const sender=message.name||participant.name||"Viewer";const gift=message.gift||"Demo Gift";if(/lion|sher|dragon|liner/i.test(gift))setLionGiftKey(value=>value+1);let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}pushFloating({kind:"gift",name:sender,gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});}if(message.type==="live_gift") {if(message.giftId==="lion"||message.giftId==="dragon")setLionGiftKey(value=>value+1);const sender=message.name||participant.name||"Viewer";const gift=message.gift||"a gift";let meta={};try{meta=participant.metadata?JSON.parse(participant.metadata):{};}catch(_){}setMessages(prev=>[...prev.slice(-35),{id:Date.now()+Math.random(),name:sender,text:"sent "+gift+" 🎁"}]);pushFloating({kind:"gift",name:sender,gift,text:"sent "+gift,emoji:message.emoji||"🎁",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});pushFloating({kind:"comment",name:sender,text:"sent "+gift+" ×1",image:meta.profileImage||meta.avatarUrl||meta.photoURL||meta.photoUrl||""});setGiftNotice(sender+" sent "+gift);giftScale.setValue(0.55);Animated.spring(giftScale,{toValue:1,useNativeDriver:true}).start();setTimeout(()=>setGiftNotice(""),2600);}
     };
     room.on(RoomEvent.DataReceived,handler);
     return()=>{room.off(RoomEvent.DataReceived,handler);};
