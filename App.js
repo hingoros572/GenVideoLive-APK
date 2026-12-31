@@ -5442,7 +5442,7 @@ function AppContent() {
         {!showBack&&newYearCelebration}
         <View style={authDesign.signupHeroCopy}>
           <Text style={authDesign.signupHeroTitle}>{title}</Text>
-          <Text style={authDesign.signupHeroText}>{subtitle}</Text>
+          {!!subtitle&&<Text style={authDesign.signupHeroText}>{subtitle}</Text>}
         </View>
       </View>
     );
@@ -5533,7 +5533,7 @@ function AppContent() {
             </View>
           ):!isLegacy?(
             <View style={authDesign.signupPage}>
-              {hero("Welcome\nBack!","Good to see you again. Let's get you in.")}
+              {hero("Welcome\nBack!","")}
               <View style={authDesign.signupCard}>
                 <Text style={authDesign.signupFormTitle}>Log In</Text>
                 <Text style={authDesign.signupFormHint}>Continue to your Gen Video Live account.</Text>
