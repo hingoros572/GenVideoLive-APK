@@ -6989,7 +6989,7 @@ function AppContent() {
           </View>
         </View>
 
-        {!viewingOther&&user?.id&&<CreatorDnaSection user={user} username={shownUsername} databaseUrl="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app" />}
+        
         {!viewingOther&&<View style={styles.profileTabBar}>
           {["Videos","Drafts","Reposted","Liked","Private"].map(tab=>(
             <TouchableOpacity
@@ -7615,6 +7615,7 @@ function AppContent() {
 
         {[
           ["💰","My Wallet"],
+          ["🧬","DNA"],
           ["🔐","Privacy & Security"],
           ["🚫","Blocked Users"],
           ["🌙","Appearance / Dark Mode"],
@@ -7624,7 +7625,7 @@ function AppContent() {
           ["❓","Help & Support"],
           ...(String(user?.id||"")==="GZ4WxlpK8cdlKKOFAHZ1pbMi9Wn1"?[["🛡️","Admin Panel"],["📥","Support Inbox"]]:[])
         ].map(item=>(
-          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="My Wallet"?setPage("Wallet"):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
+          <TouchableOpacity key={item[1]} style={styles.settingRow} onPress={()=>item[1]==="Admin Panel"?setPage("AdminPanel"):item[1]==="Support Inbox"?(setPage("AdminSupportInbox"),loadAdminSupportInbox()):item[1]==="My Wallet"?setPage("Wallet"):item[1]==="DNA"?setPage("DNA"):item[1]==="Watch History"?setPage("WatchHistory"):item[1]==="App Language"?openLanguagePicker():item[1]==="Appearance / Dark Mode"?setPage("Appearance"):item[1]==="Help & Support"?setPage("HelpSupport"):item[1]==="Data & Storage"?setPage("DataStorage"):item[1]==="Blocked Users"?openBlockedUsers():item[1]==="Privacy & Security"?openPrivacySecurity():showPlaceholder(item[1])}>
             <Text style={styles.settingIcon}>{item[0]}</Text>
             <View style={{flex:1}}>
               <Text style={styles.settingTitle}>{translateUI(item[1])}</Text>
@@ -7834,6 +7835,7 @@ function AppContent() {
       {page==="Wallet"&&<WalletEngineScreen user={user} onBack={()=>setPage("Settings")} onBuyCoins={()=>setPage("BuyCoins")}/>}
       {page==="BuyCoins"&&<BuyCoinsScreen user={user} onBack={()=>setPage("Wallet")}/>}
       {page==="Settings"&&renderSettings()}
+      {page==="DNA"&&<ScrollView style={styles.pageScroll} contentContainerStyle={{paddingBottom:90}}><TouchableOpacity onPress={()=>setPage("Settings")} style={{paddingHorizontal:16,paddingTop:12}}><Text style={styles.backText}>‹ Back to Settings</Text></TouchableOpacity>{user?.id?<CreatorDnaSection user={user} username={username} databaseUrl="https://gen-video-live-default-rtdb.asia-southeast1.firebasedatabase.app"/>:null}</ScrollView>}
       {page==="WatchHistory"&&renderWatchHistory()}
       {page==="AdminPanel"&&renderAdminPanel()}
       {page==="AdminSupportInbox"&&renderAdminSupportInbox()}
