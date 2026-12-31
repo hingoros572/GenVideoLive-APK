@@ -246,10 +246,10 @@ function FloatingGiftCelebration({item}) {
       {!isHost&&invite&&<View style={{backgroundColor:CARD,padding:12,borderRadius:12,marginTop:8,gap:8}}><Text style={{color:"#fff"}}>{invite.name} ne aapko guest banne ki invitation bheji hai.</Text><Button title="Accept invitation" onPress={acceptInvite}/></View>}
       {!isHost&&<View style={{marginTop:8}}><Button title="Request to join as guest" onPress={request}/></View>}
     </ScrollView>
-    <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:8}}>{floatingEvents.filter(item=>item.kind!=="gift").map(item=><FloatingMultiEvent key={item.id} item={item}/>)}</View>
-    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:8,height:230,zIndex:22,alignItems:"center",justifyContent:"flex-end"}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:12,right:12,bottom:112,height:145,justifyContent:"flex-end",zIndex:24}}>{floatingEvents.filter(item=>item.kind!=="gift").map(item=><FloatingMultiEvent key={item.id} item={item}/>)}</View>
+    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:8,height:320,zIndex:10,alignItems:"center",justifyContent:"flex-end"}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
     
-    <View pointerEvents="none" style={{position:"absolute",left:12,bottom:112,zIndex:9,backgroundColor:"#090910b8",borderRadius:18,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#ff5c86",fontSize:13,fontWeight:"900"}}>♥ {likeCount.toLocaleString("en-US")}</Text></View>
+    <View pointerEvents="none" style={{position:"absolute",left:12,bottom:112,zIndex:26,backgroundColor:"#090910b8",borderRadius:18,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#ff5c86",fontSize:13,fontWeight:"900"}}>♥ {likeCount.toLocaleString("en-US")}</Text></View>
     {!!messages.length&&<View style={{paddingHorizontal:12,paddingTop:4,paddingBottom:3,maxHeight:92,justifyContent:"flex-end"}}>{messages.slice(-4).map(m=><Text key={String(m.id)} numberOfLines={1} style={{color:"#f1edf4",fontSize:11,marginBottom:3,textShadowColor:"#000",textShadowRadius:4}}><Text style={{color:"#ffd36a",fontWeight:"900"}}>{m.name}: </Text>{m.text}</Text>)}</View>}
     <View style={{paddingHorizontal:10,paddingTop:6,paddingBottom:Platform.OS==="ios"?10:7,backgroundColor:"#10101a",borderTopWidth:1,borderTopColor:"#29293b"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
