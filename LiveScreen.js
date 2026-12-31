@@ -6,7 +6,7 @@ import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
 import { useWindowDimensions } from "react-native";
-import { Track, RoomEvent } from "livekit-client";
+import { Track, RoomEvent, VideoPresets } from "livekit-client";
 import { CameraView } from "expo-camera";
 import LiveGiftingPage from "./LiveGiftingPage";
 import MultiBroadcastScreen from "./MultiBroadcastScreen";
@@ -414,7 +414,7 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
   const leave=()=>{setActive(null);setRole(null);setConnected(false);loadSessions();};
   if(broadcastMode==="multi")return <MultiBroadcastScreen user={user} username={username} profileImage={profileImage} initialSession={selectedSession} onBack={()=>{setBroadcastMode(null);setSelectedSession(null);loadSessions();}}/>;
   if(broadcastMode==="mobile")return <MobileGamingScreen user={user} username={username} profileImage={profileImage} initialSession={selectedSession} onBack={()=>{setBroadcastMode(null);setSelectedSession(null);loadSessions();}}/>;
-  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} user={user} onEnd={end} onLeave={leave} embedded={embedded}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
+  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={role==="host"} video={role==="host"} options={{adaptiveStream:{pixelDensity:"screen"},dynacast:true,videoCaptureDefaults:{facingMode:"user",resolution:VideoPresets.h720.resolution},publishDefaults:{videoEncoding:VideoPresets.h720.encoding,videoSimulcastLayers:[VideoPresets.h540,VideoPresets.h360]}}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(role==="viewer"){setActive(null);setRole(null);}}}><RoomContent role={role} displayName={username||"User"} profileImage={profileImage} active={active} headers={headers} user={user} onEnd={end} onLeave={leave} embedded={embedded}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:60,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting to Live Engine...</Text></View>}</View>;
   if(embedded)return <View style={{flex:1,backgroundColor:"#08080d"}}>
     <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
     <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>
