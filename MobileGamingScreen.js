@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Platfo
 import LiveGiftingPage from "./LiveGiftingPage";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
-import { Track, RoomEvent } from "livekit-client";
+import { Track, RoomEvent, VideoPresets } from "livekit-client";
 
 const API="https://gen-live-background-api.vercel.app";
 const PINK="#ff315f", BG="#10101a", CARD="#1c1c2b", MUTED="#aaaabd";
@@ -199,7 +199,7 @@ export default function MobileGamingScreen({user,username,profileImage,onBack,in
  const join=async()=>{if(!initialSession)return;setLoading(true);try{const data=await getToken("viewer",initialSession.roomName);setActive({...data,role:"viewer"});}catch(e){Alert.alert("Join Mobile Gaming",e.message||"Live join nahi hui.");}finally{setLoading(false);}};
  const end=async()=>{try{await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(_){} if(!active?.roomName)return;try{const r=await fetch(API+"/api/live/end",{method:"POST",headers,body:JSON.stringify({roomName:active.roomName})});await jsonResponse(r,"Broadcast end nahi hua.");setActive(null);setConnected(false);onBack?.();}catch(e){Alert.alert("End Broadcast",e.message||"Broadcast end nahi hua.");}};
  const leave=async()=>{try{await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);}catch(_){} setActive(null);setConnected(false);onBack?.();};
- if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={active.role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><GamingRoom active={active} user={user} username={username} profileImage={profileImage} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:65,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Mobile Gaming...</Text></View>}</View>;
+ if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={active.role==="host"} options={{adaptiveStream:{pixelDensity:"screen"},dynacast:true,videoCaptureDefaults:{facingMode:"user",resolution:VideoPresets.h720.resolution},publishDefaults:{videoEncoding:VideoPresets.h720.encoding,videoSimulcastLayers:[VideoPresets.h540,VideoPresets.h360]}}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><GamingRoom active={active} user={user} username={username} profileImage={profileImage} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:65,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Mobile Gaming...</Text></View>}</View>;
  return <View style={{flex:1,backgroundColor:BG,padding:18,justifyContent:"center",gap:14}}>
   <TouchableOpacity onPress={onBack}><Text style={{color:"#fff",fontSize:28}}>‹</Text></TouchableOpacity>
   <Text style={{color:"#fff",fontSize:24,fontWeight:"900",textAlign:"center"}}>MOBILE GAMING</Text>
