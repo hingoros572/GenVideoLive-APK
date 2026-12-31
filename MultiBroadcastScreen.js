@@ -40,29 +40,22 @@ function FloatingGiftCelebration({item}) {
   const y=useRef(new Animated.Value(0)).current;
   const scale=useRef(new Animated.Value(0.94)).current;
   const opacity=useRef(new Animated.Value(0)).current;
-  const spin=useRef(new Animated.Value(0)).current;
   const giftName=String(item.gift||"");
   const isLion=/lion|sher/i.test(giftName);
   const isDragon=/dragon/i.test(giftName);
   const isLiner=/liner/i.test(giftName);
   const isGoldenDragon=/golden dragon/i.test(giftName);
   useEffect(()=>{
-    const ring=Animated.loop(Animated.timing(spin,{toValue:1,duration:2200,useNativeDriver:true}));
-    ring.start();
     Animated.parallel([
       Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(isLiner?8000:Math.max(2500,Number(item.durationMs)||5000)),Animated.timing(opacity,{toValue:0,duration:350,useNativeDriver:true})]),
       Animated.spring(scale,{toValue:1,useNativeDriver:true}),
       Animated.timing(y,{toValue:-8,duration:isLiner?8000:Math.max(2500,Number(item.durationMs)||5000),useNativeDriver:true})
     ]).start();
-    return()=>ring.stop();
-  },[opacity,scale,y,spin]);
-  const rotation=spin.interpolate({inputRange:[0,1],outputRange:["0deg","360deg"]});
+  },[opacity,scale,y]);
   const isVideoGift=isLion||isDragon||isLiner||isGoldenDragon;
-  return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
-    {isVideoGift?<View style={{width:300,height:205,alignItems:"center",justifyContent:"center",backgroundColor:"transparent"}}>
-      <Animated.View style={{position:"absolute",width:286,height:176,borderRadius:1000,borderWidth:5,borderColor:"#ff315f",transform:[{rotate:rotation}]}}/>
-      <Animated.View style={{position:"absolute",width:286,height:176,borderRadius:1000,borderWidth:3,borderTopColor:"#ffb02e",borderRightColor:"#38d996",borderBottomColor:"#36baff",borderLeftColor:"#ff4fc8",transform:[{rotate:rotation}]}}/>
-      <Video source={isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:280,height:185,backgroundColor:"transparent"}}/>
+  return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,width:"100%",alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
+    {isVideoGift?<View style={{width:"100%",height:320,alignItems:"center",justifyContent:"flex-end",backgroundColor:"transparent"}}>
+      <Video source={isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:"100%",height:310,backgroundColor:"transparent"}}/>
     </View>:<Animated.Text style={{fontSize:64}}>{item.emoji||"🎁"}</Animated.Text>}
   </Animated.View>;
 }function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
