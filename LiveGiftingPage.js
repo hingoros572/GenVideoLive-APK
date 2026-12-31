@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { Audio, Video } from "expo-av";
+import { Video } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
-import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
+import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 
 const PINK = "#ff315f";
 const GOLD = "#e7b94b";
@@ -16,7 +16,8 @@ const DEMO_GIFTS = [
   { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },
   { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" },
   { id:"demo_lion", name:"Lion / Sher", emoji:"🦁", color:"#e7b94b" },
-  { id:"demo_liner", name:"Liner", emoji:"✈️", color:"#65d9ff" }
+  { id:"demo_liner", name:"Liner", emoji:"✈️", color:"#65d9ff" },
+  { id:"demo_dragon", name:"Dragon", emoji:"🐉", color:"#ff704d" }
 ];
 
 
@@ -35,7 +36,6 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   const demoY = useRef(new Animated.Value(0)).current;
   const demoRotate = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0.35)).current;
-  const soundRef = useRef(null);
   const slideY = useRef(new Animated.Value(embedded?480:0)).current;
   const closingRef = useRef(false);
   const closeTimer = useRef(null);
@@ -75,15 +75,9 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
       Animated.timing(glow, { toValue: 0.35, duration: 850, useNativeDriver: true })
     ]));
     pulse.start();
-    let alive = true;
-    Audio.Sound.createAsync(GIFT_SOUND, { shouldPlay:false, volume:0.82 })
-      .then(({ sound }) => { if (alive) soundRef.current = sound; else sound.unloadAsync(); })
-      .catch(() => {});
     return () => {
-      alive = false;
       pulse.stop();
       motion.stop();
-      if (soundRef.current) { soundRef.current.unloadAsync().catch(() => {}); soundRef.current = null; }
     };
   }, [glow, selectedGift.id]);
 
@@ -92,14 +86,6 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
     setNotice("");
     previewScale.setValue(0.72);
     Animated.spring(previewScale, { toValue:1, speed:15, bounciness:12, useNativeDriver:true }).start();
-  };
-
-  const playGiftSound = async () => {
-    try {
-      if (!soundRef.current) return;
-      await soundRef.current.setPositionAsync(0);
-      await soundRef.current.replayAsync();
-    } catch (_) {}
   };
 
   const playDemoGift = () => {
@@ -128,7 +114,6 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
     try {
       const result = await onSend(selectedGift);
       if (result === false || result?.success === false) throw new Error(result?.message || "Gift send nahi hua.");
-      await playGiftSound();
       setNotice(selectedGift.name + " gift successfully sent!");
       previewScale.setValue(0.65);
       Animated.sequence([
@@ -172,7 +157,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
           <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:demoMode?selectedDemo.color:selectedGift.color, opacity:glow, top:-75 }} />
           <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>{demoMode?"DEMO GIFT PREVIEW":"GIFT PREVIEW"}</Text>
           <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:demoMode?selectedDemo.color:selectedGift.color, alignItems:"center", justifyContent:"center", overflow:"hidden", transform:[{scale:previewScale}] }}>
-            {demoMode && selectedDemoId === "demo_lion" ? <Video key={"demo-preview-"+demoVideoKey} source={LION_GIFT_VIDEO} shouldPlay isLooping resizeMode="contain" style={{width:104,height:104}} /> : !demoMode && selectedGift.id === "lion" ? <Video source={LION_GIFT_VIDEO} shouldPlay isLooping resizeMode="contain" style={{width:104,height:104}} /> : <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{demoMode?selectedDemo.emoji:selectedGift.emoji}</Animated.Text>}
+            {demoMode && (selectedDemoId === "demo_lion" || selectedDemoId === "demo_dragon") ? <Video key={"demo-preview-"+demoVideoKey} source={selectedDemoId === "demo_dragon" ? DRAGON_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:104,height:104}} /> : !demoMode && (selectedGift.id === "lion" || selectedGift.id === "dragon") ? <Video source={selectedGift.id === "dragon" ? DRAGON_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:104,height:104}} /> : <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{demoMode?selectedDemo.emoji:selectedGift.emoji}</Animated.Text>}
           </Animated.View>
           <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{demoMode?selectedDemo.name:selectedGift.name}</Text>
           {demoMode?<Text style={{color:"#38d996",fontSize:11,fontWeight:"900",marginTop:3}}>FREE DEMO · NO COINS DEDUCTED</Text>:<Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>}
@@ -196,7 +181,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
             const active = demoMode ? selectedDemoId === gift.id : selectedId === gift.id;
             return (
               <TouchableOpacity key={gift.id} onPress={() => {if(demoMode){setSelectedDemoId(gift.id);setNotice("");}else chooseGift(gift);}} activeOpacity={0.82} style={{ width:"31.7%", minHeight:112, borderRadius:15, paddingVertical:10, paddingHorizontal:5, alignItems:"center", justifyContent:"center", backgroundColor:active?"#46203f":"#1c1c2b", borderWidth:active?2:1, borderColor:active?gift.color:"#343447" }}>
-                {gift.id === "lion" || gift.id === "demo_lion" ? <Video source={LION_GIFT_VIDEO} shouldPlay isLooping resizeMode="contain" style={{width:76,height:48}} /> : <Text style={{ fontSize:34 }}>{gift.emoji}</Text>}
+                {gift.id === "lion" || gift.id === "demo_lion" || gift.id === "dragon" || gift.id === "demo_dragon" ? <Video source={gift.id === "dragon" || gift.id === "demo_dragon" ? DRAGON_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:76,height:48}} /> : <Text style={{ fontSize:34 }}>{gift.emoji}</Text>}
                 <Text numberOfLines={1} style={{ color:"#fff", fontSize:11, fontWeight:"900", marginTop:5 }}>{gift.name}</Text>
                 {demoMode?<Text style={{color:"#38d996",fontSize:10,fontWeight:"900",marginTop:4}}>FREE DEMO</Text>:<Text style={{ color:GOLD, fontSize:10, fontWeight:"900", marginTop:4 }}>🪙 {formatCoins(gift.coins)}</Text>}
                 {active && <View style={{ position:"absolute", top:5, right:6, width:7, height:7, borderRadius:4, backgroundColor:gift.color }} />}
