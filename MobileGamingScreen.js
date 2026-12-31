@@ -34,25 +34,30 @@ function FloatingLiveEvent({item,onDone}) {
 }
 
 function FloatingGiftCelebration({item}) {
- const y=React.useRef(new Animated.Value(55)).current;
- const scale=React.useRef(new Animated.Value(0.28)).current;
- const opacity=React.useRef(new Animated.Value(0)).current;
- useEffect(()=>{
-  const animation=Animated.sequence([
-   Animated.parallel([Animated.timing(opacity,{toValue:1,duration:160,useNativeDriver:true}),Animated.spring(scale,{toValue:1.25,speed:12,bounciness:14,useNativeDriver:true}),Animated.timing(y,{toValue:-72,duration:1850,useNativeDriver:true})]),
-   Animated.parallel([Animated.spring(scale,{toValue:1,speed:18,bounciness:7,useNativeDriver:true}),Animated.timing(opacity,{toValue:0,duration:720,useNativeDriver:true})])
-  ]);
-  animation.start();return()=>animation.stop();
- },[opacity,scale,y]);
- return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:34,alignItems:"center",opacity,transform:[{translateY:y}]}}>
-  <Animated.Text style={{fontSize:88,textShadowColor:"#ffb84d",textShadowRadius:24,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>
-  <View style={{backgroundColor:"#160e20ee",borderWidth:1.5,borderColor:"#ffd36a",borderRadius:20,paddingHorizontal:15,paddingVertical:7,marginTop:3}}>
-   <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ×1 ✨</Text>
-  </View>
- </Animated.View>;
-}
-
-function FloatingHeart({item}) {
+  const y=useRef(new Animated.Value(8)).current;
+  const scale=useRef(new Animated.Value(0.9)).current;
+  const opacity=useRef(new Animated.Value(0)).current;
+  const rainbow=useRef(new Animated.Value(0)).current;
+  const isLion=/lion|sher/i.test(String(item.gift||""));
+  useEffect(()=>{
+    const colors=Animated.loop(Animated.timing(rainbow,{toValue:1,duration:2600,useNativeDriver:false}));colors.start();
+    Animated.parallel([
+      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(2350),Animated.timing(opacity,{toValue:0,duration:500,useNativeDriver:true})]),
+      Animated.sequence([Animated.spring(scale,{toValue:1,useNativeDriver:true}),Animated.delay(2300),Animated.timing(scale,{toValue:.94,duration:500,useNativeDriver:true})]),
+      Animated.timing(y,{toValue:-16,duration:2850,useNativeDriver:true})
+    ]).start();
+    return()=>colors.stop();
+  },[opacity,scale,y,rainbow]);
+  const rainbowColor=rainbow.interpolate({inputRange:[0,.17,.34,.51,.68,.85,1],outputRange:["#ff315f","#ffb02e","#38d996","#36baff","#8b5cf6","#ff4fc8","#ff315f"]});
+  return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
+    {isLion?<Animated.View style={{padding:3,borderRadius:24,borderWidth:4,borderColor:rainbowColor,backgroundColor:"#10101acc",shadowColor:"#ff4fc8",shadowOpacity:.5,shadowRadius:16,elevation:12}}>
+      <Video source={LION_GIFT_VIDEO} shouldPlay isLooping={false} resizeMode="contain" useNativeControls={false} style={{width:178,height:118,borderRadius:19,backgroundColor:"transparent"}}/>
+    </Animated.View>:<Animated.Text style={{fontSize:64,textShadowColor:"#ffb84d",textShadowRadius:18,transform:[{scale}]}}>{item.emoji||"🎁"}</Animated.Text>}
+    <View style={{backgroundColor:"#10101acc",borderWidth:1,borderColor:"#ffffff30",borderRadius:18,paddingHorizontal:14,paddingVertical:6,marginTop:5}}>
+      <Text style={{color:"#ffd36a",fontSize:11,fontWeight:"900",textAlign:"center"}}>{item.name||"Viewer"} sent {item.gift||"a gift"} ×1 ✨</Text>
+    </View>
+  </Animated.View>;
+}function FloatingHeart({item}) {
  const y=React.useRef(new Animated.Value(0)).current;
  const opacity=React.useRef(new Animated.Value(1)).current;
  const scale=React.useRef(new Animated.Value(0.55)).current;
@@ -122,10 +127,10 @@ https://genvideolive.online"});}catch(e){Alert.alert("Share",e?.message||"Share 
    <View style={{flex:1,width:"100%",minHeight:0,alignSelf:"center",backgroundColor:"#000",overflow:"hidden",borderTopWidth:1,borderBottomWidth:1,borderColor:"#343044"}}>
     {screenTrack?<VideoTrack trackRef={screenTrack} style={{width:"100%",height:"100%"}} objectFit="contain"/>:<View style={{flex:1,alignItems:"center",justifyContent:"center",padding:20}}><Text style={{fontSize:44}}>🎮</Text><Text style={{color:"#fff",fontWeight:"900",marginTop:8}}>{isHost?"START SCREEN BROADCAST":"Waiting for game screen..."}</Text><Text style={{color:MUTED,textAlign:"center",marginTop:5}}>Game video yahan chalegi.</Text></View>}
     <TouchableOpacity activeOpacity={1} onPress={handleGameDoubleTap} style={{position:"absolute",top:0,left:0,right:0,bottom:0}} />
-    <View pointerEvents="none" style={{position:"absolute",left:12,bottom:12,zIndex:12,backgroundColor:"#090910b8",borderRadius:18,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#ff5c86",fontSize:13,fontWeight:"900"}}>♥ {likeCount.toLocaleString("en-US")}</Text></View>
+    <View pointerEvents="none" style={{position:"absolute",left:12,bottom:68,zIndex:12,backgroundColor:"#090910b8",borderRadius:18,paddingHorizontal:10,paddingVertical:6}}><Text style={{color:"#ff5c86",fontSize:13,fontWeight:"900"}}>♥ {likeCount.toLocaleString("en-US")}</Text></View>
     <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,height:"100%",overflow:"hidden"}}>{floatingEvents.filter(item=>item.kind!=="gift").map(item=><FloatingLiveEvent key={item.id} item={item} onDone={removeFloating}/>)}</View>
-    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,top:8,height:170,zIndex:22}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
-    {lionGiftKey>0&&<View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:82,alignItems:"center",zIndex:45,elevation:45}}><Video key={lionGiftKey} source={LION_GIFT_VIDEO} shouldPlay resizeMode="contain" isLooping={false} useNativeControls={false} style={{width:190,height:107}} onPlaybackStatusUpdate={status=>{if(status.didJustFinish)setLionGiftKey(0);}}/></View>}
+    <View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:145,height:185,zIndex:22,alignItems:"center",justifyContent:"flex-end"}}>{floatingEvents.filter(item=>item.kind==="gift").map(item=><FloatingGiftCelebration key={item.id} item={item}/>)}</View>
+    
     <View pointerEvents="none" style={{position:"absolute",right:20,bottom:20,width:80,height:130,alignItems:"center",justifyContent:"center"}}>{heartEvents.map(h=><FloatingHeart key={h.id} item={h}/>)}</View>
    </View>
    <View pointerEvents="box-none" style={{position:"absolute",top:8,left:9,right:9,flexDirection:"row",alignItems:"center",gap:8}}>
