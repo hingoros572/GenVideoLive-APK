@@ -5410,6 +5410,18 @@ function AppContent() {
         <TextInput style={authDesign.fieldInput} placeholder={placeholder} placeholderTextColor="#aeb3c3" value={value} onChangeText={onChange} selectionColor={cyan} {...props}/>
       </View>
     );
+    const newYearCelebration=(
+      <View style={authDesign.newYearWrap}>
+        <Animated.View pointerEvents="none" style={[authDesign.newYearOrbit,{transform:[{translateY:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-3,3]})},{rotate:authWaveMotion.interpolate({inputRange:[0,1],outputRange:["-3deg","3deg"]})}]}]}/>
+        <View style={authDesign.newYearCopy}>
+          <Text style={authDesign.newYearDigits}>2027</Text>
+          <Text style={authDesign.newYearGreeting}>HAPPY NEW YEAR</Text>
+        </View>
+        <Animated.View pointerEvents="none" style={[authDesign.newYearPlusCard,{transform:[{translateY:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[3,-3]})},{rotate:authWaveMotion.interpolate({inputRange:[0,1],outputRange:["8deg","-8deg"]})}]}]}>
+          <Text style={authDesign.newYearPlus}>+</Text>
+        </Animated.View>
+      </View>
+    );
     const hero=(title,subtitle,showBack=false)=>(
       <View style={authDesign.signupHero}>
         <Animated.View pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:-24,right:-24,transform:[{translateX:authWaveMotion.interpolate({inputRange:[0,1],outputRange:[-19,19]})}]}}>
@@ -5427,6 +5439,7 @@ function AppContent() {
             <Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text>
           </View>
         </View>
+        {!showBack&&newYearCelebration}
         <View style={authDesign.signupHeroCopy}>
           <Text style={authDesign.signupHeroTitle}>{title}</Text>
           <Text style={authDesign.signupHeroText}>{subtitle}</Text>
@@ -5468,6 +5481,7 @@ function AppContent() {
                     <Text style={authDesign.signupTagline}>WATCH • CREATE • CONNECT</Text>
                   </View>
                 </View>
+                {newYearCelebration}
                 <View style={authDesign.signupHeroCopy}>
                   <Text style={authDesign.signupHeroTitle}>Create{"\n"}Something New</Text>
                   <Text style={authDesign.signupHeroText}>Share your world. Create your story.</Text>
@@ -8438,6 +8452,13 @@ const authDesign = StyleSheet.create({
     signupBrandCopy:{justifyContent:"center"},
     signupBrandTitle:{color:"#fff",fontSize:12,fontWeight:"900",letterSpacing:0.9},
     signupTagline:{color:"#f6c8f0",fontSize:7,fontWeight:"900",letterSpacing:1,marginTop:3},
+    newYearWrap:{height:112,marginTop:4,marginBottom:0,alignItems:"center",justifyContent:"center",position:"relative"},
+    newYearOrbit:{position:"absolute",width:236,height:70,borderRadius:38,borderWidth:2,borderColor:"#f8c65b",borderTopColor:"#fff0a0",borderBottomColor:"#ff4fc8",shadowColor:"#ffbd45",shadowOpacity:0.9,shadowRadius:12,elevation:7},
+    newYearCopy:{alignItems:"center",justifyContent:"center",zIndex:2},
+    newYearDigits:{color:"#ffe08a",fontSize:48,lineHeight:53,fontWeight:"900",letterSpacing:2,textShadowColor:"#ff9d22",textShadowOffset:{width:1,height:3},textShadowRadius:10},
+    newYearGreeting:{color:"#fff0bd",fontSize:12,fontWeight:"900",letterSpacing:2.2,marginTop:0,textShadowColor:"#ff4fc8",textShadowRadius:9},
+    newYearPlusCard:{position:"absolute",right:"13%",top:2,width:35,height:35,borderRadius:9,alignItems:"center",justifyContent:"center",backgroundColor:"#8a36d9",borderWidth:1.5,borderColor:"#ffd66e",shadowColor:"#ff4fc8",shadowOpacity:0.9,shadowRadius:9,elevation:8},
+    newYearPlus:{color:"#fff",fontSize:25,lineHeight:29,fontWeight:"900",textShadowColor:"#ffd66e",textShadowRadius:5},
     signupHeroCopy:{zIndex:2,marginBottom:0},
     signupHeroTitle:{color:"#fff",fontSize:36,lineHeight:43,fontWeight:"400",letterSpacing:-0.8},
     signupHeroText:{color:"#f0eaff",fontSize:12,marginTop:7,fontWeight:"500"},
