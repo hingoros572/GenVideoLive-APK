@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Audio, Video } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
 import GIFT_SOUND from "./assets/sounds/gift-chime.wav";
