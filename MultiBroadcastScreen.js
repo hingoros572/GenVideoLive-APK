@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Share, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
-import { Track, RoomEvent } from "livekit-client";
+import { Track, RoomEvent, VideoPresets } from "livekit-client";
 import { Audio, Video } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
@@ -306,7 +306,7 @@ export default function MultiBroadcastScreen({user,username,profileImage,onBack,
     catch(e){Alert.alert("End Broadcast",e.message||"Broadcast end nahi hua.");}
   };
   const leave=()=>{setActive(null);setConnected(false);onBack?.();};
-  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={active.role==="host"} options={{adaptiveStream:true,dynacast:true}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><MultiRoom user={user} username={username} profileImage={profileImage} active={active} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:70,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Multi Broadcast...</Text></View>}</View>;
+  if(active)return <View style={{flex:1,backgroundColor:BG}}><LiveKitRoom serverUrl={active.serverUrl} token={active.token} connect audio={active.role==="host"} video={active.role==="host"} options={{adaptiveStream:{pixelDensity:"screen"},dynacast:true,videoCaptureDefaults:{facingMode:"user",resolution:VideoPresets.h720.resolution},publishDefaults:{videoEncoding:VideoPresets.h720.encoding,videoSimulcastLayers:[VideoPresets.h540,VideoPresets.h360]}}} onConnected={()=>setConnected(true)} onDisconnected={()=>{setConnected(false);if(active.role!=="host")leave();}}><MultiRoom user={user} username={username} profileImage={profileImage} active={active} onEnd={end} onLeave={leave}/></LiveKitRoom>{!connected&&<View pointerEvents="none" style={{position:"absolute",top:70,left:0,right:0,alignItems:"center"}}><Text style={{color:"#fff",backgroundColor:"#000b",padding:8,borderRadius:9}}>Connecting Multi Broadcast...</Text></View>}</View>;
   return <View style={{flex:1,backgroundColor:BG,padding:18,justifyContent:"center",gap:14}}>
     <TouchableOpacity onPress={onBack}><Text style={{color:"#fff",fontSize:28}}>‹</Text></TouchableOpacity>
     <Text style={{color:"#fff",fontSize:24,fontWeight:"900",textAlign:"center"}}>MULTI BROADCAST</Text>
