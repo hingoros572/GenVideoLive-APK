@@ -619,7 +619,26 @@ function ReelCard({
   const guestTapTimerRef = useRef(null);
   const heartScale = useRef(new Animated.Value(0.35)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
+  const activityY = useRef(new Animated.Value(0)).current;
+  const activityOpacity = useRef(new Animated.Value(0)).current;
+  const [activityLabel,setActivityLabel] = useState("");
+  const activityTimerRef = useRef(null);
   const [showReactionPicker,setShowReactionPicker] = useState(false);
+  function showFloatingActivity(label) {
+    setActivityLabel(label);
+    activityY.stopAnimation();
+    activityOpacity.stopAnimation();
+    activityY.setValue(0);
+    activityOpacity.setValue(1);
+    Animated.parallel([
+      Animated.timing(activityY,{toValue:-108,duration:1650,useNativeDriver:true}),
+      Animated.sequence([
+        Animated.timing(activityOpacity,{toValue:0.92,duration:180,useNativeDriver:true}),
+        Animated.delay(780),
+        Animated.timing(activityOpacity,{toValue:0,duration:690,useNativeDriver:true})
+      ])
+    ]).start();
+  }
   const [cachedVideoUri,setCachedVideoUri] = useState("");
   useEffect(() => {
     let cancelled = false;
@@ -674,7 +693,7 @@ function ReelCard({
     if (now-lastTapRef.current < 320) {
       lastTapRef.current = 0;
       if(guestTapTimerRef.current) { clearTimeout(guestTapTimerRef.current); guestTapTimerRef.current=null; }
-      if(!guestMode) onDoubleLike?.();
+      if(!guestMode) { onDoubleLike?.(); showFloatingActivity("@"+(reel.creator||"Creator")+"  ♥ Liked"); }
       heartScale.setValue(0.35);
       heartOpacity.setValue(1);
       Animated.sequence([
@@ -744,6 +763,13 @@ function ReelCard({
       >
         ❤️
       </Animated.Text>
+      {!!activityLabel&&(
+        <Animated.View pointerEvents="none" style={{position:"absolute",left:18,bottom:112,zIndex:30,opacity:activityOpacity,transform:[{translateY:activityY}],maxWidth:"72%"}}>
+          <View style={{backgroundColor:"rgba(18,12,28,0.78)",borderWidth:1,borderColor:"#ff4fc8",borderRadius:18,paddingHorizontal:12,paddingVertical:7,shadowColor:"#ff4fc8",shadowOpacity:0.8,shadowRadius:10,elevation:7}}>
+            <Text numberOfLines={2} style={{color:"#fff",fontSize:12,fontWeight:"900",textShadowColor:"#ff4fc8",textShadowRadius:7}}>{activityLabel}</Text>
+          </View>
+        </Animated.View>
+      )}
 
       {showViews&&(
         <View style={styles.reelViewBadge}>
@@ -793,7 +819,7 @@ function ReelCard({
           )}
         </View>
 
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={liked?"Unlike video":"Like video"} style={styles.actionButton} onPress={onLike}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={liked?"Unlike video":"Like video"} style={styles.actionButton} onPress={()=>{onLike?.();if(!liked)showFloatingActivity("@"+(reel.creator||"Creator")+"  ♥ Like");}}>
           <Ionicons name={liked?"heart":"heart-outline"} size={31} color={liked?C.pink:C.white}/>
           <Text style={styles.actionCount}>
             {Number(likeCount??(Number(reel.likes||0)+(liked?1:0))).toLocaleString()}
@@ -802,7 +828,7 @@ function ReelCard({
 
         <TouchableOpacity
           style={styles.actionButton}
-          onPress={()=>{setShowReactionPicker(false);onComment?.();}}
+          onPress={()=>{setShowReactionPicker(false);showFloatingActivity("@"+(reel.creator||"Creator")+"  💬 Comments");onComment?.();}}
           onLongPress={()=>setShowReactionPicker(true)}
           delayLongPress={450}
         >
