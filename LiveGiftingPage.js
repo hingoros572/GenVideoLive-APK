@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Video } from "expo-av";
-import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
+import LION_GIFT_VIDEO from "./assets/videos/lion-gift.webm";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
 import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.mp4";
