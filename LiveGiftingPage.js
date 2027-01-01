@@ -4,7 +4,7 @@ import { Video } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.webm";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
-import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.mp4";
+import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.webm";
 import ROYAL_ELEPHANT_GIFT_VIDEO from "./assets/videos/royal-elephant-gift.webm";
 
 const PINK = "#ff315f";
