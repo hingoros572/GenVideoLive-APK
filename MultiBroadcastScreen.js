@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvoidingView, Share, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent, VideoPresets } from "livekit-client";
-import { Audio, Video } from "expo-av";
+import { Audio } from "expo-av";
 import LION_GIFT_VIDEO from "./assets/videos/lion-gift.webm";
+import GiftAnimationVideo from "./GiftAnimationVideo";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
-import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.mp4";
+import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.webm";
 import ROYAL_ELEPHANT_GIFT_VIDEO from "./assets/videos/royal-elephant-gift.webm";
 import LiveGiftingPage from "./LiveGiftingPage";
 
@@ -57,7 +58,7 @@ function FloatingGiftCelebration({item}) {
   const isVideoGift=isLion||isDragon||isLiner||isGoldenDragon||isRoyalElephant;
   return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,width:"100%",alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
     {isVideoGift?<View style={{width:"100%",height:320,alignItems:"center",justifyContent:"flex-end",backgroundColor:"transparent"}}>
-      <Video source={isRoyalElephant?ROYAL_ELEPHANT_GIFT_VIDEO:isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:"100%",height:310,backgroundColor:"transparent"}}/>
+      <GiftAnimationVideo source={isRoyalElephant?ROYAL_ELEPHANT_GIFT_VIDEO:isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:"100%",height:310,backgroundColor:"transparent"}}/>
     </View>:<Animated.Text style={{fontSize:64}}>{item.emoji||"🎁"}</Animated.Text>}
   </Animated.View>;
 }function MultiRoom({user,username,profileImage,active,onEnd,onLeave}) {
