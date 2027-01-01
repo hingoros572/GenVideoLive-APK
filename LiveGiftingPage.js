@@ -96,7 +96,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   const playDemoGift = () => {
     if (sending) return;
     
-    if (typeof onPrepareDemoGift === "function") { onPrepareDemoGift(selectedDemo); closePanel(); return; }
+    if (typeof onPrepareDemoGift === "function") { onPrepareDemoGift(selectedDemo); setNotice(selectedDemo.name + " ready · demo stays open"); return; }
     if (typeof onDemoGift === "function") onDemoGift(selectedDemo);
     setNotice(selectedDemo.name + " ready · press Send in the comment box");
   };
@@ -138,7 +138,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   return (
     <Animated.View style={{ flexGrow:0, height:embedded?300:undefined, backgroundColor:"#10101a", paddingTop:10, borderRadius:16, borderWidth:embedded?1:0, borderColor:"#51412b", overflow:"hidden", transform:[{translateY:slideY}] }}>
       <View style={{ flexDirection:"row", alignItems:"center", paddingHorizontal:16, paddingBottom:12 }}>
-        {embedded?<TouchableOpacity onPress={closePanel} style={{ width:34, height:34, borderRadius:17, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:22 }}>×</Text></TouchableOpacity>:<TouchableOpacity onPress={closePanel} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
+        {!embedded&&<TouchableOpacity onPress={closePanel} style={{ width:40, height:40, borderRadius:20, backgroundColor:"#252538", alignItems:"center", justifyContent:"center" }}><Text style={{ color:"#fff", fontSize:27, lineHeight:30 }}>‹</Text></TouchableOpacity>}
         <View style={{ flex:1, alignItems:"center" }}>
           <Text style={{ color:"#fff", fontSize:embedded?16:19, fontWeight:"900" }}>LIVE GIFTING</Text>
           <Text style={{ color:"#aaaabd", fontSize:10, marginTop:2 }}>Send a gift without leaving LIVE</Text>
