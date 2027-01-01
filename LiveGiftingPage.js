@@ -17,12 +17,7 @@ const DEMO_GIFTS = [
   { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },
   { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },
   { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },
-  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" },
-  { id:"demo_lion", name:"Lion / Sher", emoji:"🦁", color:"#e7b94b" },
-  { id:"demo_liner", name:"Liner", emoji:"✈️", color:"#65d9ff" },
-  { id:"demo_dragon", name:"Dragon", emoji:"🐉", color:"#ff704d" },
-  { id:"demo_golden_dragon", name:"Golden Dragon", emoji:"🐲", color:"#f2bd45" },
-  { id:"demo_royal_elephant", name:"Royal Elephant", emoji:"🐘", color:"#b9a4ff" }
+  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }
 ];
 
 
@@ -31,8 +26,8 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
   const [selectedId, setSelectedId] = useState(initialGift);
   const [category, setCategory] = useState("All");
   const [demoMode, setDemoMode] = useState(false);
-  const [selectedDemoId, setSelectedDemoId] = useState("demo_lion");
-  const [demoVideoKey, setDemoVideoKey] = useState(0);
+  const [selectedDemoId, setSelectedDemoId] = useState("demo_rose");
+  
   const selectedDemo = DEMO_GIFTS.find(item => item.id === selectedDemoId) || DEMO_GIFTS[0];
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -95,7 +90,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
 
   const playDemoGift = () => {
     if (sending) return;
-    if (selectedDemoId === "demo_lion" || selectedDemoId === "demo_dragon" || selectedDemoId === "demo_liner" || selectedDemoId === "demo_golden_dragon" || selectedDemoId === "demo_royal_elephant") setDemoVideoKey(value => value + 1);
+    
     if (typeof onPrepareDemoGift === "function") { onPrepareDemoGift(selectedDemo); closePanel(); return; }
     if (typeof onDemoGift === "function") onDemoGift(selectedDemo);
     setNotice(selectedDemo.name + " ready · press Send in the comment box");
@@ -162,7 +157,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
           <Animated.View style={{ position:"absolute", width:190, height:190, borderRadius:95, backgroundColor:demoMode?selectedDemo.color:selectedGift.color, opacity:glow, top:-75 }} />
           <Text style={{ color:"#c9b8d4", fontSize:10, fontWeight:"900", letterSpacing:2 }}>{demoMode?"DEMO GIFT PREVIEW":"GIFT PREVIEW"}</Text>
           <Animated.View style={{ marginTop:12, width:112, height:112, borderRadius:56, backgroundColor:"#ffffff12", borderWidth:2, borderColor:demoMode?selectedDemo.color:selectedGift.color, alignItems:"center", justifyContent:"center", overflow:"hidden", transform:[{scale:previewScale}] }}>
-            {demoMode && (selectedDemoId === "demo_lion" || selectedDemoId === "demo_dragon" || selectedDemoId === "demo_liner" || selectedDemoId === "demo_golden_dragon" || selectedDemoId === "demo_royal_elephant") ? <GiftAnimationVideo key={"demo-preview-"+demoVideoKey} source={selectedDemoId === "demo_royal_elephant" ? ROYAL_ELEPHANT_GIFT_VIDEO : selectedDemoId === "demo_golden_dragon" ? GOLDEN_DRAGON_GIFT_VIDEO : selectedDemoId === "demo_dragon" ? DRAGON_GIFT_VIDEO : selectedDemoId === "demo_liner" ? LINER_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:104,height:104}} /> : !demoMode && (selectedGift.id === "lion" || selectedGift.id === "dragon" || selectedGift.id === "golden-dragon" || selectedGift.id === "royal-elephant") ? <GiftAnimationVideo source={selectedGift.id === "royal-elephant" ? ROYAL_ELEPHANT_GIFT_VIDEO : selectedGift.id === "golden-dragon" ? GOLDEN_DRAGON_GIFT_VIDEO : selectedGift.id === "dragon" ? DRAGON_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:104,height:104}} /> : <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{demoMode?selectedDemo.emoji:selectedGift.emoji}</Animated.Text>}
+            {!demoMode && (selectedGift.id === "lion" || selectedGift.id === "dragon" || selectedGift.id === "golden-dragon" || selectedGift.id === "royal-elephant") ? <GiftAnimationVideo source={selectedGift.id === "royal-elephant" ? ROYAL_ELEPHANT_GIFT_VIDEO : selectedGift.id === "golden-dragon" ? GOLDEN_DRAGON_GIFT_VIDEO : selectedGift.id === "dragon" ? DRAGON_GIFT_VIDEO : LION_GIFT_VIDEO} shouldPlay isLooping isMuted resizeMode="contain" style={{width:104,height:104}} /> : <Animated.Text style={{ fontSize:64, transform:[{translateY:demoY},{scale:demoScale},{rotate:demoRotate.interpolate({inputRange:[0,1],outputRange:["-7deg","7deg"]})}] }}>{demoMode?selectedDemo.emoji:selectedGift.emoji}</Animated.Text>}
           </Animated.View>
           <Text style={{ color:"#fff", fontSize:18, fontWeight:"900", marginTop:10 }}>{demoMode?selectedDemo.name:selectedGift.name}</Text>
           {demoMode?<Text style={{color:"#38d996",fontSize:11,fontWeight:"900",marginTop:3}}>FREE DEMO · NO COINS DEDUCTED</Text>:<Text style={{ color:GOLD, fontSize:13, fontWeight:"900", marginTop:3 }}>🪙 {formatCoins(selectedGift.coins)} coins</Text>}
@@ -170,7 +165,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
 
         <View style={{flexDirection:"row",gap:8,marginTop:embedded?8:15,marginBottom:10}}>
           <TouchableOpacity onPress={()=>setDemoMode(false)} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:!demoMode?"#5a234c":"#242436",borderWidth:1,borderColor:!demoMode?PINK:"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>REAL GIFTS</Text></TouchableOpacity>
-          <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (10)</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (5)</Text></TouchableOpacity>
         </View>
         {!demoMode&&<View style={{ flexDirection:"row", gap:8, marginTop:0, marginBottom:12 }}>
           {categories.map(item => (
@@ -180,7 +175,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
           ))}
         </View>}
 
-        {demoMode && <Text style={{color:"#aaaabd",fontSize:10,textAlign:"center",marginBottom:7}}>Swipe up to view all 10 demo gifts</Text>}
+        {demoMode && <Text style={{color:"#aaaabd",fontSize:10,textAlign:"center",marginBottom:7}}>Choose one of the 5 free demo gifts</Text>}
         <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between", rowGap:10 }}>
           {(demoMode?DEMO_GIFTS:visibleGifts).map(gift => {
             const active = demoMode ? selectedDemoId === gift.id : selectedId === gift.id;
