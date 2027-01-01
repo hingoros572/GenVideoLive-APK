@@ -6,6 +6,7 @@ import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
 import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.mp4";
+import ROYAL_ELEPHANT_GIFT_VIDEO from "./assets/videos/royal-elephant-gift.webm";
 import { useWindowDimensions } from "react-native";
 import { Track, RoomEvent, VideoPresets } from "livekit-client";
 import { CameraView } from "expo-camera";
@@ -75,17 +76,18 @@ function FloatingGiftCelebration({item}) {
   const isDragon=/dragon/i.test(giftName);
   const isLiner=/liner/i.test(giftName);
   const isGoldenDragon=/golden dragon/i.test(giftName);
+  const isRoyalElephant=/royal elephant|elephant/i.test(giftName);
   useEffect(()=>{
     Animated.parallel([
-      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay(isLiner?8000:Math.max(2500,Number(item.durationMs)||5000)),Animated.timing(opacity,{toValue:0,duration:350,useNativeDriver:true})]),
+      Animated.sequence([Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true}),Animated.delay((isLiner||isRoyalElephant)?8000:Math.max(2500,Number(item.durationMs)||5000)),Animated.timing(opacity,{toValue:0,duration:350,useNativeDriver:true})]),
       Animated.spring(scale,{toValue:1,useNativeDriver:true}),
       Animated.timing(y,{toValue:-8,duration:isLiner?8000:Math.max(2500,Number(item.durationMs)||5000),useNativeDriver:true})
     ]).start();
   },[opacity,scale,y]);
-  const isVideoGift=isLion||isDragon||isLiner||isGoldenDragon;
+  const isVideoGift=isLion||isDragon||isLiner||isGoldenDragon||isRoyalElephant;
   return <Animated.View pointerEvents="none" style={{position:"absolute",left:0,right:0,bottom:0,width:"100%",alignItems:"center",opacity,transform:[{translateY:y},{scale}]}}>
     {isVideoGift?<View style={{width:"100%",height:320,alignItems:"center",justifyContent:"flex-end",backgroundColor:"transparent"}}>
-      <Video source={isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:"100%",height:310,backgroundColor:"transparent"}}/>
+      <Video source={isRoyalElephant?ROYAL_ELEPHANT_GIFT_VIDEO:isGoldenDragon?GOLDEN_DRAGON_GIFT_VIDEO:isLiner?LINER_GIFT_VIDEO:isDragon?DRAGON_GIFT_VIDEO:LION_GIFT_VIDEO} shouldPlay isLooping={false} isMuted={false} volume={1} resizeMode="contain" useNativeControls={false} style={{width:"100%",height:310,backgroundColor:"transparent"}}/>
     </View>:<Animated.Text style={{fontSize:64}}>{item.emoji||"🎁"}</Animated.Text>}
   </Animated.View>;
 }function RoomContent({role,displayName,profileImage,active,headers,user,onEnd,onLeave,embedded=false}) {
