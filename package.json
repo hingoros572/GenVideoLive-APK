@@ -46,7 +46,8 @@
     "@config-plugins/react-native-webrtc": "^13.0.0",
     "livekit-client": "^2.26.3",
     "expo-dev-client": "~6.0.21",
-    "expo-iap": "^3.1.0"
+    "expo-iap": "^3.1.0",
+    "expo-video": "~3.0.15"
   },
   "devDependencies": {
     "babel-preset-expo": "~54.0.10"
