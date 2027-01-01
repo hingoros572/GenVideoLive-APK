@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Animated, Image, ImageBackground, KeyboardAvo
 import { AudioSession, LiveKitRoom, VideoTrack, useTracks, useRoomContext, isTrackReference } from "@livekit/react-native";
 import { Track, RoomEvent, VideoPresets } from "livekit-client";
 import { Audio, Video } from "expo-av";
-import LION_GIFT_VIDEO from "./assets/videos/lion-gift.mp4";
+import LION_GIFT_VIDEO from "./assets/videos/lion-gift.webm";
 import DRAGON_GIFT_VIDEO from "./assets/videos/dragon-gift.mp4";
 import LINER_GIFT_VIDEO from "./assets/videos/liner-gift.mp4";
 import GOLDEN_DRAGON_GIFT_VIDEO from "./assets/videos/golden-dragon-gift.mp4";
