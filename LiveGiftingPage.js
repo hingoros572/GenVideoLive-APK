@@ -17,7 +17,12 @@ const DEMO_GIFTS = [
   { id:"demo_heart", name:"Demo Heart", emoji:"💖", color:"#ff4f88" },
   { id:"demo_star", name:"Demo Star", emoji:"⭐", color:"#ffd45e" },
   { id:"demo_crown", name:"Demo Crown", emoji:"👑", color:"#e7b94b" },
-  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" }
+  { id:"demo_diamond", name:"Demo Diamond", emoji:"💎", color:"#65d9ff" },
+  { id:"demo_lion", name:"Lion / Sher", emoji:"🦁", color:"#e7b94b" },
+  { id:"demo_liner", name:"Liner", emoji:"✈️", color:"#65d9ff" },
+  { id:"demo_dragon", name:"Dragon", emoji:"🐉", color:"#ff704d" },
+  { id:"demo_golden_dragon", name:"Golden Dragon", emoji:"🐲", color:"#f2bd45" },
+  { id:"demo_royal_elephant", name:"Royal Elephant", emoji:"🐘", color:"#b9a4ff" }
 ];
 
 
@@ -165,7 +170,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
 
         <View style={{flexDirection:"row",gap:8,marginTop:embedded?8:15,marginBottom:10}}>
           <TouchableOpacity onPress={()=>setDemoMode(false)} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:!demoMode?"#5a234c":"#242436",borderWidth:1,borderColor:!demoMode?PINK:"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>REAL GIFTS</Text></TouchableOpacity>
-          <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (5)</Text></TouchableOpacity>
+          <TouchableOpacity onPress={()=>{setDemoMode(true);setNotice("");}} style={{flex:1,paddingVertical:9,borderRadius:18,backgroundColor:demoMode?"#24523e":"#242436",borderWidth:1,borderColor:demoMode?"#38d996":"#38384b",alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"900"}}>✨ DEMO GIFTS (10)</Text></TouchableOpacity>
         </View>
         {!demoMode&&<View style={{ flexDirection:"row", gap:8, marginTop:0, marginBottom:12 }}>
           {categories.map(item => (
@@ -175,7 +180,7 @@ export default function LiveGiftingPage({ onClose, onSend, onDemoGift, onPrepare
           ))}
         </View>}
 
-        {demoMode && <Text style={{color:"#aaaabd",fontSize:10,textAlign:"center",marginBottom:7}}>Choose one of the 5 free demo gifts</Text>}
+        {demoMode && <Text style={{color:"#aaaabd",fontSize:10,textAlign:"center",marginBottom:7}}>Choose one of the 10 free demo gifts</Text>}
         <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between", rowGap:10 }}>
           {(demoMode?DEMO_GIFTS:visibleGifts).map(gift => {
             const active = demoMode ? selectedDemoId === gift.id : selectedId === gift.id;
