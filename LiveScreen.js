@@ -417,7 +417,7 @@ export default function LiveScreen({user,username,profileImage,onBack,allowStart
     <CameraView style={{position:"absolute",top:0,left:0,right:0,bottom:0}} facing={previewFacing} mode="video" mute />
     <View style={{flex:1,backgroundColor:"#0005",paddingTop:18,paddingHorizontal:18,paddingBottom:12,justifyContent:"space-between"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-        <TouchableOpacity onPress={onBack} style={{width:42,height:42,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:25}}>×</Text></TouchableOpacity>
+        <View style={{width:42,height:42}} />
         <View style={{backgroundColor:"#17131dcc",borderRadius:18,paddingHorizontal:14,paddingVertical:9}}><Text style={{color:"#fff",fontWeight:"900"}}>♢ Scaled LIVE Rewards</Text></View>
         <TouchableOpacity onPress={()=>setPreLivePanel(preLivePanel==="Rewards"?"":"Rewards")} style={{width:42,height:42,borderRadius:22,backgroundColor:"#0009",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:22}}>♛</Text></TouchableOpacity>
       </View>
