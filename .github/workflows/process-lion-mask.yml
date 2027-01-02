@@ -1,4 +1,4 @@
-name: Process Lion Gift Transparency
+name: Process Lion Gift Transparency # one-time mask processing
 
 on:
   push:
