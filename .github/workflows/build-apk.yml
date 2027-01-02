@@ -24,6 +24,32 @@ jobs:
       - name: Checkout project
         uses: actions/checkout@v4
 
+      - name: Remove Lion gift upper black background with alpha mask
+        run: |
+          set -euo pipefail
+          VIDEO="assets/videos/lion-gift.webm"
+          MARKER="assets/videos/lion-gift.masked"
+          if [ ! -f "$MARKER" ]; then
+            test -s "$VIDEO"
+            ffmpeg -y -i "$VIDEO" \
+              -filter_complex "[0:v]format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(Y,385),0,if(lt(Y,415),(Y-385)*255/30,255))'[v]" \
+              -map "[v]" -map "0:a?" \
+              -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -auto-alt-ref 0 \
+              -c:a libopus -b:a 96k -shortest /tmp/lion-gift-masked.webm
+            mv /tmp/lion-gift-masked.webm "$VIDEO"
+            printf 'Upper black background masked; alpha ramp 385-415 px.\n' > "$MARKER"
+            ffprobe -v error -show_entries stream=codec_name,codec_type,width,height,pix_fmt -of compact "$VIDEO"
+            if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add "$VIDEO" "$MARKER"
+              git commit -m "Make Lion LIVE gift background transparent"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
+          else
+            echo "Lion gift already has its transparency mask; skipping re-encode."
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
