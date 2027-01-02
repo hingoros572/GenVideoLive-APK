@@ -286,7 +286,7 @@ function FloatingGiftCelebration({item}) {
     {!isHost&&guestMode&&<View style={{position:"absolute",top:76,right:12}}>{miniTile(localVideo,displayName||"You",profileImage||"",frontFacing)}</View>}
     <View style={{position:"absolute",top:0,left:0,right:0,paddingTop:12,paddingHorizontal:12,paddingBottom:13,backgroundColor:"#0006"}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-        <TouchableOpacity onPress={isHost?onEnd:onLeave} style={{padding:5}}><Text style={{color:"#fff",fontSize:25,fontWeight:"900"}}>×</Text></TouchableOpacity>
+        <View style={{width:8}} />
         {creatorImage?<Image source={{uri:creatorImage}} style={{width:38,height:38,borderRadius:19,borderWidth:1.5,borderColor:"#fff"}}/>:<View style={{width:38,height:38,borderRadius:19,backgroundColor:"#555",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#fff",fontSize:18}}>👤</Text></View>}
         <View style={{flex:1}}>
           <Text numberOfLines={1} style={{color:"#fff",fontWeight:"900",fontSize:13}}>{creatorName}</Text>
