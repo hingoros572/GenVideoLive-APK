@@ -1,0 +1,64 @@
+name: Process Lion Gift Transparency
+
+on:
+  push:
+    branches:
+      - feature/share-repost-inbox
+    paths:
+      - .github/workflows/process-lion-mask.yml
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  mask-lion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/share-repost-inbox
+          fetch-depth: 0
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Apply upper black-background alpha mask and preserve audio
+        run: |
+          set -euo pipefail
+          VIDEO="assets/videos/lion-gift.webm"
+          test -s "$VIDEO"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$VIDEO"
+          ffmpeg -y -i "$VIDEO" \
+            -filter_complex "[0:v]format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(Y,385),0,if(lt(Y,415),(Y-385)*255/30,255))'[v]" \
+            -map "[v]" -map "0:a?" \
+            -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -auto-alt-ref 0 \
+            -c:a libopus -b:a 96k -shortest /tmp/lion-gift-masked.webm
+          mv /tmp/lion-gift-masked.webm "$VIDEO"
+          ffprobe -v error -show_entries stream=codec_name,codec_type,width,height,pix_fmt -of compact "$VIDEO"
+
+      - name: Commit transparent Lion asset
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/videos/lion-gift.webm
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Make Lion LIVE gift background transparent"
+          git push origin HEAD:feature/share-repost-inbox
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger APK build with masked asset
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST repos/hingoros572/GenVideoLive-APK/actions/workflows/build-apk.yml/dispatches \
+            -f ref=feature/share-repost-inbox
